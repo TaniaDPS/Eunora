@@ -47,6 +47,7 @@ class AnonymousProfile(TimestampMixin, Base):
     __tablename__ = "anonymous_profiles"
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    display_name: Mapped[str | None] = mapped_column(String(40), nullable=True)
     improvement_areas: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     goals: Mapped[list[Goal]] = relationship(
         back_populates="profile", cascade="all, delete-orphan", passive_deletes=True

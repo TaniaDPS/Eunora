@@ -30,7 +30,7 @@ from tests.test_agenda import DAY, PATH, agenda_payload, planning_payload, seed_
 from tests.test_goals import goal_payload, task_payload
 
 pytestmark = pytest.mark.integration
-HEAD = "20261112_0023"
+HEAD = "20261130_0025"
 OLD_HEAD = "20261030_0010"
 
 
@@ -352,16 +352,19 @@ async def test_postgres_ownership_constraints_cascade_and_current_task_state(
 
 
 def snapshot(engine, tables):
+    data = {}
     with engine.connect() as db:
-        return {
-            name: sorted(
-                repr(tuple(row))
-                for row in db.execute(
-                    sa.select(sa.Table(name, sa.MetaData(), autoload_with=engine))
-                )
-            )
-            for name in tables
-        }
+        for name in tables:
+            table = sa.Table(name, sa.MetaData(), autoload_with=engine)
+            columns = list(table.c)
+            # A historical profile has no display_name column. Compare it as NULL,
+            # but keep the actual value after the upgrade to detect invented data.
+            if name == "anonymous_profiles" and "display_name" not in table.c:
+                columns.append(sa.null().label("display_name"))
+            if name == "accounts" and "google_sub" not in table.c:
+                columns.append(sa.null().label("google_sub"))
+            data[name] = sorted(repr(tuple(row)) for row in db.execute(sa.select(*columns)))
+    return data
 
 
 def test_upgrade_preserves_goals_tasks_habits_and_completions_and_safe_downgrade(
@@ -371,8 +374,8 @@ def test_upgrade_preserves_goals_tasks_habits_and_completions_and_safe_downgrade
     command.upgrade(database.config, OLD_HEAD)
     owner, goal_id, task_id, habit_id = (uuid4() for _ in range(4))
     with Session(database.engine) as db:
-        db.add(AnonymousProfile(id=owner, improvement_areas=[]))
-        db.flush()
+        profiles = sa.Table("anonymous_profiles", sa.MetaData(), autoload_with=database.engine)
+        db.execute(profiles.insert().values(id=owner, improvement_areas=[]))
         db.add(
             Goal(
                 id=goal_id,

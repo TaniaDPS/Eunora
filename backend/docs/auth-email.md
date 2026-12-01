@@ -1,12 +1,14 @@
 # Acceso por correo y estabilización de foco
 
 Extensión solicitada el 12 de noviembre de 2026, previa a la entrega P-19/P-20.
-Google/Firebase quedan fuera por instrucción del usuario.
+Actualización 1 de diciembre de 2026: incluye acceso con Google; Firebase queda fuera.
 
 | Endpoint | Comportamiento |
 | --- | --- |
 | POST `/api/v1/auth/register` | Requiere sesión actual y vincula correo/contraseña a ese perfil, conservando datos y consentimientos. Repetir el mismo registro es recuperable. |
 | POST `/api/v1/auth/login` | Verifica credenciales y devuelve sesión del mismo perfil. `client_session_token` se conserva antes del HTTP para recuperar una respuesta perdida sin duplicar sesiones. |
+| POST `/api/v1/auth/google` | Bearer opcional: sin sesión crea o recupera una cuenta Google; con Bearer vincula el perfil anónimo. El apodo local se envía solo al vincular. |
+| PUT `/api/v1/profiles/me/display-name` | Requiere sesión y cuenta registrada; un perfil anónimo recibe 403. |
 | GET `/api/v1/auth/me` | Devuelve únicamente perfil y correo de la cuenta autenticada. |
 
 Migración `20261112_0023`: tabla `accounts`, correo normalizado único, hash scrypt
@@ -27,11 +29,11 @@ sin revivir las canceladas. La sesión anónima sigue disponible.
 
 Railway existente respondió `ready` durante esta tarea. Para activar el acceso:
 desplegar este backend, aplicar `alembic upgrade head`, actualizar
-`EXPECTED_DB_REVISION=20261112_0023` y verificar `/api/v1/ready` antes de distribuir
+`EXPECTED_DB_REVISION=20261130_0025` y verificar `/api/v1/ready` antes de distribuir
 el nuevo APK. No se despliega ni fusiona como parte de estos cambios.
 
 Pendientes explícitos: recuperación de contraseña por correo, verificación de
-titularidad del email y Google. No se presenta el correo como verificado ni se
+titularidad del email en cuentas tradicionales. No se presenta el correo como verificado ni se
 promete sincronización de títulos/notas privados entre dispositivos.
 
 El frontend arranca en modo API contra Railway. El temporizador no se pausa por
@@ -40,3 +42,16 @@ el foco confirmado mediante un servicio con aviso en curso, separado del permiso
 de acceso a uso. La prueba de aviso a 10 segundos requiere foco activo y permiso de
 notificaciones, respeta Android y no escribe métricas/intervenciones ficticias.
 No se solicitan pruebas físicas nuevas ni se certifica el 90%.
+
+## Nombre visible y privacidad
+
+El apodo anónimo no se envía al servidor. En el registro por correo se guarda
+el nombre elegido; al vincular un perfil con Google se conserva el apodo que el
+usuario proporciona en ese momento, o el nombre del token verificado. En un
+alta Google sin Bearer se usa solo el nombre del token. Un nuevo inicio de
+sesión nunca reemplaza un nombre personalizado. El nombre registrado puede
+editarse, exportarse y eliminarse junto con el perfil. No se utiliza para
+detección ni entrenamiento. Los títulos y notas privados permanecen locales.
+
+Para desplegar las revisiones 0024 y 0025, seguir la sección de actualización
+de autenticación en [P-18 Railway](p18-railway-staging.md).

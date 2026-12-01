@@ -1,6 +1,11 @@
 # Pendientes de Eunora Frontend
 
-## Actualización vigente — 12 de noviembre de 2026
+## Actualización de autenticación — 1 de diciembre de 2026
+
+- Google Sign-In, recuperación de sesión y persistencia del nombre de cuentas registradas integrados en código; despliegue y pruebas del monorepo por validar. Head `20261130_0025`.
+- El apodo anónimo permanece local. La recuperación de contraseña por correo sigue pendiente.
+
+## Estado histórico — 12 de noviembre de 2026
 
 - **Corrección de foco para P-19/P-20:** el arranque demo pausaba el temporizador
   al salir. Se retira esa pausa automática en foco/descanso y el arranque pasa a API

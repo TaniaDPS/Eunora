@@ -1,10 +1,11 @@
 import re
+from typing import Literal
 from uuid import UUID
 
 from pydantic import Field, SecretStr, field_validator
 
 from app.core.security import validate_session_token
-from app.schemas.mvp import ApiSchema
+from app.schemas.mvp import ApiSchema, DisplayNameUpdate
 
 
 class EmailCredentials(ApiSchema):
@@ -18,6 +19,15 @@ class EmailCredentials(ApiSchema):
         if not value.isascii() or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value):
             raise ValueError("A valid email is required")
         return value
+
+
+class EmailRegistration(EmailCredentials):
+    display_name: str | None = Field(default=None, min_length=1, max_length=40)
+
+    @field_validator("display_name", mode="before")
+    @classmethod
+    def normalize_name(cls, value: object) -> object:
+        return DisplayNameUpdate.normalize_name(value)
 
 
 class EmailLogin(EmailCredentials):
@@ -38,3 +48,25 @@ class AccountRead(ApiSchema):
 class AccountSession(AccountRead):
     session_token: str
     token_type: str = "Bearer"
+
+
+class GoogleLogin(ApiSchema):
+    id_token: SecretStr = Field(min_length=1, max_length=8192)
+    client_session_token: str
+    privacy_notice_acknowledged: Literal[True]
+    privacy_notice_version: str = Field(min_length=1, max_length=30)
+    display_name: str | None = Field(default=None, min_length=1, max_length=40)
+
+    @field_validator("display_name", mode="before")
+    @classmethod
+    def normalize_name(cls, value: object) -> object:
+        return DisplayNameUpdate.normalize_name(value)
+
+    @field_validator("client_session_token")
+    @classmethod
+    def valid_token(cls, value: str) -> str:
+        return validate_session_token(value)
+
+
+class GoogleAccountSession(AccountSession):
+    created: bool = False

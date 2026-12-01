@@ -58,8 +58,18 @@ class AnonymousSessionCreated(ApiSchema):
 
 class ProfileRead(ApiSchema):
     id: UUID
+    display_name: str | None = None
     improvement_areas: list[ImprovementArea]
     created_at: datetime
+
+
+class DisplayNameUpdate(ApiSchema):
+    display_name: str = Field(min_length=1, max_length=40)
+
+    @field_validator("display_name", mode="before")
+    @classmethod
+    def normalize_name(cls, value: object) -> object:
+        return " ".join(value.split()) if isinstance(value, str) else value
 
 
 class ImprovementAreasUpdate(ApiSchema):

@@ -21,6 +21,7 @@ class FailingCredentials extends MemoryCredentials {
 
 class SessionServer {
   final profiles = <String, String>{};
+  final names = <String, String>{};
   final active = <String>{};
   int rotations = 0;
   int revocations = 0;
@@ -55,7 +56,22 @@ class SessionServer {
     }
     if (!active.contains(token)) return http.Response('{}', 401);
     if (request.method == 'GET' && path.endsWith('/sessions/me')) {
-      return http.Response(jsonEncode({'id': profiles[token]}), 200);
+      return http.Response(
+        jsonEncode({
+          'id': profiles[token],
+          if (names.containsKey(profiles[token]))
+            'display_name': names[profiles[token]],
+        }),
+        200,
+      );
+    }
+    if (request.method == 'PUT' && path.endsWith('/profiles/me/display-name')) {
+      final id = profiles[token]!;
+      names[id] = (jsonDecode(request.body) as Json)['display_name'] as String;
+      return http.Response(
+        jsonEncode({'id': id, 'display_name': names[id]}),
+        200,
+      );
     }
     if (request.method == 'POST' && path.endsWith('/sessions/me/rotate')) {
       final next =

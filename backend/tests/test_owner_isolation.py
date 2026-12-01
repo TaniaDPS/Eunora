@@ -87,6 +87,7 @@ PROTECTED_OPERATIONS = [
     ("GET", "/profiles/me", None),
     ("GET", "/profiles/me/export", None),
     ("PUT", "/profiles/me/improvement-areas", "areas"),
+    ("PUT", "/profiles/me/display-name", "display_name"),
     ("DELETE", "/profiles/me", None),
     ("GET", "/profiles/me/intervention-preferences", None),
     ("PUT", "/profiles/me/intervention-preferences", "preferences"),
@@ -132,6 +133,7 @@ PROTECTED_OPERATIONS = [
 
 def payload(kind):
     return {
+        "display_name": {"display_name": "Apodo"},
         "account": {"email": "persona@example.org", "password": "Una clave privada de 16"},
         "support": {"trigger": "start"},
         "wellbeing": {
@@ -451,7 +453,7 @@ def test_authentication_inventory_preserves_public_routes():
         (method.upper(), path.removeprefix("/api/v1"))
         for path, operations in schema["paths"].items()
         for method, operation in operations.items()
-        if operation.get("security")
+        if operation.get("security") and {} not in operation["security"]
     }
     assert protected == {(method, path) for method, path, _ in PROTECTED_OPERATIONS} | {
         ("GET", "/privacy/deletion-receipt")
@@ -459,6 +461,10 @@ def test_authentication_inventory_preserves_public_routes():
     assert schema["paths"]["/api/v1/privacy/deletion-receipt"]["get"]["security"] == [
         {"DeletionRecovery": []}
     ]
+    google_security = schema["paths"]["/api/v1/auth/google"]["post"]["security"]
+    assert len(google_security) == 2
+    assert {} in google_security and {"HTTPBearer": []} in google_security
+    assert "403" in schema["paths"]["/api/v1/profiles/me/display-name"]["put"]["responses"]
     for path, method in (
         ("/health", "get"),
         ("/ready", "get"),

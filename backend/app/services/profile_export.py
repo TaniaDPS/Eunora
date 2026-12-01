@@ -135,6 +135,7 @@ async def export_profile(db: AsyncSession, profile_id: UUID) -> ProfileExport:
         "profile": [
             {
                 "id": profile.id,
+                "display_name": profile.display_name,
                 "improvement_areas": profile.improvement_areas,
                 "created_at": profile.created_at,
             }

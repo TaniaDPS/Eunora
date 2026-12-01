@@ -5,12 +5,15 @@ from fastapi import APIRouter, Header, Response
 from app.api.dependencies import CurrentProfile, DatabaseSession
 from app.api.responses import error_responses
 from app.core.errors import AppError
+from app.models.accounts import Account
 from app.schemas.mvp import (
     DeletionResult,
+    DisplayNameUpdate,
     ImprovementAreasUpdate,
     ProfileRead,
 )
 from app.schemas.privacy import ProfileExport
+from app.services.ownership import lock_owner
 from app.services.privacy import delete_profile_data, deletion_key_hash
 from app.services.profile_export import export_profile
 
@@ -23,6 +26,23 @@ router = APIRouter(prefix="/profiles/me")
     responses=error_responses(401),
 )
 async def get_profile(profile: CurrentProfile) -> ProfileRead:
+    return ProfileRead.model_validate(profile)
+
+
+@router.put(
+    "/display-name",
+    response_model=ProfileRead,
+    responses=error_responses(401, 403, 422),
+)
+async def update_display_name(
+    payload: DisplayNameUpdate, profile: CurrentProfile, db: DatabaseSession
+) -> ProfileRead:
+    await lock_owner(db, profile.id)
+    if await db.get(Account, profile.id) is None:
+        raise AppError(403, "account_required", "El apodo anónimo permanece en el dispositivo.")
+    profile.display_name = payload.display_name
+    await db.commit()
+    await db.refresh(profile)
     return ProfileRead.model_validate(profile)
 
 

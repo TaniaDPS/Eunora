@@ -35,7 +35,7 @@ def test_migration_preserves_existing_data_and_matches_metadata(migration_databa
     command.check(database.config)
     assert snapshot(database.engine, tables) == before
     with database.engine.connect() as db:
-        assert db.scalar(sa.text("SELECT version_num FROM alembic_version")) == "20261112_0023"
+        assert db.scalar(sa.text("SELECT version_num FROM alembic_version")) == "20261130_0025"
         assert db.scalar(sa.text("SELECT count(*) FROM exercise_executions")) == 0
     command.downgrade(database.config, "20261108_0017")
     assert snapshot(database.engine, tables) == before

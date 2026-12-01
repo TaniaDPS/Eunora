@@ -249,6 +249,33 @@ Future<bool> confirmEunoraAccountSwitch(
       false;
 }
 
+Future<bool> confirmEunoraGooglePrivacy(BuildContext context) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Privacidad y acceso con Google'),
+        scrollable: true,
+        content: const Text(
+          'Eunora usa tu correo verificado y el identificador de Google para recuperar tu cuenta. '
+          'Al registrarte, guarda tu apodo local si vinculas un perfil anónimo, o tu nombre de Google. '
+          'Si ya tienes una cuenta, conserva su nombre guardado. '
+          'Esto no activa captura de uso, entrenamiento ni avisos sin sus permisos y consentimientos. '
+          'Los títulos y notas privados permanecen en el dispositivo.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Aceptar y continuar'),
+          ),
+        ],
+      ),
+    ) ??
+    false;
+
 Future<bool> showEunoraGoogleSessionDialog(
   BuildContext context, {
   required bool simulated,

@@ -25,7 +25,7 @@ from app.db.legacy_categories import (
 )
 from app.domain.taxonomy import CURRENT_CATEGORY_TAXONOMY, ActivityCategory, CategoryTaxonomyVersion
 
-HEAD = "20261112_0023"
+HEAD = "20261130_0025"
 CATEGORY_REVISION = "20261003_0003"
 
 

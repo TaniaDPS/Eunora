@@ -66,6 +66,9 @@ class _EunoraAccountPageState extends State<EunoraAccountPage> {
       builder: (pageContext) => EunoraOnboardingSignInPage(
         onBack: () => Navigator.pop(pageContext),
         onLogin: api?.sessions.loginAccount,
+        onGoogleSignIn: api == null
+            ? null
+            : () => GoogleAccountService.signIn(api.sessions),
         onCreateAccount: () =>
             _openCreateAccount(routeContext: pageContext, replace: true),
         onFinished: (result) => Navigator.pop(pageContext, result),
@@ -76,6 +79,12 @@ class _EunoraAccountPageState extends State<EunoraAccountPage> {
         : await Navigator.of(navigationContext).push(route);
     if (!mounted || result == null) return;
     _userStore.setHasAccount(api == null || api.sessions.accountEmail != null);
+    if (api != null) {
+      await _refreshName(api.sessions);
+    } else if (result.mode == EunoraAccountMode.google) {
+      final name = result.displayName?.trim();
+      if (name != null && name.isNotEmpty) _userStore.setDisplayName(name);
+    }
   }
 
   Future<void> _openCreateAccount({
@@ -85,12 +94,27 @@ class _EunoraAccountPageState extends State<EunoraAccountPage> {
     final api = widget.api;
     final route = MaterialPageRoute<EunoraOnboardingAccountResult>(
       builder: (pageContext) => EunoraOnboardingCreateAccountPage(
+        initialDisplayName: _userStore.hasAccount
+            ? null
+            : _userStore.savedDisplayName,
         onBack: () => Navigator.pop(pageContext),
+        onGoogleSignIn: api == null
+            ? null
+            : () => GoogleAccountService.signIn(
+                api.sessions,
+                linkCurrentProfile: true,
+                localNickname: _userStore.hasAccount
+                    ? null
+                    : _userStore.savedDisplayName,
+              ),
         onRegister: api == null
             ? null
             : (name, email, password) async {
-                await api.sessions.registerAccount(email, password);
-                _userStore.setDisplayName(name);
+                await api.sessions.registerAccount(
+                  email,
+                  password,
+                  displayName: name,
+                );
               },
         onFinished: (result) => Navigator.pop(pageContext, result),
         onSignIn: () => _openSignIn(routeContext: pageContext, replace: true),
@@ -102,18 +126,36 @@ class _EunoraAccountPageState extends State<EunoraAccountPage> {
         : await Navigator.of(routeContext ?? context).push(route);
     if (!mounted || result == null) return;
     _userStore.setHasAccount(api == null || api.sessions.accountEmail != null);
-    final name = result.displayName?.trim();
-    if (name != null && name.isNotEmpty) _userStore.setDisplayName(name);
+    if (api != null) {
+      await _refreshName(api.sessions);
+    } else {
+      final name = result.displayName?.trim();
+      if (name != null && name.isNotEmpty) _userStore.setDisplayName(name);
+    }
+  }
+
+  Future<void> _refreshName(AnonymousSessions sessions) async {
+    try {
+      await _userStore.refreshProfileName(sessions);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'No pudimos recuperar el nombre.');
+    }
   }
 
   Future<void> _editName() async {
-    final controller = TextEditingController(text: displayName);
+    final controller = TextEditingController(
+      text: _userStore.savedDisplayName ?? '',
+    );
 
     final nextName = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Editar nombre'),
-        content: TextField(controller: controller, autofocus: true),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 40,
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
@@ -129,7 +171,21 @@ class _EunoraAccountPageState extends State<EunoraAccountPage> {
     );
 
     if (nextName != null && nextName.isNotEmpty && mounted) {
-      _userStore.setDisplayName(nextName);
+      try {
+        setState(() => _error = null);
+        await _userStore.saveProfileName(
+          nextName,
+          widget.api?.sessions ?? widget.sessions,
+        );
+      } catch (error) {
+        if (mounted) {
+          setState(
+            () => _error = error is ApiException
+                ? error.message
+                : 'No pudimos guardar el nombre. Reintenta.',
+          );
+        }
+      }
     }
   }
 

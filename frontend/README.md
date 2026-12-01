@@ -80,16 +80,16 @@ El modo `api` conecta los adaptadores HTTP con FastAPI y usa sesión anónima re
 Consulta [P-02: sesión anónima](docs/SESION_ANONIMA_P02.md) y
 [pruebas de integración](docs/INTEGRACION_API.md). Las cuentas demo no se muestran
 en el recorrido API. El acceso real por correo recupera el perfil del servidor;
-los títulos y notas locales no se sincronizan entre dispositivos. Google se aplaza.
+los títulos y notas locales no se sincronizan entre dispositivos. Google recupera la cuenta real mediante la API.
 
 El login y el registro reales usan las pantallas oficiales de `features/auth/pages`,
 con el fondo, campos y botones del diseño botánico. El formulario espera la
 confirmación de la API y conserva sus errores visibles; no muestra acceso exitoso
-por una simulación de Google. El perfil reutiliza su layout visual original.
+por una simulación de Google: el token se verifica en el backend. El perfil reutiliza su layout visual original.
 
 ## Backend
 
-El backend se ejecuta de manera independiente. No es necesario que ambos repositorios estén dentro de una misma carpeta.
+El backend se ejecuta de manera independiente desde la carpeta hermana `backend/` del monorepo.
 
 URL predeterminada de la API local:
 
@@ -108,9 +108,9 @@ Para desarrollo local, el emulador puede usar la URL `10.0.2.2` anterior.
 
 ## Sesiones
 
-Acceso por correo real requiere backend con migración `20261112_0023`: registro,
+El acceso por correo y Google requiere backend con migración `20261130_0025`: registro,
 login y recuperación de sesión, sin guardar contraseñas en el dispositivo.
-Google y recuperación de contraseña por correo quedan pendientes. Al salir de
+La recuperación de contraseña por correo queda pendiente. Al salir de
 Eunora, foco/descanso continúan; la pausa es explícita. El foco confirmado tiene
 aviso Android en curso y permite «Probar aviso en 10 segundos», sin registrar una
 intervención ficticia. Se respetan los ajustes de notificaciones de Android.

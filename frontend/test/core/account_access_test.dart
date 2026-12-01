@@ -16,6 +16,7 @@ const password = 'Una clave privada de 16';
 
 class AccountServer {
   final tokens = <String, String>{};
+  final names = <String, String>{};
   final requests = <http.Request>[];
   bool lostLogin = false;
   int? accountLookupStatus;
@@ -61,6 +62,9 @@ class AccountServer {
     }
     if (!tokens.containsKey(token)) return reply({}, 401);
     if (path == 'auth/register') {
+      if (body['display_name'] is String) {
+        names[tokens[token]!] = body['display_name'] as String;
+      }
       return reply({'profile_id': tokens[token], 'email': body['email']}, 201);
     }
     if (path == 'auth/me') {
@@ -73,7 +77,18 @@ class AccountServer {
       tokens.remove(token);
       return http.Response('', 204);
     }
-    if (path == 'sessions/me') return reply({'id': tokens[token]});
+    if (path == 'sessions/me') {
+      return reply({
+        'id': tokens[token],
+        if (names.containsKey(tokens[token]))
+          'display_name': names[tokens[token]],
+      });
+    }
+    if (path == 'profiles/me/display-name') {
+      final owner = tokens[token]!;
+      names[owner] = body['display_name'] as String;
+      return reply({'id': owner, 'display_name': names[owner]});
+    }
     throw StateError('Unexpected ${r.method} $path');
   }
 

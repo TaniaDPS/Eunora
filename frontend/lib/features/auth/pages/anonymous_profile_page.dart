@@ -12,11 +12,13 @@ class EunoraOnboardingAnonymousProfilePage extends StatefulWidget {
     this.onBack,
     required this.onFinished,
     this.onConnect,
+    this.onConnectWithName,
   });
 
   final VoidCallback? onBack;
   final ValueChanged<EunoraOnboardingAccountResult> onFinished;
   final Future<void> Function()? onConnect;
+  final Future<void> Function(String)? onConnectWithName;
 
   @override
   State<EunoraOnboardingAnonymousProfilePage> createState() =>
@@ -29,6 +31,9 @@ class _EunoraOnboardingAnonymousProfilePageState
   String? _error;
   bool _busy = false;
   bool _noticeAccepted = false;
+
+  bool get _requiresConnection =>
+      widget.onConnect != null || widget.onConnectWithName != null;
 
   @override
   void initState() {
@@ -59,7 +64,11 @@ class _EunoraOnboardingAnonymousProfilePageState
       setState(() => _error = 'Escribe un nombre o apodo para continuar.');
       return;
     }
-    if (widget.onConnect != null) {
+    if (name.length > 40) {
+      setState(() => _error = 'El nombre debe tener hasta 40 caracteres.');
+      return;
+    }
+    if (_requiresConnection) {
       if (!_noticeAccepted) {
         setState(() => _error = 'Lee y confirma el aviso para continuar.');
         return;
@@ -69,7 +78,11 @@ class _EunoraOnboardingAnonymousProfilePageState
         _error = null;
       });
       try {
-        await widget.onConnect!();
+        if (widget.onConnectWithName != null) {
+          await widget.onConnectWithName!(name);
+        } else {
+          await widget.onConnect!();
+        }
       } catch (error) {
         if (mounted) {
           setState(() {
@@ -333,7 +346,7 @@ class _EunoraOnboardingAnonymousProfilePageState
                     ),
                   ),
                   SizedBox(height: compact ? 48 : 112),
-                  if (widget.onConnect != null)
+                  if (_requiresConnection)
                     CheckboxListTile(
                       key: const Key('anonymous-privacy-notice'),
                       contentPadding: EdgeInsets.zero,
@@ -346,7 +359,8 @@ class _EunoraOnboardingAnonymousProfilePageState
                       title: const Text('He leído el aviso de privacidad.'),
                       subtitle: const Text(
                         'Eunora creará un perfil técnico anónimo en el servidor para guardar tus registros. '
-                        'Tu apodo y los textos privados de hábitos y objetivos permanecen en este dispositivo. '
+                        'Tu apodo permanece local mientras uses un perfil anónimo. '
+                        'Los textos privados de hábitos y objetivos permanecen en este dispositivo. '
                         'Los mensajes personales se guardan en el servidor. '
                         'Esto no autoriza el procesamiento de estadísticas de uso.',
                       ),

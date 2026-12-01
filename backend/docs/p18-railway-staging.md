@@ -182,3 +182,49 @@ separada y aplicar un ledger fresco mediante `scripts.privacy_maintenance
 --restore-ledger ... --confirm-quarantined-restore`, revocando sesiones restauradas.
 Sin backups periódicos y ledger independiente conservado no se garantiza RPO.
 El procedimiento completo permanece en [privacidad y retención](p17-privacidad-retencion.md).
+
+## Actualización de autenticación Google y nombres (0024–0025)
+
+Aplicar exclusivamente al servicio `api` de staging, con autorización del
+equipo. No modificar PostgreSQL, sus credenciales, TLS ni el servicio de
+retención. No publicar secretos ni tokens.
+
+1. Confirmar que CI del PR está en verde y que la rama a desplegar contiene
+   solo las migraciones hasta `20261130_0025`. Comprobar la revisión actual
+   de la base con `alembic current` en el entorno correcto (esperada: 0023).
+2. Generar un `pg_dump` en formato custom de staging; verificar su integridad
+   y restaurarlo en una base aislada. Registrar revisión y recuentos básicos.
+   Conservar el respaldo en almacenamiento privado.
+3. Coordinar una ventana de mantenimiento y detener cambios de usuarios.
+   Evitar un despliegue automático intermedio: suspender temporalmente el
+   autodespliegue si está habilitado y preparar el merge aprobado a `main`.
+   No desplegar la imagen antigua con la nueva revisión esperada.
+4. En Variables del servicio `api`, preparar `GOOGLE_CLIENT_ID` con el ID
+   OAuth de tipo aplicación web que utiliza el frontend (no el secreto OAuth)
+   y `EXPECTED_DB_REVISION=20261130_0025`. Mantener las demás variables.
+   Confirmar el pre-deploy `alembic upgrade head` y healthcheck `/api/v1/ready`.
+5. Desplegar el commit aprobado de `main` junto con las variables preparadas
+   en una sola operación coordinada. El pre-deploy aplica 0024 y luego 0025;
+   no ejecutar SQL manual ni migraciones paralelas. Revisar sus logs. Si falla,
+   detener el despliegue y diagnosticar; no forzar la revisión de Alembic.
+6. Comprobar `alembic current` = `20261130_0025`, `/api/v1/health` y
+   `/api/v1/ready` = HTTP 200. Probar registro, login correo y Google, recuperación
+   y edición de nombre, transición anónima y rechazo 403 del PUT anónimo.
+   Verificar que los datos anteriores siguen disponibles.
+7. Rehabilitar autodespliegue al terminar y distribuir el frontend compatible.
+   Si hay un fallo, mantener la ventana de mantenimiento, evaluar una corrección
+   hacia delante y conservar el respaldo. No ejecutar downgrade automático: 0024
+   impide revertir si existen cuentas Google. Restaurar un respaldo solo con
+   autorización explícita y evaluación de datos posteriores al respaldo.
+
+La revisión 0025 agrega una columna nullable; el apodo anónimo permanece local
+por contrato de la API. El procedimiento es un plan, no evidencia de despliegue.
+
+Si alguna base de pruebas ya recibió una versión previa de 0025, comprobar que
+no existan nombres asociados a perfiles sin cuenta antes de exponerla. Cualquier
+limpieza excepcional debe aprobarse y respaldarse; no se modifica 0025 ni se
+añade otra migración para el staging que aún parte de 0023.
+
+## Transición al monorepositorio
+
+La configuración anterior describe el despliegue existente. Tras validar el nuevo repositorio, Railway podrá usar `TaniaDPS/Eunora`, raíz `/backend` y el Dockerfile de esa carpeta, conservando la API, el dominio y PostgreSQL. No cambiar el origen antes de validar el head 0025, las pruebas y un respaldo. El servicio de retención requiere la misma revisión de origen. No se ha realizado el cambio de Railway.
