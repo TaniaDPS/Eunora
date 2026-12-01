@@ -1,0 +1,534 @@
+part of '../pages/home_page.dart';
+
+extension _HomeDashboardWidgets on _EunoraHomePageState {
+  Widget _homeCanvas(HomeDashboard dashboard, List<AgendaActivity> activities) {
+    final intention = dashboard.currentIntention;
+    final metrics = dashboard.metrics;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        // Encabezado del diseño original; el nombre puede ser anónimo.
+        _at(
+          10,
+          24,
+          40,
+          40,
+          Image.asset('assets/images/ilustration/eunora.png'),
+        ),
+        _text(
+          HomeFormatters.greeting(
+            widget.userStore?.savedDisplayName ?? dashboard.displayName,
+          ),
+          57,
+          26,
+          18,
+          FontWeight.w600,
+          width: 285,
+        ),
+        _text(
+          'Hoy es un buen día para elegir.',
+          57,
+          46,
+          11,
+          FontWeight.w400,
+          color: _EunoraHomePageState._secondary,
+        ),
+
+        // Intención activa. Una ausencia real muestra un estado vacío.
+        _at(17, 72, 324, 96, _card(radius: 18)),
+        _at(30, 89, 38, 38, _circle(const Color(0xFFDDF4EC), radius: 19)),
+        _at(
+          37,
+          97,
+          25,
+          25,
+          Transform.translate(
+            offset: const Offset(-0.5, -1.5),
+            child: Image.asset(
+              'assets/icons/features/compass.png',
+              fit: BoxFit.contain,
+              color: const Color(0xFF4A9A86),
+              colorBlendMode: BlendMode.srcIn,
+            ),
+          ),
+        ),
+        _text(
+          'Tu intención actual',
+          78,
+          87,
+          11,
+          FontWeight.w500,
+          color: _EunoraHomePageState._green,
+        ),
+        _text(
+          intention == null
+              ? 'Aún no tienes una intención'
+              : intention.title ?? 'Texto de intención no disponible',
+          78,
+          103,
+          14,
+          FontWeight.w600,
+          width: 245,
+        ),
+        _text(
+          HomeFormatters.labelOrEmpty(intention?.supportingMessage) == '—'
+              ? (intention == null
+                    ? 'Puedes crear una cuando quieras'
+                    : intention.title == null
+                    ? 'Puedes revisarla o elegir otra intención'
+                    : 'Tu intención te acompaña durante el día')
+              : intention!.supportingMessage!.trim(),
+          78,
+          121,
+          12,
+          FontWeight.w400,
+          color: _EunoraHomePageState._secondary,
+          width: 246,
+          maxLines: 2,
+          height: 1.15,
+        ),
+        _at(
+          17,
+          72,
+          324,
+          96,
+          KeyedSubtree(
+            key: const ValueKey('home_current_intention'),
+            child: _hitTarget(_openIntention),
+          ),
+        ),
+
+        _text(
+          'Menos prisa.\nMás intención.',
+          17,
+          181,
+          22,
+          FontWeight.w600,
+          height: 1.13,
+        ),
+
+        _metric(
+          8,
+          243,
+          HomeFormatters.habits(metrics),
+          'Hábitos clave',
+          'assets/icons/features/habit.png',
+          iconX: 12,
+          iconY: 14,
+          iconW: 22,
+          iconH: 20,
+          onTap: _openHabits,
+        ),
+        _metric(
+          184,
+          243,
+          HomeFormatters.focus(metrics),
+          'Enfoque total',
+          'assets/icons/features/clock.png',
+          iconX: 13,
+          iconY: 14,
+          iconW: 20,
+          iconH: 20,
+          onTap: _openFocusTimes,
+          tapKey: const ValueKey('home_metric_focus_total'),
+        ),
+        _metric(
+          8,
+          301,
+          widget.moodEnergyStore?.latest == null
+              ? HomeFormatters.labelOrEmpty(metrics.energyLabel)
+              : MoodEnergyStore.moodLabel(widget.moodEnergyStore!.latest!.mood),
+          'Ánimo y energía',
+          'assets/icons/emotions/emotion.png',
+          iconX: 14,
+          iconY: 15,
+          iconW: 18,
+          iconH: 18,
+          onTap: _openMoodEnergy,
+          tapKey: const ValueKey('home_metric_mood_energy'),
+        ),
+        _metric(
+          184,
+          301,
+          HomeFormatters.labelOrEmpty(metrics.consciousUseLabel),
+          'Uso consciente',
+          'assets/icons/status/aware.png',
+          iconX: 12,
+          iconY: 13,
+          iconW: 23,
+          iconH: 22,
+          textX: 45,
+          onTap: _openConsciousUse,
+          tapKey: const ValueKey('home_metric_conscious_use'),
+        ),
+
+        _at(
+          8,
+          359,
+          341,
+          50,
+          _card(
+            background: EunoraTokens.purple50,
+            border: EunoraTokens.purple300,
+            radius: 14,
+          ),
+        ),
+        _at(17, 369, 28, 28, _circle(EunoraTokens.purple100, radius: 14)),
+        _at(
+          20,
+          372,
+          22,
+          22,
+          Image.asset(
+            'assets/icons/decorative/lotus.png',
+            fit: BoxFit.contain,
+            color: EunoraTokens.purple700,
+            colorBlendMode: BlendMode.srcIn,
+          ),
+        ),
+        _text('Pausa consciente', 55, 367, 14, FontWeight.w600),
+        _text(
+          '¿Necesitas un momento?',
+          55,
+          386,
+          10,
+          FontWeight.w400,
+          color: _EunoraHomePageState._secondary,
+        ),
+        _at(
+          218,
+          372,
+          113,
+          22,
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: EunoraTokens.purple200,
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        ),
+        _text(
+          'Reconectar contigo',
+          228,
+          377,
+          10,
+          FontWeight.w400,
+          color: EunoraTokens.purple700,
+        ),
+        _at(8, 359, 341, 50, _hitTarget(_openPause)),
+
+        _text('Mi agenda de hoy', 17, 421, 14, FontWeight.w600),
+        _text(
+          'Ver todo',
+          289,
+          422,
+          11,
+          FontWeight.w500,
+          color: _EunoraHomePageState._green,
+        ),
+        _at(279, 415, 68, 27, _hitTarget(_openAgenda)),
+        if (activities.isEmpty)
+          _at(
+            17,
+            445,
+            324,
+            86,
+            Material(
+              color: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: const BorderSide(color: _EunoraHomePageState._border),
+              ),
+              child: Center(
+                child: Text(
+                  'No tienes actividades programadas para hoy',
+                  textAlign: TextAlign.center,
+                  style: EunoraTypography.captionStyle.copyWith(
+                    color: _EunoraHomePageState._secondary,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        for (var i = 0; i < activities.length; i++)
+          _agendaRow(activities[i], 445 + i * 54.0),
+      ],
+    );
+  }
+
+  Widget _metric(
+    double x,
+    double y,
+    String value,
+    String label,
+    String iconName, {
+    required double iconX,
+    required double iconY,
+    required double iconW,
+    required double iconH,
+    double textX = 47,
+    VoidCallback? onTap,
+    Key? tapKey,
+  }) => Positioned(
+    left: x,
+    top: y,
+    width: 165,
+    height: 50,
+    child: Stack(
+      children: [
+        Positioned.fill(child: _card(radius: 14)),
+        Positioned(
+          left: 9,
+          top: 10,
+          child: _circle(const Color(0xFFDDF4EC), radius: 14),
+        ),
+        Positioned(
+          left: iconX,
+          top: iconY,
+          width: iconW,
+          height: iconH,
+          child: Image.asset(
+            iconName.startsWith('assets/')
+                ? iconName
+                : '${_EunoraHomePageState._imageDir}$iconName',
+            fit: BoxFit.contain,
+            color: const Color(0xFF4A9A86),
+            colorBlendMode: BlendMode.srcIn,
+          ),
+        ),
+        Positioned(
+          left: textX,
+          top: value == 'En equilibrio' ? 10 : 8,
+          width: 165 - textX - 5,
+          child: Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: _style(14, FontWeight.w600),
+          ),
+        ),
+        Positioned(
+          left: textX,
+          top: 27,
+          width: 165 - textX - 5,
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: _style(
+              10,
+              FontWeight.w400,
+              color: _EunoraHomePageState._secondary,
+            ),
+          ),
+        ),
+        if (onTap != null)
+          Positioned.fill(
+            child: Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(14),
+              child: InkWell(
+                key: tapKey,
+                onTap: onTap,
+                borderRadius: BorderRadius.circular(14),
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+
+  Widget _agendaRow(AgendaActivity activity, double top) {
+    final busy = _savingActivityIds.contains(activity.id);
+    return Stack(
+      children: [
+        _text(
+          activity.hasFixedTime
+              ? HomeFormatters.time(activity.startsAt)
+              : 'Sin hora',
+          15,
+          top + 8,
+          activity.hasFixedTime ? 11 : 9,
+          FontWeight.w500,
+          color: _EunoraHomePageState._secondary,
+          width: 45,
+          maxLines: 1,
+        ),
+        _at(
+          61,
+          top,
+          280,
+          48,
+          Material(
+            color: Colors.white,
+            shape: const RoundedRectangleBorder(
+              side: BorderSide(color: _EunoraHomePageState._border),
+              borderRadius: BorderRadius.only(
+                topRight: Radius.circular(10),
+                bottomRight: Radius.circular(10),
+              ),
+            ),
+            child: InkWell(
+              key: ValueKey('home_activity_${activity.id}'),
+              onTap: busy ? null : () => _toggleActivity(activity),
+              child: Stack(
+                children: [
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: 4,
+                    child: ColoredBox(color: _stripeColor(activity.category)),
+                  ),
+                  Positioned(
+                    left: 13,
+                    top: 7,
+                    width: 221,
+                    child: Text(
+                      activity.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: _style(12, FontWeight.w600),
+                    ),
+                  ),
+                  Positioned(
+                    left: 13,
+                    top: 25,
+                    width: 221,
+                    child: Text(
+                      HomeFormatters.category(activity.category),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: _style(
+                        10,
+                        FontWeight.w400,
+                        color: _EunoraHomePageState._secondary,
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    right: 10,
+                    top: 13,
+                    child: SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: _EunoraHomePageState._green,
+                            width: 1,
+                          ),
+                        ),
+                        child: busy
+                            ? const Padding(
+                                padding: EdgeInsets.all(3),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 1,
+                                  color: _EunoraHomePageState._green,
+                                ),
+                              )
+                            : activity.completed
+                            ? const Icon(
+                                Icons.check,
+                                size: 14,
+                                color: _EunoraHomePageState._green,
+                              )
+                            : null,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Color _stripeColor(AgendaCategory category) => switch (category) {
+    AgendaCategory.personal => EunoraTokens.pink300,
+    AgendaCategory.study => EunoraTokens.blue400,
+    AgendaCategory.wellbeing => const Color(0xFFA9A1F6),
+    AgendaCategory.habits => EunoraTokens.teal400,
+    AgendaCategory.other => EunoraTokens.neutral400,
+    AgendaCategory.work => EunoraTokens.amber400,
+  };
+
+  Widget _at(
+    double left,
+    double top,
+    double width,
+    double height,
+    Widget child,
+  ) => Positioned(
+    left: left,
+    top: top,
+    width: width,
+    height: height,
+    child: child,
+  );
+
+  Widget _text(
+    String text,
+    double left,
+    double top,
+    double size,
+    FontWeight weight, {
+    Color color = _EunoraHomePageState._ink,
+    double height = 1.17,
+    double? width,
+    int? maxLines,
+  }) => Positioned(
+    left: left,
+    top: top,
+    width: width,
+    child: Text(
+      text,
+      maxLines: maxLines,
+      overflow: width == null ? null : TextOverflow.ellipsis,
+      style: _style(size, weight, color: color, height: height),
+    ),
+  );
+
+  TextStyle _style(
+    double size,
+    FontWeight weight, {
+    Color color = _EunoraHomePageState._ink,
+    double height = 1.17,
+  }) => EunoraTypography.bodyStyle.copyWith(
+    color: color,
+
+    fontSize: size,
+    fontWeight: weight,
+    height: height,
+  );
+
+  Widget _card({
+    Color background = Colors.white,
+    Color border = _EunoraHomePageState._border,
+    double radius = 14,
+  }) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: background,
+      border: Border.all(color: border, width: 1),
+      borderRadius: BorderRadius.circular(radius),
+    ),
+  );
+
+  Widget _circle(Color color, {double radius = 14}) => SizedBox(
+    height: radius * 2,
+    width: radius * 2,
+    child: DecoratedBox(
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    ),
+  );
+
+  Widget _hitTarget(VoidCallback onTap) => Material(
+    color: Colors.transparent,
+    child: InkWell(onTap: onTap),
+  );
+}

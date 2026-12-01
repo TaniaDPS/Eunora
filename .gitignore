@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.log
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.browser-venv/
+frontend/linux/flutter/generated_*
+frontend/windows/flutter/generated_*
+frontend/macos/Flutter/GeneratedPluginRegistrant.swift

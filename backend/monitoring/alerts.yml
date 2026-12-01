@@ -1,0 +1,54 @@
+groups:
+  - name: eunora-operational-alerts
+    rules:
+      - alert: EunoraMetricsUnavailable
+        expr: up{job="eunora-api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "No se pueden recopilar métricas de Eunora"
+          description: "El recolector no consigue consultar /metrics."
+
+      - alert: EunoraHighServerErrorRate
+        expr: |
+          (
+            sum(rate(http_requests_total{
+              job="eunora-api",
+              status_code=~"5.."
+            }[5m]))
+            /
+            clamp_min(
+              sum(rate(http_requests_total{
+                job="eunora-api"
+              }[5m])),
+              0.001
+            )
+          ) > 0.05
+          and
+          sum(increase(http_requests_total{
+            job="eunora-api"
+          }[5m])) >= 20
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Alta proporción de errores HTTP 5xx"
+          description: "Más del 5% de solicitudes recientes devuelve errores del servidor."
+
+      - alert: EunoraHighLatency
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (
+              rate(http_request_duration_seconds_bucket{
+                job="eunora-api"
+              }[5m])
+            )
+          ) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Latencia HTTP elevada en Eunora"
+          description: "El percentil 95 de duración supera un segundo."

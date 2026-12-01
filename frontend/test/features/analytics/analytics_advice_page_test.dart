@@ -1,0 +1,62 @@
+import 'package:eunora/features/wellbeing/wellbeing.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  for (final size in [
+    const Size(320, 640),
+    const Size(360, 800),
+    const Size(412, 915),
+  ]) {
+    testWidgets('Consejos se adapta a $size y mantiene el pie fijo', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EunoraAnalyticsAdvicePage(
+            advices: eunoraDemoAdvices,
+            onTabSelected: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Consejos de Eunora'), findsOneWidget);
+      expect(find.byKey(const ValueKey('nav_tab_2')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('Los filtros muestran la categoría correspondiente', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EunoraAnalyticsAdvicePage(
+          advices: eunoraDemoAdvices,
+          onTabSelected: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('advice_card_pause')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('advice_filter_1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('advice_card_focus')), findsOneWidget);
+    expect(find.byKey(const ValueKey('advice_card_pause')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Sin registros no se crean consejos', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(home: EunoraAnalyticsAdvicePage(onTabSelected: (_) {})),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('advice_empty')), findsOneWidget);
+    expect(find.byKey(const ValueKey('advice_card_focus')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+}

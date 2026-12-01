@@ -1,0 +1,64 @@
+from datetime import datetime
+from typing import Annotated
+from uuid import UUID
+
+from pydantic import Field, StrictBool
+from pydantic.json_schema import SkipJsonSchema
+
+from app.domain.habits import HabitLabelKind
+from app.schemas.local_labels import LabelKey, LocalLabelConfig
+from app.schemas.mvp import ApiSchema
+
+type TaskPosition = Annotated[int, Field(strict=True, ge=0, le=2_147_483_647)]
+
+
+class GoalCreate(LocalLabelConfig):
+    client_goal_id: UUID
+
+
+class GoalConfig(LocalLabelConfig):
+    is_completed: StrictBool = False
+
+
+class GoalPatch(ApiSchema):
+    label_kind: HabitLabelKind | SkipJsonSchema[None] = None
+    label_key: LabelKey | None = None
+    is_completed: StrictBool | SkipJsonSchema[None] = None
+
+
+class GoalRead(LocalLabelConfig):
+    id: UUID = Field(json_schema_extra={"readOnly": True})
+    client_goal_id: UUID
+    completed_at: datetime | None = Field(json_schema_extra={"readOnly": True})
+    archived_at: datetime | None = Field(json_schema_extra={"readOnly": True})
+    created_at: datetime = Field(json_schema_extra={"readOnly": True})
+    updated_at: datetime = Field(json_schema_extra={"readOnly": True})
+    total_tasks: int = Field(default=0, ge=0, json_schema_extra={"readOnly": True})
+    completed_tasks: int = Field(default=0, ge=0, json_schema_extra={"readOnly": True})
+    progress_percentage: int = Field(default=0, ge=0, le=100, json_schema_extra={"readOnly": True})
+
+
+class TaskConfig(LocalLabelConfig):
+    position: TaskPosition = 0
+
+
+class TaskCreate(TaskConfig):
+    client_task_id: UUID
+
+
+class TaskUpdateConfig(TaskConfig):
+    is_completed: StrictBool = False
+
+
+class TaskPatch(GoalPatch):
+    position: TaskPosition | SkipJsonSchema[None] = None
+
+
+class TaskRead(TaskConfig):
+    id: UUID = Field(json_schema_extra={"readOnly": True})
+    client_task_id: UUID
+    goal_id: UUID
+    completed_at: datetime | None = Field(json_schema_extra={"readOnly": True})
+    archived_at: datetime | None = Field(json_schema_extra={"readOnly": True})
+    created_at: datetime = Field(json_schema_extra={"readOnly": True})
+    updated_at: datetime = Field(json_schema_extra={"readOnly": True})

@@ -1,0 +1,467 @@
+import hashlib
+import json
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime, timedelta
+from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
+
+from app.core.config import settings
+from app.core.errors import ConflictError, NotFoundError
+from app.domain.enums import (
+    ConsentAction,
+    ConsentType,
+    DetectionContextType,
+    FocusOutcome,
+    IntentionStatus,
+)
+from app.domain.taxonomy import ActivityCategory
+from app.ml.dataset import FEATURE_VERSION, ExcludedSample, validate_feature_snapshot
+from app.models import (
+    AnonymousProfile,
+    ConsentEvent,
+    DeletionReceipt,
+    FocusSession,
+    GuidingIntention,
+    Intention,
+    Intervention,
+    InterventionPreference,
+    UsageMetric,
+)
+from app.schemas.mvp import UsageMetricCreate
+from app.services.consents import require_usage_metrics_consent
+from app.services.detection import DetectionInput, DetectionResult, DetectionStrategy
+from app.services.focus import focus_events, utc, work_intervals
+
+
+@dataclass(frozen=True, slots=True)
+class DetectionContext:
+    context_type: DetectionContextType
+    declared_category: ActivityCategory | None
+    planned_duration_seconds: int | None
+    is_valid: bool
+
+
+@dataclass(frozen=True, slots=True)
+class MetricRecordResult:
+    metric: UsageMetric
+    intervention: Intervention | None
+    replayed: bool
+
+
+def metric_payload_fingerprint(payload: UsageMetricCreate) -> str:
+    normalized_payload = payload.model_copy(
+        update={
+            "window_start": payload.window_start.astimezone(UTC),
+            "window_end": payload.window_end.astimezone(UTC),
+        }
+    )
+
+    values = normalized_payload.model_dump(mode="json", exclude={"client_metric_id"})
+    # Preserve the replay fingerprint of clients predating coverage metadata.
+    if values["coverage_complete"] is None:
+        values.pop("coverage_complete")
+    canonical = json.dumps(
+        values,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _time_is_quiet(now: datetime, preference: InterventionPreference) -> bool:
+    if preference.quiet_start is None or preference.quiet_end is None:
+        return False
+
+    # Protección ante datos heredados o escrituras fuera del contrato.
+    # Nunca comparar horas con zona contra horas locales sin zona.
+    if preference.quiet_start.tzinfo is not None or preference.quiet_end.tzinfo is not None:
+        return True
+
+    try:
+        local_time = now.astimezone(ZoneInfo(preference.time_zone)).time().replace(tzinfo=None)
+    except (ZoneInfoNotFoundError, ValueError, TypeError):
+        # Stored preferences can predate validation; never expose their contents
+        # or create an intervention when quiet hours cannot be evaluated.
+        return True
+
+    if preference.quiet_start <= preference.quiet_end:
+        return preference.quiet_start <= local_time < preference.quiet_end
+
+    return local_time >= preference.quiet_start or local_time < preference.quiet_end
+
+
+def support_delivery_allowed(preference: InterventionPreference, now: datetime) -> bool:
+    if preference.suggestions_enabled is False or preference.support_style == "disabled":
+        return False
+    if preference.paused_until is not None:
+        paused_until = preference.paused_until
+        if paused_until.tzinfo is None:
+            paused_until = paused_until.replace(tzinfo=UTC)
+        if paused_until > now:
+            return False
+    if _time_is_quiet(now, preference) or preference.max_per_24_hours == 0:
+        return False
+    return True
+
+
+def intervention_delivery_allowed(preference: InterventionPreference, now: datetime) -> bool:
+    return preference.intention_deviation_enabled is not False and support_delivery_allowed(
+        preference, now
+    )
+
+
+async def _interventions_are_allowed(
+    db: AsyncSession, profile_id: UUID, preference: InterventionPreference, now: datetime
+) -> bool:
+    if not intervention_delivery_allowed(preference, now):
+        return False
+    count = await db.scalar(
+        select(func.count(Intervention.id)).where(
+            Intervention.profile_id == profile_id,
+            Intervention.generated_at >= now - timedelta(hours=24),
+        )
+    )
+    return (count or 0) < preference.max_per_24_hours
+
+
+def _window_fully_contained(
+    metric_start: datetime,
+    metric_end: datetime,
+    context_start: datetime,
+    context_end: datetime,
+) -> bool:
+    """Require the entire metric window to fit within its context."""
+    return context_start <= metric_start and metric_end <= context_end
+
+
+async def _resolve_context(
+    db: AsyncSession, profile_id: UUID, payload: UsageMetricCreate
+) -> DetectionContext:
+    if payload.intention_id is not None:
+        intention = await db.scalar(
+            select(Intention).where(
+                Intention.id == payload.intention_id, Intention.profile_id == profile_id
+            )
+        )
+        if intention is None:
+            raise NotFoundError("Intention")
+        planned_seconds = (
+            int((intention.ends_at - intention.starts_at).total_seconds())
+            if intention.ends_at is not None
+            else None
+        )
+        valid = (
+            intention.status != IntentionStatus.CANCELLED
+            and intention.ends_at is not None
+            and _window_fully_contained(
+                payload.window_start,
+                payload.window_end,
+                intention.starts_at,
+                intention.ends_at,
+            )
+            and intention.category_taxonomy_version == payload.category_taxonomy_version.value
+        )
+        return DetectionContext(
+            context_type=DetectionContextType.INTENTION,
+            declared_category=ActivityCategory(intention.category),
+            planned_duration_seconds=planned_seconds,
+            is_valid=valid,
+        )
+
+    if payload.focus_session_id is not None:
+        focus_session = await db.scalar(
+            select(FocusSession).where(
+                FocusSession.id == payload.focus_session_id,
+                FocusSession.profile_id == profile_id,
+            )
+        )
+        if focus_session is None:
+            raise NotFoundError("Focus session")
+        context_end = (
+            utc(focus_session.ended_at)
+            if focus_session.ended_at is not None
+            else (
+                utc(focus_session.started_at)
+                + timedelta(seconds=focus_session.planned_duration_seconds)
+            )
+        )
+        valid = (
+            focus_session.outcome != FocusOutcome.ABANDONED
+            and _window_fully_contained(
+                payload.window_start,
+                payload.window_end,
+                utc(focus_session.started_at),
+                context_end,
+            )
+            and focus_session.category_taxonomy_version == payload.category_taxonomy_version.value
+        )
+        if focus_session.timing_version is not None:
+            timeline = await focus_events(db, profile_id, focus_session.id)
+            intervals = work_intervals(focus_session, timeline, payload.window_end)
+            valid = (
+                focus_session.timing_version == "focus-v1"
+                and focus_session.outcome != FocusOutcome.ABANDONED
+                and focus_session.category_taxonomy_version
+                == payload.category_taxonomy_version.value
+                and any(
+                    _window_fully_contained(payload.window_start, payload.window_end, start, end)
+                    for start, end in intervals
+                )
+                and sum((end - start).total_seconds() for start, end in intervals)
+                <= focus_session.planned_duration_seconds
+            )
+            if valid and focus_session.intention_id is not None:
+                intention = await db.scalar(
+                    select(Intention).where(
+                        Intention.id == focus_session.intention_id,
+                        Intention.profile_id == profile_id,
+                    )
+                )
+                valid = (
+                    intention is not None
+                    and intention.status != IntentionStatus.CANCELLED
+                    and intention.category == focus_session.category
+                    and intention.category_taxonomy_version
+                    == focus_session.category_taxonomy_version
+                    and utc(intention.starts_at) <= payload.window_start
+                    and (intention.ends_at is None or payload.window_end <= utc(intention.ends_at))
+                )
+        return DetectionContext(
+            context_type=DetectionContextType.FOCUS_SESSION,
+            declared_category=ActivityCategory(focus_session.category),
+            planned_duration_seconds=focus_session.planned_duration_seconds,
+            is_valid=valid,
+        )
+
+    return DetectionContext(
+        context_type=DetectionContextType.NONE,
+        declared_category=None,
+        planned_duration_seconds=None,
+        is_valid=False,
+    )
+
+
+async def _existing_metric(
+    db: AsyncSession, profile_id: UUID, client_metric_id: UUID
+) -> tuple[UsageMetric, Intervention | None] | None:
+    metric = await db.scalar(
+        select(UsageMetric).where(
+            UsageMetric.profile_id == profile_id,
+            UsageMetric.client_metric_id == client_metric_id,
+        )
+    )
+    if metric is None:
+        return None
+    intervention = await db.scalar(
+        select(Intervention).where(Intervention.usage_metric_id == metric.id)
+    )
+    return metric, intervention
+
+
+async def record_metric_and_detect(
+    db: AsyncSession,
+    profile: AnonymousProfile,
+    payload: UsageMetricCreate,
+    strategy: DetectionStrategy,
+) -> MetricRecordResult:
+    fingerprint = metric_payload_fingerprint(payload)
+
+    # Serialize consent changes and metric writes for this profile until the
+    # current transaction commits or rolls back.
+    locked_profile_id = await db.scalar(
+        select(AnonymousProfile.id).where(AnonymousProfile.id == profile.id).with_for_update()
+    )
+    if locked_profile_id is None:
+        raise NotFoundError("Profile")
+
+    # The consent must be read only after acquiring the same profile lock used
+    # by consent revocations.
+    await require_usage_metrics_consent(db, profile.id)
+
+    existing = await _existing_metric(db, profile.id, payload.client_metric_id)
+    if existing is not None:
+        existing_metric, existing_intervention = existing
+        if existing_metric.payload_fingerprint != fingerprint:
+            raise ConflictError("client_metric_id was already used with different content")
+        return MetricRecordResult(existing_metric, existing_intervention, replayed=True)
+
+    context = await _resolve_context(db, profile.id, payload)
+    if payload.coverage_complete is False:
+        context = replace(context, is_valid=False)
+    overlapping_metric_id = await db.scalar(
+        select(UsageMetric.id)
+        .where(
+            UsageMetric.profile_id == profile.id,
+            UsageMetric.observed_category == payload.observed_category,
+            UsageMetric.category_taxonomy_version == payload.category_taxonomy_version.value,
+            UsageMetric.window_start < payload.window_end,
+            UsageMetric.window_end > payload.window_start,
+        )
+        .limit(1)
+    )
+    if overlapping_metric_id is not None:
+        raise ConflictError("Usage metric window overlaps existing data")
+
+    guiding_intention_id = await db.scalar(
+        select(GuidingIntention.id)
+        .where(
+            GuidingIntention.profile_id == profile.id,
+            GuidingIntention.started_at <= payload.window_start,
+            or_(
+                GuidingIntention.ended_at.is_(None), GuidingIntention.ended_at >= payload.window_end
+            ),
+        )
+        .order_by(GuidingIntention.started_at.desc(), GuidingIntention.id.desc())
+        .limit(1)
+    )
+
+    now = datetime.now(UTC)
+    is_old = payload.window_end.astimezone(UTC) < now - timedelta(
+        seconds=settings.metric_intervention_max_age_seconds
+    )
+    window_seconds = int((payload.window_end - payload.window_start).total_seconds())
+    # The existing profile preference is the only source of the local time zone.
+    preference = await db.get(InterventionPreference, profile.id)
+    detection_input = DetectionInput(
+        declared_category=context.declared_category,
+        observed_category=payload.observed_category,
+        window_duration_seconds=window_seconds,
+        observed_duration_seconds=payload.observed_duration_seconds,
+        planned_duration_seconds=context.planned_duration_seconds,
+        opening_count=payload.opening_count,
+        context_type=context.context_type,
+        context_is_valid=context.is_valid,
+        category_taxonomy_version=payload.category_taxonomy_version,
+        window_start=payload.window_start,
+        time_zone=preference.time_zone if preference is not None else None,
+    )
+    features = detection_input.build_feature_record()
+    if not isinstance(features, ExcludedSample):
+        features = validate_feature_snapshot(features.to_dict())
+    privacy_review = False
+    if settings.detection_backend == "random_forest":
+        times = (
+            select(ConsentEvent.occurred_at)
+            .where(
+                ConsentEvent.consent_type == ConsentType.MODEL_TRAINING,
+                ConsentEvent.action == ConsentAction.REVOKED,
+            )
+            .union_all(
+                select(DeletionReceipt.completed_at).where(
+                    DeletionReceipt.subject_digest.is_not(None)
+                )
+            )
+            .subquery()
+        )
+        restrictions = select(times.c.occurred_at).limit(1)
+        if settings.detection_privacy_reviewed_at is not None:
+            restrictions = restrictions.where(
+                times.c.occurred_at > settings.detection_privacy_reviewed_at
+            )
+        privacy_review = await db.scalar(restrictions) is not None
+    result = (
+        DetectionResult(
+            False,
+            0.0,
+            "privacy_review_required",
+            "",
+            "El modelo requiere revisar procedencia y retirada o reentrenamiento "
+            "tras una solicitud de privacidad.",
+            strategy.name,
+            strategy.version,
+        )
+        if privacy_review
+        else await run_in_threadpool(strategy.evaluate, detection_input)
+    )
+    metric = UsageMetric(
+        client_metric_id=payload.client_metric_id,
+        profile_id=profile.id,
+        intention_id=payload.intention_id,
+        focus_session_id=payload.focus_session_id,
+        guiding_intention_id=guiding_intention_id,
+        context_type=context.context_type,
+        declared_category=context.declared_category,
+        observed_category=payload.observed_category,
+        category_taxonomy_version=payload.category_taxonomy_version.value,
+        window_start=payload.window_start,
+        window_end=payload.window_end,
+        window_duration_seconds=window_seconds,
+        observed_duration_seconds=payload.observed_duration_seconds,
+        coverage_complete=payload.coverage_complete,
+        planned_duration_seconds=context.planned_duration_seconds,
+        opening_count=payload.opening_count,
+        payload_fingerprint=fingerprint,
+        strategy_name=result.strategy_name,
+        strategy_version=result.strategy_version,
+        divergence_detected=result.should_intervene,
+        detection_score=result.score,
+        detection_reason=result.reason_code,
+        feature_version=FEATURE_VERSION,
+        feature_snapshot=None if isinstance(features, ExcludedSample) else features.to_dict(),
+        feature_exclusion_reason=features.reason.value
+        if isinstance(features, ExcludedSample)
+        else None,
+    )
+    db.add(metric)
+    try:
+        await db.flush()
+    except IntegrityError as exc:
+        await db.rollback()
+        existing = await _existing_metric(db, profile.id, payload.client_metric_id)
+        if existing is None:
+            raise
+        existing_metric, existing_intervention = existing
+        if existing_metric.payload_fingerprint != fingerprint:
+            raise ConflictError("client_metric_id was already used with different content") from exc
+        return MetricRecordResult(existing_metric, existing_intervention, replayed=True)
+
+    intervention: Intervention | None = None
+    if (
+        result.should_intervene
+        and not is_old
+        and preference is not None
+        and await _interventions_are_allowed(db, profile.id, preference, now)
+    ):
+        intervention = Intervention(
+            profile_id=profile.id,
+            intention_id=metric.intention_id,
+            usage_metric_id=metric.id,
+            strategy_name=result.strategy_name,
+            strategy_version=result.strategy_version,
+            score=result.score,
+            reason_code=result.reason_code,
+            message={
+                "reflective": (
+                    "¿Cómo se relaciona lo que estás haciendo con tu intención? "
+                    "Puedes decidir continuar."
+                ),
+                "practical": (
+                    "Puedes volver a tu actividad, hacer una pausa breve "
+                    "o continuar de forma intencional."
+                ),
+            }.get(preference.support_style, result.message),
+            explanation=result.explanation,
+        )
+        db.add(intervention)
+
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        existing = await _existing_metric(db, profile.id, payload.client_metric_id)
+        if existing is None:
+            raise
+        existing_metric, existing_intervention = existing
+        if existing_metric.payload_fingerprint != fingerprint:
+            raise ConflictError("client_metric_id was already used with different content") from exc
+        return MetricRecordResult(existing_metric, existing_intervention, replayed=True)
+
+    await db.refresh(metric)
+    if intervention is not None:
+        await db.refresh(intervention)
+    return MetricRecordResult(metric, intervention, replayed=False)

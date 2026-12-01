@@ -1,0 +1,213 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:eunora/app/app_dependencies.dart';
+import 'package:eunora/features/home/data/demo/demo_home_repository.dart';
+import 'package:eunora/app/eunora_app.dart';
+import 'package:eunora/app/eunora_shell.dart';
+import 'package:eunora/features/focus/pages/focus_page.dart';
+import 'package:eunora/features/focus/widgets/focus_activity_tile.dart';
+import 'package:eunora/features/goals/goals.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../core/api_product_p06_test.dart'
+    show ProductHarness, ProductServer;
+
+void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  void setDesignViewport(WidgetTester tester) {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+  }
+
+  testWidgets('Inicio -> Enfoque -> Inicio con navegación inferior', (
+    tester,
+  ) async {
+    setDesignViewport(tester);
+    await tester.pumpWidget(
+      EunoraApp(
+        dependencies: AppDependencies(homeRepository: DemoHomeRepository()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Mi agenda de hoy'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('nav_tab_1')));
+    await tester.pumpAndSettle();
+    expect(find.text('¿En qué quieres enfocarte?'), findsOneWidget);
+    expect(find.text('Trabajo proyecto'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('nav_tab_0')));
+    await tester.pumpAndSettle();
+    expect(find.text('Mi agenda de hoy'), findsOneWidget);
+  });
+
+  testWidgets('Flecha superior vuelve de Enfoque a Inicio', (tester) async {
+    setDesignViewport(tester);
+    await tester.pumpWidget(
+      EunoraApp(
+        dependencies: AppDependencies(homeRepository: DemoHomeRepository()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('nav_tab_1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Volver a Inicio'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mi agenda de hoy'), findsOneWidget);
+  });
+
+  testWidgets(
+    'Enfoque crea y edita objetivos con el repositorio API compartido y refresca al volver',
+    (tester) async {
+      setDesignViewport(tester);
+      final h = ProductHarness(ProductServer());
+      await h.api.sessions.connect();
+      await h.goals.saveGoal(
+        const EunoraGoal(
+          id: 'initial-draft',
+          title: 'Proyecto inicial',
+          category: GoalCategory.study,
+          duration: GoalDuration.noDate,
+          steps: [GoalStep(id: 'initial-step', title: 'Tarea inicial')],
+        ),
+      );
+      final initial = (await h.goals.loadGoals()).single;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EunoraShell(
+            dependencies: AppDependencies(
+              api: h.api,
+              homeRepository: EmptyHomeRepository(),
+              goalsRepository: h.goals,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Future<void> tap(Finder finder) async {
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(finder);
+        await tester.pumpAndSettle();
+        // Las etiquetas del lienzo de Enfoque tienen el InkWell encima.
+        await tester.tapAt(tester.getCenter(finder));
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.byKey(const ValueKey('nav_tab_1')));
+      final focus = tester.widget<EunoraFocusPage>(
+        find.byType(EunoraFocusPage),
+      );
+      expect(focus.goalsRepository, same(h.goals));
+      await tap(find.text('Elegir otro objetivo de mi agenda'));
+      final taskTile = find.widgetWithText(FocusActivityTile, 'Tarea inicial');
+      final goalTile = find.widgetWithText(
+        FocusActivityTile,
+        'Proyecto inicial',
+      );
+      expect(
+        find.descendant(
+          of: taskTile,
+          matching: find.textContaining('Objetivo: Proyecto inicial'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<FocusActivityTile>(taskTile).activity.taskId,
+        initial.steps.single.id,
+      );
+      expect(
+        tester.widget<FocusActivityTile>(taskTile).activity.goalId,
+        initial.id,
+      );
+      final taskRow = tester.widget<ListTile>(
+        find.descendant(of: taskTile, matching: find.byType(ListTile)),
+      );
+      final goalRow = tester.widget<ListTile>(
+        find.descendant(of: goalTile, matching: find.byType(ListTile)),
+      );
+      expect(
+        (taskRow.contentPadding! as EdgeInsetsDirectional).start,
+        greaterThan((goalRow.contentPadding! as EdgeInsetsDirectional).start),
+      );
+      await tap(
+        find.descendant(of: taskTile, matching: find.text('Tarea inicial')),
+      );
+      expect(find.text('Tarea inicial'), findsOneWidget);
+
+      await tap(find.text('Crear un nuevo objetivo'));
+      expect(
+        tester
+            .widget<EunoraGoalEditorPage>(find.byType(EunoraGoalEditorPage))
+            .repository,
+        same(h.goals),
+      );
+      expect(find.byKey(const ValueKey('goal_link_message')), findsNothing);
+      expect(find.text('Agregar o vincular mensaje'), findsNothing);
+      await tester.enterText(
+        find.byKey(const ValueKey('goal_title_field')),
+        'Objetivo nuevo',
+      );
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('goal_message_field')),
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('goal_message_field')),
+        'Avanzar a mi ritmo',
+      );
+      await tap(find.byKey(const ValueKey('goal_save')));
+      expect(find.byType(EunoraFocusPage), findsOneWidget);
+      expect(find.text('0 de 2 objetivos completados'), findsOneWidget);
+      await tap(find.text('Elegir otro objetivo de mi agenda'));
+      await tap(find.text('Objetivo nuevo'));
+      expect(find.text('Objetivo nuevo'), findsOneWidget);
+      final created = (await h.goals.loadGoals()).firstWhere(
+        (g) => g.title == 'Objetivo nuevo',
+      );
+      expect(created.supportMessage, 'Avanzar a mi ritmo');
+
+      await tap(find.text('Ver objetivos ›'));
+      expect(
+        tester
+            .widget<EunoraAnalyticsGoalsPage>(
+              find.byType(EunoraAnalyticsGoalsPage),
+            )
+            .repository,
+        same(h.goals),
+      );
+      await tap(find.byKey(ValueKey('goals_card_${created.id}')));
+      final message = tester.widget<TextField>(
+        find.byKey(const ValueKey('goal_message_field')),
+      );
+      expect(message.controller!.text, 'Avanzar a mi ritmo');
+      await tester.enterText(
+        find.byKey(const ValueKey('goal_title_field')),
+        'Objetivo actualizado',
+      );
+      await tap(find.byKey(const ValueKey('goal_save')));
+      await tap(find.byKey(const ValueKey('goals_back')));
+      expect(find.text('Objetivo actualizado'), findsOneWidget);
+      expect(
+        (await h.goals.loadGoal(created.id))!.supportMessage,
+        'Avanzar a mi ritmo',
+      );
+      expect(h.server.goals, hasLength(2));
+      expect(
+        h.server.requests.any(
+          (r) => r.method == 'POST' && r.url.path.endsWith('/goals'),
+        ),
+        isTrue,
+      );
+
+      await tap(find.text('Ver objetivos ›'));
+      await tap(find.byKey(const ValueKey('nav_tab_2')));
+      expect(find.byType(EunoraAnalyticsGoalsPage), findsNothing);
+      expect(find.byType(EunoraFocusPage), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}

@@ -1,0 +1,454 @@
+from datetime import UTC, datetime, time
+from typing import Literal, Self
+from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
+from pydantic.json_schema import SkipJsonSchema
+
+from app.core.config import settings
+from app.domain.enums import (
+    ConsentAction,
+    ConsentType,
+    DetectionContextType,
+    FeedbackRating,
+    FocusOutcome,
+    GuidingIntentionArea,
+    GuidingStatementKind,
+    ImprovementArea,
+    IntentionStatus,
+    InterventionStatus,
+    SuggestionFrequency,
+)
+from app.domain.intention_limits import validate_intention_window
+from app.domain.taxonomy import ActivityCategory, CategoryTaxonomyVersion
+
+
+class ApiSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid", from_attributes=True)
+
+
+class AnonymousSessionCreate(ApiSchema):
+    privacy_notice_acknowledged: Literal[True]
+    privacy_notice_version: str = Field(min_length=1, max_length=30)
+    client_session_token: str
+
+    @field_validator("client_session_token")
+    @classmethod
+    def validate_client_token(cls, value: str) -> str:
+        from app.core.security import validate_session_token
+
+        return validate_session_token(value)
+
+
+class AnonymousSessionCreated(ApiSchema):
+    profile_id: UUID
+    session_token: str
+    token_type: Literal["Bearer"]
+    created_at: datetime
+    recovery_limitation: str
+
+
+class ProfileRead(ApiSchema):
+    id: UUID
+    improvement_areas: list[ImprovementArea]
+    created_at: datetime
+
+
+class ImprovementAreasUpdate(ApiSchema):
+    improvement_areas: list[ImprovementArea] = Field(min_length=1, max_length=6)
+
+    @model_validator(mode="after")
+    def areas_must_be_unique(self) -> "ImprovementAreasUpdate":
+        if len(self.improvement_areas) != len(set(self.improvement_areas)):
+            raise ValueError("improvement_areas must not contain duplicates")
+        return self
+
+
+class GuidingIntentionCreate(ApiSchema):
+    client_guiding_intention_id: UUID
+    area: GuidingIntentionArea
+    statement_kind: GuidingStatementKind
+    statement_key: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=64,
+        pattern=r"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$",
+    )
+    suggestion_frequency: SuggestionFrequency
+
+    @model_validator(mode="after")
+    def statement_matches_kind(self) -> Self:
+        if self.statement_kind == GuidingStatementKind.PRESET and self.statement_key is None:
+            raise ValueError("preset requires statement_key")
+        if (
+            self.statement_kind == GuidingStatementKind.CUSTOM_LOCAL
+            and self.statement_key is not None
+        ):
+            raise ValueError("custom_local must not include statement_key")
+        return self
+
+
+class GuidingIntentionRead(ApiSchema):
+    id: UUID
+    client_guiding_intention_id: UUID
+    area: GuidingIntentionArea
+    statement_kind: GuidingStatementKind
+    statement_key: str | None
+    suggestion_frequency: SuggestionFrequency
+    started_at: datetime
+    ended_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class IntentionCreate(ApiSchema):
+    category: ActivityCategory
+    category_taxonomy_version: CategoryTaxonomyVersion
+    starts_at: AwareDatetime
+    ends_at: AwareDatetime | None = None
+
+    @model_validator(mode="after")
+    def end_must_follow_start(self) -> "IntentionCreate":
+        validate_intention_window(self.starts_at, self.ends_at)
+        return self
+
+
+class IntentionUpdate(ApiSchema):
+    category: ActivityCategory | SkipJsonSchema[None] = None
+    category_taxonomy_version: CategoryTaxonomyVersion | SkipJsonSchema[None] = None
+    starts_at: AwareDatetime | SkipJsonSchema[None] = None
+    ends_at: AwareDatetime | None = None
+    status: IntentionStatus | SkipJsonSchema[None] = None
+
+    @model_validator(mode="after")
+    def category_and_version_change_together(self) -> Self:
+        for field in self.model_fields_set - {"ends_at"}:
+            if getattr(self, field) is None:
+                raise ValueError(f"{field} must not be null")
+
+        if ("category" in self.model_fields_set) != (
+            "category_taxonomy_version" in self.model_fields_set
+        ):
+            raise ValueError("category and category_taxonomy_version must be updated together")
+
+        if self.starts_at is not None and self.ends_at is not None:
+            validate_intention_window(self.starts_at, self.ends_at)
+
+        return self
+
+
+class IntentionRead(ApiSchema):
+    id: UUID
+    category: ActivityCategory
+    category_taxonomy_version: CategoryTaxonomyVersion
+    starts_at: datetime
+    ends_at: datetime | None
+    status: IntentionStatus
+    created_at: datetime
+    updated_at: datetime
+
+
+class FocusSessionCreate(ApiSchema):
+    client_focus_id: UUID
+    intention_id: UUID | None = None
+    category: ActivityCategory
+    category_taxonomy_version: CategoryTaxonomyVersion
+    planned_duration_seconds: int = Field(ge=60, le=86_400)
+    goal_task_id: UUID | None = None
+    agenda_item_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def single_source(self) -> Self:
+        if self.goal_task_id is not None and self.agenda_item_id is not None:
+            raise ValueError("provide at most one task or agenda source")
+        return self
+
+
+class FocusSessionFinish(ApiSchema):
+    outcome: Literal[FocusOutcome.COMPLETED, FocusOutcome.ABANDONED]
+    client_finish_id: UUID | None = None
+    ended_at: AwareDatetime | None = None
+
+    @model_validator(mode="after")
+    def client_time_requires_replay_key(self) -> Self:
+        if self.ended_at is not None and self.client_finish_id is None:
+            raise ValueError("ended_at requires client_finish_id")
+        return self
+
+
+class FocusSessionRead(ApiSchema):
+    id: UUID
+    client_focus_id: UUID
+    intention_id: UUID | None
+    category: ActivityCategory
+    category_taxonomy_version: CategoryTaxonomyVersion
+    planned_duration_seconds: int
+    started_at: datetime
+    ended_at: datetime | None
+    outcome: FocusOutcome
+    goal_task_id: UUID | None = None
+    agenda_item_id: UUID | None = None
+    timing_version: Literal["focus-v1", "legacy-partial"] | None = None
+    phase: Literal["work", "paused_work", "rest", "paused_rest", "ended"] | None = None
+    effective_duration_seconds: int | None = None
+
+
+class FocusEventCreate(ApiSchema):
+    client_event_id: UUID
+    action: Literal["pause", "resume", "start_rest", "end_rest"]
+    occurred_at: AwareDatetime | None = None
+
+
+class FocusEventRead(ApiSchema):
+    id: UUID
+    client_event_id: UUID
+    sequence: int
+    action: Literal["start", "pause", "resume", "start_rest", "end_rest", "completed", "abandoned"]
+    phase_after: Literal["work", "paused_work", "rest", "paused_rest", "ended"]
+    occurred_at: datetime
+    received_at: datetime
+
+
+class UsageMetricCreate(ApiSchema):
+    client_metric_id: UUID
+    intention_id: UUID | None = None
+    focus_session_id: UUID | None = None
+    observed_category: ActivityCategory
+    category_taxonomy_version: CategoryTaxonomyVersion
+    window_start: AwareDatetime
+    window_end: AwareDatetime
+    observed_duration_seconds: int = Field(ge=0, le=86_400)
+    opening_count: int | None = Field(default=None, ge=0, le=10_000)
+    coverage_complete: bool | None = None
+
+    @model_validator(mode="after")
+    def window_must_be_valid(self) -> "UsageMetricCreate":
+        if self.window_end <= self.window_start:
+            raise ValueError("window_end must be later than window_start")
+        window_seconds = (self.window_end - self.window_start).total_seconds()
+        if window_seconds > 86_400:
+            raise ValueError("the metric window cannot exceed 24 hours")
+        if self.observed_duration_seconds > window_seconds + 1:
+            raise ValueError("observed_duration_seconds cannot exceed the metric window")
+        latest_allowed = datetime.now(UTC).timestamp() + settings.metric_max_clock_skew_seconds
+        if self.window_end.timestamp() > latest_allowed:
+            raise ValueError("window_end is too far in the future")
+        if self.intention_id is not None and self.focus_session_id is not None:
+            raise ValueError("provide at most one detection context")
+        return self
+
+
+class UsageMetricRead(ApiSchema):
+    id: UUID
+    client_metric_id: UUID
+    intention_id: UUID | None
+    focus_session_id: UUID | None
+    guiding_intention_id: UUID | None
+    context_type: DetectionContextType
+    declared_category: ActivityCategory | None
+    observed_category: ActivityCategory
+    category_taxonomy_version: CategoryTaxonomyVersion
+    window_start: datetime
+    window_end: datetime
+    window_duration_seconds: int
+    observed_duration_seconds: int
+    planned_duration_seconds: int | None
+    opening_count: int | None
+    coverage_complete: bool | None = None
+    strategy_name: str
+    strategy_version: str
+    divergence_detected: bool
+    detection_score: float
+    detection_reason: str
+    created_at: datetime
+
+
+class InterventionRead(ApiSchema):
+    id: UUID
+    intention_id: UUID | None
+    usage_metric_id: UUID
+    strategy_name: str
+    strategy_version: str
+    score: float
+    reason_code: str
+    message: str
+    explanation: str
+    status: InterventionStatus
+    generated_at: datetime
+    responded_at: datetime | None
+    postponed_until: datetime | None
+
+
+class UsageMetricResult(ApiSchema):
+    metric: UsageMetricRead
+    intervention: InterventionRead | None
+    replayed: bool
+
+
+class InterventionResponse(ApiSchema):
+    client_response_id: UUID
+    action: Literal[
+        InterventionStatus.ACCEPTED,
+        InterventionStatus.POSTPONED,
+        InterventionStatus.DISMISSED,
+        InterventionStatus.REJECTED,
+        InterventionStatus.INTENTIONAL_USE,
+    ]
+    postponed_until: AwareDatetime | None = None
+
+    @model_validator(mode="after")
+    def postponement_is_consistent(self) -> "InterventionResponse":
+        if self.action == InterventionStatus.POSTPONED:
+            if self.postponed_until is None:
+                raise ValueError("postponed_until is required when action is postponed")
+        elif self.postponed_until is not None:
+            raise ValueError("postponed_until is only valid when action is postponed")
+
+        return self
+
+
+class FeedbackCreate(ApiSchema):
+    rating: FeedbackRating
+    false_positive: bool = False
+
+
+class FeedbackRead(ApiSchema):
+    id: UUID
+    intervention_id: UUID
+    rating: FeedbackRating
+    false_positive: bool
+    created_at: datetime
+
+
+class InterventionResponseEventRead(ApiSchema):
+    id: UUID
+    client_response_id: UUID
+    intervention_id: UUID
+    action: InterventionStatus
+    responded_at: datetime
+    postponed_until: datetime | None
+
+
+class InterventionPreferenceUpdate(ApiSchema):
+    paused_until: AwareDatetime | None = None
+    quiet_start: time | None = None
+    quiet_end: time | None = None
+    time_zone: str = Field(default="UTC", min_length=1, max_length=64)
+    max_per_24_hours: int = Field(default=4, ge=0, le=20)
+    suggestions_enabled: bool = Field(default=True, strict=True)
+    intention_deviation_enabled: bool = Field(default=True, strict=True)
+    support_style: Literal["brief", "reflective", "practical", "disabled"] = "brief"
+    notifications_enabled: bool = Field(default=False, strict=True)
+
+    @field_validator("quiet_start", "quiet_end")
+    @classmethod
+    def quiet_times_must_be_local(cls, value: time | None) -> time | None:
+        if value is not None and value.tzinfo is not None:
+            raise ValueError("quiet hours must not include UTC offsets; use time_zone")
+        return value
+
+    @model_validator(mode="after")
+    def quiet_period_and_zone_are_valid(self) -> "InterventionPreferenceUpdate":
+        if (self.quiet_start is None) != (self.quiet_end is None):
+            raise ValueError("quiet_start and quiet_end must be provided together")
+
+        try:
+            ZoneInfo(self.time_zone)
+        except ZoneInfoNotFoundError as exc:
+            raise ValueError("time_zone must be a valid IANA time zone") from exc
+
+        return self
+
+
+class InterventionPreferencePatch(InterventionPreferenceUpdate):
+    @model_validator(mode="after")
+    def quiet_period_and_zone_are_valid(self) -> "InterventionPreferencePatch":
+        # Validate the pair against persisted values after merging under the profile lock.
+        try:
+            ZoneInfo(self.time_zone)
+        except ZoneInfoNotFoundError as exc:
+            raise ValueError("time_zone must be a valid IANA time zone") from exc
+        return self
+
+
+class InterventionPreferenceRead(ApiSchema):
+    paused_until: datetime | None
+    quiet_start: time | None
+    quiet_end: time | None
+    time_zone: str
+    max_per_24_hours: int
+    suggestions_enabled: bool
+    intention_deviation_enabled: bool
+    support_style: str
+    notifications_enabled: bool
+    updated_at: datetime
+
+
+class ConsentEventCreate(ApiSchema):
+    client_event_id: UUID | None = None
+    consent_type: ConsentType
+    action: ConsentAction
+    notice_version: str = Field(min_length=1, max_length=30)
+
+    @model_validator(mode="after")
+    def action_matches_consent_type(self) -> Self:
+        if self.consent_type == ConsentType.PRIVACY_NOTICE:
+            if self.action != ConsentAction.ACKNOWLEDGED:
+                raise ValueError("privacy_notice only supports acknowledged")
+        elif self.action not in {ConsentAction.GRANTED, ConsentAction.REVOKED}:
+            raise ValueError("controlled consent only supports granted or revoked")
+        return self
+
+
+class ConsentEventRead(ApiSchema):
+    id: UUID
+    client_event_id: UUID | None = None
+    consent_type: ConsentType
+    action: ConsentAction
+    notice_version: str
+    occurred_at: datetime
+
+
+class ConsentStateRead(ApiSchema):
+    consent_type: ConsentType
+    is_active: bool
+    last_action: ConsentAction | None
+    notice_version: str | None
+    occurred_at: datetime | None
+    required_notice_version: str
+    is_current: bool
+
+
+class DeletionResult(ApiSchema):
+    receipt_id: UUID
+    completed_at: datetime
+    message: str
+
+
+class WeeklySummary(ApiSchema):
+    period_start: datetime
+    period_end: datetime
+    observed_usage_seconds: int
+    focus_sessions_started: int
+    focus_sessions_completed: int
+    interventions_generated: int
+    interventions_accepted: int
+    intentional_use_responses: int
+    feedback_false_positives: int
+    data_note: str
+
+
+class ExerciseRead(ApiSchema):
+    id: str
+    title: str
+    duration_seconds: int
+    instructions: list[str]
+    disclaimer: str

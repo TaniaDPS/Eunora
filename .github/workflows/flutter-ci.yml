@@ -1,0 +1,145 @@
+name: Flutter CI
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flutter-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  flutter-checks:
+    defaults:
+      run:
+        working-directory: frontend
+    name: Analyze, Test & Android Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Java 17 for Android
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Check Dart formatting
+        run: dart format --output=none --set-exit-if-changed lib test
+
+      - name: Static analysis
+        run: flutter analyze
+
+      - name: Widget & unit tests
+        run: flutter test
+
+      - name: Build Android debug APK
+        run: flutter build apk --debug --dart-define=EUNORA_DATA_MODE=api
+
+      - name: Native aggregation tests and instrumented APK
+        working-directory: frontend/android
+        run: bash ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest
+
+      - name: Prepare Android test artifacts
+        run: |
+          mkdir -p build/p08-apks
+          cp build/app/outputs/flutter-apk/app-debug.apk build/p08-apks/app-debug.apk
+          cp build/app/outputs/apk/androidTest/debug/app-debug-androidTest.apk build/p08-apks/app-debug-androidTest.apk
+
+      - name: Android APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: p08-android-test-apks
+          path: frontend/build/p08-apks/
+          retention-days: 7
+
+      - name: Native unit test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: p08-native-unit-results
+          path: frontend/build/app/test-results/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  android-capture:
+    name: Usage capture Android API ${{ matrix.api }}
+    needs: flutter-checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [24, 33, 36]
+    steps:
+      - name: Download tested APKs
+        uses: actions/download-artifact@v4
+        with:
+          name: p08-android-test-apks
+          path: apks
+
+      # These jobs install prebuilt APKs; the runner's NDK/CMake are unused.
+      # API 33 needs at least 7.4 GB for userdata even with a smaller disk-size.
+      - name: Free unused Android build tools
+        run: |
+          sudo rm -rf -- "${ANDROID_HOME:?}/ndk" "${ANDROID_HOME:?}/cmake"
+          df -h "$ANDROID_HOME"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Real Android permission, reader, storage and foreground service
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          ram-size: 2048M
+          disable-animations: true
+          script: |
+            adb install -r apks/app-debug.apk
+            adb install -r apks/app-debug-androidTest.apk
+            adb shell am instrument -w -e notClass com.example.eunora.reminders.LocalRemindersAndroidTest#permissionDeniedAndExpiredSnapshotCannotDeliver com.example.eunora.test/androidx.test.runner.AndroidJUnitRunner | tee instrumentation.log
+            grep -Eq 'OK \([1-9][0-9]* tests?\)' instrumentation.log
+            ! grep -Eq 'FAILURES|INSTRUMENTATION_FAILED|Process crashed' instrumentation.log
+            # A real runtime revocation kills its UID: do it before launching the denial test.
+            if [ ${{ matrix.api }} -ge 33 ]; then adb shell pm revoke com.example.eunora android.permission.POST_NOTIFICATIONS; fi
+            adb shell am instrument -w -e class com.example.eunora.reminders.LocalRemindersAndroidTest#permissionDeniedAndExpiredSnapshotCannotDeliver com.example.eunora.test/androidx.test.runner.AndroidJUnitRunner | tee notification-permission.log
+            grep -Eq 'OK \(1 test\)' notification-permission.log
+            ! grep -Eq 'FAILURES|INSTRUMENTATION_FAILED|Process crashed' notification-permission.log
+            for attempt in 1 2 3; do adb shell am instrument -w -e class com.example.eunora.usage.UsageCaptureAndroidTest#actualAppTransitionsProduceLocalCategoryDurations com.example.eunora.test/androidx.test.runner.AndroidJUnitRunner | tee reader-$attempt.log; grep -Eq 'OK \(1 test\)' reader-$attempt.log || exit 1; done
+
+      - name: Android capture results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: p08-android-api-${{ matrix.api }}
+          path: |
+            instrumentation.log
+            notification-permission.log
+            reader-*.log
+          if-no-files-found: ignore
+          retention-days: 7

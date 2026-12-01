@@ -1,0 +1,45 @@
+
+name: eunora
+description: 'Eunora, prototipo móvil de bienestar digital.'
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.13.7
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  flutter_svg: ^2.3.0
+  shared_preferences: ^2.3.2
+  http: ^1.6.0
+  http_parser: ^4.1.2
+  timezone: ^0.11.2
+  flutter_secure_storage: ^11.2.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/enfoque/
+    - assets/images/analitica/
+    - assets/icons/navigation/
+    - assets/icons/actions/
+    - assets/icons/status/
+    - assets/icons/emotions/
+    - assets/icons/wellbeing/
+    - assets/icons/features/
+    - assets/icons/decorative/
+    - assets/icons/external/
+    - assets/images/backgrounds/
+    - assets/images/banners/
+    - assets/images/ilustration/
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter.ttf

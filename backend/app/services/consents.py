@@ -1,0 +1,175 @@
+from datetime import UTC, datetime, timedelta
+from typing import cast
+from uuid import UUID
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.core.errors import AppError, ConflictError, NotFoundError
+from app.domain.enums import ConsentAction, ConsentType
+from app.models import AnonymousProfile, ConsentEvent
+from app.schemas.mvp import ConsentEventCreate, ConsentStateRead
+
+
+def current_notice_version(consent_type: ConsentType) -> str:
+    return {
+        ConsentType.PRIVACY_NOTICE: settings.privacy_notice_version,
+        ConsentType.USAGE_METRICS_PROCESSING: settings.usage_metrics_notice_version,
+        ConsentType.MODEL_TRAINING: settings.model_training_notice_version,
+        ConsentType.WELLBEING_HISTORY: settings.wellbeing_notice_version,
+    }[consent_type]
+
+
+def validate_notice_version(consent_type: ConsentType, notice_version: str) -> None:
+    if notice_version != current_notice_version(consent_type):
+        raise AppError(
+            409,
+            "consent_version_mismatch",
+            "The submitted notice version is not current",
+        )
+
+
+async def record_consent_event(
+    db: AsyncSession, profile_id: UUID, payload: ConsentEventCreate
+) -> ConsentEvent:
+    if payload.client_event_id is None and payload.action != ConsentAction.REVOKED:
+        validate_notice_version(payload.consent_type, payload.notice_version)
+    # Serialize writes across API workers until commit or rollback, including the
+    # first event of a type (where there is no consent row to lock yet).
+    locked_profile_id = await db.scalar(
+        select(AnonymousProfile.id).where(AnonymousProfile.id == profile_id).with_for_update()
+    )
+    if locked_profile_id is None:
+        raise NotFoundError("Profile")
+
+    if payload.client_event_id is not None:
+        previous = await db.scalar(
+            select(ConsentEvent).where(
+                ConsentEvent.profile_id == profile_id,
+                ConsentEvent.client_event_id == payload.client_event_id,
+            )
+        )
+        if previous is not None:
+            if any(
+                getattr(previous, key) != value
+                for key, value in payload.model_dump(exclude={"client_event_id"}).items()
+            ):
+                raise ConflictError("client_event_id was already used with different content")
+            # Replaying an old grant after a revocation must never grant again.
+            return previous
+    if payload.client_event_id is not None and payload.action != ConsentAction.REVOKED:
+        validate_notice_version(payload.consent_type, payload.notice_version)
+
+    latest = await latest_consent_event(db, profile_id, payload.consent_type)
+    occurred_at = datetime.now(UTC)
+    if latest is not None:
+        # SQLite can strip tzinfo from UTC values in tests.
+        latest_at = latest.occurred_at
+        if latest_at.tzinfo is None:
+            latest_at = latest_at.replace(tzinfo=UTC)
+        else:
+            latest_at = latest_at.astimezone(UTC)
+        if occurred_at <= latest_at:
+            occurred_at = latest_at + timedelta(microseconds=1)
+
+    event = ConsentEvent(profile_id=profile_id, occurred_at=occurred_at, **payload.model_dump())
+    db.add(event)
+    await db.commit()
+    await db.refresh(event)
+    return event
+
+
+def _event_is_current(event: ConsentEvent | None, required_version: str) -> bool:
+    return event is not None and event.notice_version == required_version
+
+
+def _event_is_active(
+    event: ConsentEvent | None, consent_type: ConsentType, required_version: str
+) -> bool:
+    if event is None or not _event_is_current(event, required_version):
+        return False
+    active_action = (
+        ConsentAction.ACKNOWLEDGED
+        if consent_type == ConsentType.PRIVACY_NOTICE
+        else ConsentAction.GRANTED
+    )
+    return event.action == active_action
+
+
+async def latest_consent_event(
+    db: AsyncSession, profile_id: UUID, consent_type: ConsentType, *, as_of: datetime | None = None
+) -> ConsentEvent | None:
+    statement = select(ConsentEvent).where(
+        ConsentEvent.profile_id == profile_id,
+        ConsentEvent.consent_type == consent_type,
+    )
+    if as_of is not None:
+        statement = statement.where(ConsentEvent.occurred_at <= as_of)
+    return cast(
+        ConsentEvent | None,
+        await db.scalar(
+            statement.order_by(ConsentEvent.occurred_at.desc(), ConsentEvent.id.desc())
+            .limit(1)
+            .execution_options(populate_existing=True)
+        ),
+    )
+
+
+def resolve_consent_state(
+    event: ConsentEvent | None, consent_type: ConsentType, *, required_version: str | None = None
+) -> ConsentStateRead:
+    """Resolve current or historical events with the same versioned policy."""
+    required = (
+        current_notice_version(consent_type) if required_version is None else required_version
+    )
+    return ConsentStateRead(
+        consent_type=consent_type,
+        is_active=_event_is_active(event, consent_type, required),
+        last_action=event.action if event is not None else None,
+        notice_version=event.notice_version if event is not None else None,
+        occurred_at=event.occurred_at if event is not None else None,
+        required_notice_version=required,
+        is_current=_event_is_current(event, required),
+    )
+
+
+async def consent_is_active(db: AsyncSession, profile_id: UUID, consent_type: ConsentType) -> bool:
+    event = await latest_consent_event(db, profile_id, consent_type)
+    return _event_is_active(event, consent_type, current_notice_version(consent_type))
+
+
+async def require_usage_metrics_consent(db: AsyncSession, profile_id: UUID) -> None:
+    if not await consent_is_active(db, profile_id, ConsentType.USAGE_METRICS_PROCESSING):
+        raise AppError(
+            403,
+            "usage_metrics_consent_required",
+            "Active consent is required to process usage metrics",
+        )
+
+
+async def current_consent_states(db: AsyncSession, profile_id: UUID) -> list[ConsentStateRead]:
+    ranked_events = (
+        select(
+            ConsentEvent.id,
+            func.row_number()
+            .over(
+                partition_by=ConsentEvent.consent_type,
+                order_by=(ConsentEvent.occurred_at.desc(), ConsentEvent.id.desc()),
+            )
+            .label("position"),
+        )
+        .where(ConsentEvent.profile_id == profile_id)
+        .subquery()
+    )
+    events = await db.scalars(
+        select(ConsentEvent)
+        .join(ranked_events, ConsentEvent.id == ranked_events.c.id)
+        .where(ranked_events.c.position == 1)
+    )
+    latest_by_type = {event.consent_type: event for event in events}
+    states: list[ConsentStateRead] = []
+    for consent_type in ConsentType:
+        event = latest_by_type.get(consent_type)
+        states.append(resolve_consent_state(event, consent_type))
+    return states

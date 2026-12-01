@@ -1,0 +1,471 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../core/api/api_client.dart';
+import '../../../core/api/api_settings.dart';
+import '../../../core/config/app_config.dart';
+import '../../../core/calendar_zone.dart';
+
+import '../domain/wellbeing_data.dart';
+
+/// Valoraciones ingresadas por la persona. No son registros de demostración.
+/// La nota permanece local incluso al compartir las valoraciones numéricas.
+class MoodEnergyEntry {
+  const MoodEnergyEntry({
+    required this.recordedAt,
+    required this.mood,
+    required this.energy,
+    this.note,
+    this.id,
+    this.timeZone = AppConfig.timeZone,
+    this.pending = false,
+    this.synced = false,
+    this.remotePossible = false,
+    this.consentEventAt,
+    this.consentNoticeVersion,
+  });
+
+  final DateTime recordedAt;
+  final int mood;
+  final int energy;
+  final String? note;
+  final String? id;
+  final String timeZone;
+  final bool pending;
+  final bool synced;
+  final bool remotePossible;
+  final String? consentEventAt;
+  final String? consentNoticeVersion;
+
+  Json toJson() => {
+    'id': id,
+    'recorded_at': recordedAt.toUtc().toIso8601String(),
+    'time_zone': timeZone,
+    'mood': mood,
+    'energy': energy,
+    'note': note,
+    'pending': pending,
+    'synced': synced,
+    'remote_possible': remotePossible,
+    'consent_event_at': consentEventAt,
+    'consent_notice_version': consentNoticeVersion,
+  };
+
+  Json get wire => {
+    'recorded_at': recordedAt.toUtc().toIso8601String(),
+    'time_zone': timeZone,
+    'mood': mood,
+    'energy': energy,
+  };
+
+  factory MoodEnergyEntry.fromJson(Json row) => MoodEnergyEntry(
+    id: row['id'] as String,
+    recordedAt: DateTime.parse(row['recorded_at'] as String).toLocal(),
+    timeZone: row['time_zone'] as String,
+    mood: row['mood'] as int,
+    energy: row['energy'] as int,
+    note: row['note'] as String?,
+    pending: row['pending'] == true,
+    synced: row['synced'] == true,
+    remotePossible: row['remote_possible'] == true,
+    consentEventAt: row['consent_event_at'] as String?,
+    consentNoticeVersion: row['consent_notice_version'] as String?,
+  );
+
+  MoodEnergyEntry withStatus({
+    required bool pending,
+    required bool synced,
+    String? consentEventAt,
+    String? consentNoticeVersion,
+  }) => MoodEnergyEntry(
+    id: id,
+    recordedAt: recordedAt,
+    timeZone: timeZone,
+    mood: mood,
+    energy: energy,
+    note: note,
+    pending: pending,
+    synced: synced,
+    remotePossible: remotePossible,
+    consentEventAt: consentEventAt ?? this.consentEventAt,
+    consentNoticeVersion: consentNoticeVersion ?? this.consentNoticeVersion,
+  );
+}
+
+/// Fuente compartida y observable para Inicio y Analítica.
+class MoodEnergyStore extends ChangeNotifier {
+  MoodEnergyStore({this.api, this.persistenceKey});
+  final ApiClient? api;
+  final String? persistenceKey;
+  String? _scope;
+  Future<void> _tail = Future.value();
+  final Set<String> _deleting = {};
+  String? syncMessage;
+  String? analyticsMessage;
+  String calendarTimeZone = AppConfig.timeZone;
+  DateTime localTime(DateTime instant) => persistent
+      ? CalendarZone.at(instant, calendarTimeZone)
+      : instant.toLocal();
+  DateTime get calendarNow => localTime(DateTime.now());
+  bool get persistent => api != null || persistenceKey != null;
+
+  Future<T> _serial<T>(Future<T> Function() action) {
+    if (!persistent) return action();
+    final next = _tail.then((_) => action());
+    _tail = next.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return next;
+  }
+
+  Future<String?> _key() async {
+    if (api == null) return persistenceKey;
+    final profile = await api!.sessions.localProfileId();
+    if (profile == null || api!.sessions.canStartNew) {
+      throw const ApiException(
+        401,
+        'Recupera tu sesión para ver tus registros.',
+      );
+    }
+    return 'eunora.wellbeing.${api!.transport.baseUrl}.$profile';
+  }
+
+  Future<void> _load() async {
+    if (!persistent) return;
+    final key = await _key();
+    if (_scope != key) {
+      _entries.clear();
+      _deleting.clear();
+      _scope = key;
+      calendarTimeZone = AppConfig.timeZone;
+    }
+    if (key == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    final raw = prefs.getString(key);
+    if (raw == null) return;
+    final value = jsonDecode(raw) as Json;
+    calendarTimeZone =
+        value['calendar_time_zone'] as String? ?? AppConfig.timeZone;
+    _entries
+      ..clear()
+      ..addAll(
+        (value['entries'] as List).map(
+          (e) => MoodEnergyEntry.fromJson(e as Json),
+        ),
+      );
+    _deleting
+      ..clear()
+      ..addAll((value['deleting'] as List).cast<String>());
+    _entries.sort((a, b) => a.recordedAt.compareTo(b.recordedAt));
+  }
+
+  Future<void> _persist() async {
+    if (_scope == null) return;
+    if (await _key() != _scope) {
+      throw const SessionRecoveryException('El perfil cambió.');
+    }
+    final prefs = await SharedPreferences.getInstance();
+    if (!await prefs.setString(
+      _scope!,
+      jsonEncode({
+        'version': 1,
+        'calendar_time_zone': calendarTimeZone,
+        'entries': _entries.map((e) => e.toJson()).toList(),
+        'deleting': _deleting.toList(),
+      }),
+    )) {
+      throw StateError('No pudimos guardar tus registros en este dispositivo.');
+    }
+  }
+
+  Future<void> load() => _serial(() async {
+    await _load();
+  });
+
+  Future<void> useCalendarZone(String zone) => _serial(() async {
+    await _load();
+    CalendarZone.at(DateTime.now(), zone);
+    calendarTimeZone = zone;
+    await _persist();
+  });
+
+  Future<Json?> sharingNotice() async {
+    if (api == null) return null;
+    return (await ApiSettings(
+      api!,
+    ).consents()).singleWhere((s) => s['consent_type'] == 'wellbeing_history');
+  }
+
+  Future<void> retrySync() => _serial(() async {
+    await _load();
+    await _sync();
+    notifyListeners();
+  });
+
+  Future<void> _sync() async {
+    if (api == null) return;
+    final profile = await api!.sessions.localProfileId();
+    try {
+      // Deletion remains possible after revocation; it never resends values.
+      for (final id in _deleting.toList()) {
+        await api!.request(
+          'DELETE',
+          'wellbeing-check-ins/$id',
+          expectedProfileId: profile,
+        );
+        _deleting.remove(id);
+        await _persist();
+      }
+      final consent = await sharingNotice();
+      if (consent?['is_active'] != true || consent?['is_current'] != true) {
+        for (var i = 0; i < _entries.length; i++) {
+          final entry = _entries[i];
+          if (entry.pending) {
+            _entries[i] = entry.withStatus(pending: false, synced: false);
+          }
+        }
+        await _persist();
+        syncMessage =
+            'Sin consentimiento vigente: los registros permanecen locales.';
+        return;
+      }
+      for (var i = 0; i < _entries.length; i++) {
+        final entry = _entries[i];
+        if (!entry.pending) continue;
+        final grant = consent?['occurred_at'] as String?;
+        if (grant == null ||
+            entry.consentEventAt != grant ||
+            entry.consentNoticeVersion == null ||
+            entry.consentNoticeVersion != consent?['notice_version'] ||
+            entry.consentNoticeVersion != consent?['required_notice_version']) {
+          _entries[i] = entry.withStatus(pending: false, synced: false);
+          await _persist();
+          continue;
+        }
+        final row = await api!.request(
+          'PUT',
+          'wellbeing-check-ins/${entry.id}',
+          body: entry.wire,
+          expectedProfileId: profile,
+        ) as Json;
+        if (row['id'] != entry.id ||
+            entry.wire.entries.any(
+              (e) => e.key == 'recorded_at'
+                  ? DateTime.parse(row[e.key] as String) !=
+                        entry.recordedAt.toUtc()
+                  : row[e.key] != e.value,
+            )) {
+          throw const FormatException(
+            'La confirmación del servidor no coincide.',
+          );
+        }
+        _entries[i] = entry.withStatus(pending: false, synced: true);
+        await _persist();
+      }
+      syncMessage =
+          'Sincronización confirmada. Las notas siguen en este dispositivo.';
+    } catch (error) {
+      syncMessage =
+          'Guardado en este dispositivo. Sincronización pendiente; reintenta. $error';
+    }
+  }
+
+  Future<void> refreshHistory() => _serial(() async {
+    await _load();
+    if (api != null) {
+      final profile = await api!.sessions.localProfileId();
+      final rows = <Json>[];
+      var offset = 0;
+      while (true) {
+        final page = (await api!.request(
+          'GET',
+          'wellbeing-check-ins?limit=100&offset=$offset',
+          expectedProfileId: profile,
+        ) as List).cast<Json>();
+        rows.addAll(page);
+        if (page.length < 100) break;
+        offset += page.length;
+      }
+      for (final row in rows) {
+        if (_deleting.contains(row['id']) ||
+            _entries.any((e) => e.id == row['id'])) {
+          continue;
+        }
+        _entries.add(MoodEnergyEntry.fromJson({...row, 'synced': true}));
+      }
+      _entries.sort((a, b) => a.recordedAt.compareTo(b.recordedAt));
+      await _persist();
+    }
+    // Caller reloads its own view; avoid listener -> load recursion.
+  });
+
+  Future<void> remove(String id) => _serial(() async {
+    await _load();
+    final row = _entries.where((e) => e.id == id).firstOrNull;
+    if (row == null) return;
+    if (api != null && (row.synced || row.pending || row.remotePossible)) {
+      _deleting.add(id);
+    }
+    _entries.removeWhere((e) => e.id == id);
+    await _persist();
+    await _sync();
+    notifyListeners();
+  });
+
+  Future<String> exportJson({bool includeNotes = false}) => _serial(() async {
+    await _load();
+    return jsonEncode({
+      'schema_version': 'wellbeing-local-v1',
+      'check_ins': [
+        for (final e in _entries)
+          {'id': e.id, ...e.wire, if (includeNotes) 'note': e.note},
+      ],
+    });
+  });
+
+  static final MoodEnergyStore shared = MoodEnergyStore();
+
+  final List<MoodEnergyEntry> _entries = <MoodEnergyEntry>[];
+
+  Future<void> forgetLocalState() async {
+    await _tail;
+    _entries.clear();
+    _deleting.clear();
+    _scope = null;
+    syncMessage = null;
+    analyticsMessage = null;
+    notifyListeners();
+  }
+
+  List<MoodEnergyEntry> get entries => List.unmodifiable(_entries);
+  MoodEnergyEntry? get latest => _entries.isEmpty ? null : _entries.last;
+
+  static String moodLabel(int value) => switch (value) {
+    1 => 'Muy mal',
+    2 => 'Mal',
+    3 => 'Regular',
+    4 => 'Bien',
+    5 => 'Muy bien',
+    _ => 'Sin registro',
+  };
+
+  static String energyLabel(int value) => switch (value) {
+    1 => 'Muy baja',
+    2 => 'Baja',
+    3 => 'Media',
+    4 => 'Alta',
+    5 => 'Muy alta',
+    _ => 'Sin registro',
+  };
+
+  /// Always persist locally before attempting the optional numeric upload.
+  Future<void> save({
+    required int mood,
+    required int energy,
+    String? note,
+    DateTime? recordedAt,
+    bool share = false,
+    String? noticeVersion,
+  }) => _serial(() async {
+    if (mood < 1 || mood > 5 || energy < 1 || energy > 5) {
+      throw ArgumentError('Ánimo y energía deben estar entre 1 y 5.');
+    }
+    if (share && (api == null || noticeVersion == null)) {
+      throw StateError('Revisa primero el aviso de bienestar.');
+    }
+    await _load();
+    final entry = MoodEnergyEntry(
+      id: newClientId(),
+      recordedAt: recordedAt ?? DateTime.now(),
+      mood: mood,
+      energy: energy,
+      note: note?.trim().isEmpty == true ? null : note?.trim(),
+      pending: share,
+      remotePossible: share,
+    );
+    _entries.add(entry);
+    try {
+      await _persist();
+    } catch (_) {
+      _entries.remove(entry);
+      rethrow;
+    }
+    syncMessage = 'Guardado solo en este dispositivo.';
+    if (share) {
+      try {
+        final confirmation = await ApiSettings(
+          api!,
+        ).setConsent('wellbeing_history', true, noticeVersion: noticeVersion!);
+        final grant = confirmation['occurred_at'];
+        if (confirmation['consent_type'] != 'wellbeing_history' ||
+            (confirmation['action'] ?? confirmation['last_action']) !=
+                'granted' ||
+            confirmation['notice_version'] != noticeVersion ||
+            grant is! String ||
+            DateTime.tryParse(grant) == null) {
+          throw const FormatException(
+            'El servidor no confirmó la autorización del registro.',
+          );
+        }
+        _entries[_entries.indexOf(entry)] = entry.withStatus(
+          pending: true,
+          synced: false,
+          consentEventAt: grant,
+          consentNoticeVersion: noticeVersion,
+        );
+        // Durable authorization precedes _sync's current-consent refresh. Retry
+        // only checks this binding; it never creates or substitutes a grant.
+        await _persist();
+        await _sync();
+      } catch (_) {
+        syncMessage = 'Guardado localmente. No pudimos confirmar el consentimiento; revisa el aviso antes de reintentar.';
+      }
+    }
+    notifyListeners();
+  });
+
+  /// Convierte las valoraciones reales en datos de gráfico sin inventar
+  /// minutos de foco ni otras métricas. Conserva los datos base por separado.
+  Future<List<WellbeingRecord>> mergedWith(WellbeingRepository base) async {
+    if (persistent) await load();
+    List<WellbeingRecord> current;
+    try {
+      current = await base.loadRecords();
+      analyticsMessage = null;
+    } catch (_) {
+      if (_entries.isEmpty) rethrow;
+      current = const [];
+      analyticsMessage = 'No pudimos cargar la analítica remota. Se muestran tus registros locales.';
+    }
+    final timestamps = _entries.map((entry) => entry.recordedAt).toSet();
+    return [
+      ...current.where((record) => !timestamps.contains(record.recordedAt)),
+      ..._entries.map(
+        (entry) => WellbeingRecord(
+          day: DateTime(
+            localTime(entry.recordedAt).year,
+            localTime(entry.recordedAt).month,
+            localTime(entry.recordedAt).day,
+          ),
+          recordedAt: entry.recordedAt,
+          mood: entry.mood,
+          energy: entry.energy,
+        ),
+      ),
+    ];
+  }
+}
+
+class MoodEnergyWellbeingRepository implements WellbeingRepository {
+  const MoodEnergyWellbeingRepository({
+    required this.base,
+    required this.store,
+  });
+
+  final WellbeingRepository base;
+  final MoodEnergyStore store;
+
+  @override
+  Future<List<WellbeingRecord>> loadRecords() => store.mergedWith(base);
+}

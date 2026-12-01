@@ -1,0 +1,3943 @@
+{
+  "info": {
+    "name": "Eunora Backend API",
+    "description": "Colección ejecutable completa para desarrollo local. Cada ejecución crea un perfil de prueba nuevo, conserva IDs reales y usa UTC para sus fechas. Incluye solicitudes del contrato más preparación del consentimiento y una sesión independiente para probar revocación. La eliminación final afecta al perfil creado por este run. La sesión de revocación usa otro perfil vacío; revocar su token no elimina ese perfil. Importar y ejecutar toda la colección. Ajustar base_url y las versiones de aviso si la configuración del servidor difiere. Las pruebas de intervención requieren el detector rules y sus umbrales predeterminados. P-12 agrega consentimiento independiente y operaciones de bienestar numerico; el inventario OpenAPI es la fuente vigente de cobertura HTTP. P-17 agrega exportacion propia y recuperacion privada del recibo de borrado. Coleccion ampliada no ejecutada en esta entrega.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{bearer_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000",
+      "type": "string",
+      "description": "Origen del backend; no incluir /api/v1."
+    },
+    {
+      "key": "bearer_token",
+      "value": "",
+      "type": "string",
+      "description": "Se completa automáticamente tras crear o rotar una sesión."
+    },
+    {
+      "key": "client_session_token",
+      "value": "",
+      "type": "string",
+      "description": "Se genera automáticamente para pruebas locales; se conserva para reintentos idempotentes."
+    },
+    {
+      "key": "new_session_token",
+      "value": "",
+      "type": "string",
+      "description": "Se genera automáticamente para la rotación y se limpia tras una respuesta exitosa."
+    },
+    {
+      "key": "privacy_notice_version",
+      "value": "privacy-v1",
+      "type": "string",
+      "description": "Ajustar si el backend usa otra PRIVACY_NOTICE_VERSION."
+    },
+    {
+      "key": "consent_notice_version",
+      "value": "consent-v1",
+      "type": "string",
+      "description": "Ajustar si el backend usa otra versión de consentimiento."
+    },
+    {
+      "key": "agenda_item_id",
+      "value": "",
+      "type": "string",
+      "description": "Se completa automáticamente con el id devuelto por POST /agenda/items."
+    },
+    {
+      "key": "completed_on",
+      "value": "",
+      "type": "string",
+      "description": "Fecha ISO YYYY-MM-DD; se establece automáticamente para la prueba de completitud."
+    },
+    {
+      "key": "focus_session_id",
+      "value": "",
+      "type": "string",
+      "description": "ID real guardado automáticamente durante esta ejecución."
+    },
+    {
+      "key": "goal_id",
+      "value": "",
+      "type": "string",
+      "description": "Se completa automáticamente con el id devuelto por la solicitud de creación."
+    },
+    {
+      "key": "habit_id",
+      "value": "",
+      "type": "string",
+      "description": "Se completa automáticamente con el id devuelto por la solicitud de creación."
+    },
+    {
+      "key": "intention_id",
+      "value": "",
+      "type": "string",
+      "description": "ID real guardado automáticamente durante esta ejecución."
+    },
+    {
+      "key": "intervention_id",
+      "value": "",
+      "type": "string",
+      "description": "ID real guardado automáticamente durante esta ejecución."
+    },
+    {
+      "key": "message_id",
+      "value": "",
+      "type": "string",
+      "description": "Se completa automáticamente con el id devuelto por la solicitud de creación."
+    },
+    {
+      "key": "task_id",
+      "value": "",
+      "type": "string",
+      "description": "Se completa automáticamente con el id devuelto por la solicitud de creación."
+    },
+    {
+      "key": "run_date",
+      "value": "",
+      "type": "string",
+      "description": "Fecha UTC del inicio del run; se usa para hábitos."
+    },
+    {
+      "key": "run_started_at",
+      "value": "",
+      "type": "string",
+      "description": "Timestamp UTC calculado al inicio de cada solicitud."
+    },
+    {
+      "key": "planning_proposal",
+      "value": "",
+      "type": "string",
+      "description": "Se completa automáticamente con la primera propuesta válida de Preview."
+    },
+    {
+      "key": "agenda_date",
+      "value": "",
+      "type": "string",
+      "description": "Fecha UTC de mañana para replanificar siempre actividades futuras."
+    },
+    {
+      "key": "wellbeing_notice_version",
+      "value": "wellbeing-v1",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "00 - Inicio de sesión",
+      "description": "Ejecuta este grupo primero. La creación guarda automáticamente el Bearer para las solicitudes protegidas; GET /sessions/me confirma que quedó activo.",
+      "item": [
+        {
+          "name": "POST /api/v1/sessions/anonymous — Create Session",
+          "description": "Cuerpo JSON basado en `AnonymousSessionCreate`. El ejemplo incluye campos obligatorios; completa o ajusta los opcionales según el flujo.\nRespuestas documentadas:\n- `201`: Successful Response.\n- `200`: Idempotent replay of an existing anonymous session.\n- `409`: Conflict with current resource state.\n- `422`: Request validation error.\n- `429`: Rate limit exceeded.\n- `503`: Database not ready.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/sessions/anonymous",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"privacy_notice_acknowledged\": true,\n  \"privacy_notice_version\": \"{{privacy_notice_version}}\",\n  \"client_session_token\": \"{{client_session_token}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Perfil nuevo por run: nunca reutilizar ni eliminar un perfil de otra ejecución.",
+                  "for (const key of [\"bearer_token\", \"client_session_token\", \"new_session_token\", \"intention_id\",",
+                  "                  \"focus_session_id\", \"intervention_id\", \"guiding_intention_id\", \"planning_proposal\"]) {",
+                  "  pm.collectionVariables.unset(key);",
+                  "}",
+                  "const started = new Date();",
+                  "pm.collectionVariables.set(\"run_date\", started.toISOString().slice(0, 10));",
+                  "pm.collectionVariables.set(\"agenda_date\", new Date(started.getTime() + 86400000).toISOString().slice(0, 10));",
+                  "pm.collectionVariables.unset(\"planning_proposal\");",
+                  "for (const key of [\"message_id\", \"agenda_item_id\", \"habit_id\", \"goal_id\", \"task_id\"]) pm.collectionVariables.unset(key);",
+                  "pm.collectionVariables.unset(\"completed_on\");",
+                  "// Token efímero para pruebas locales; se conserva entre reintentos.",
+                  "if (!pm.collectionVariables.get(\"client_session_token\")) {",
+                  "  const source = pm.variables.replaceIn(\"{{$guid}}{{$guid}}\").replace(/-/g, \"\");",
+                  "  const alphabet = \"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_\";",
+                  "  function base64UrlFromAscii(value) {",
+                  "    let result = \"\";",
+                  "    for (let i = 0; i < value.length; i += 3) {",
+                  "      const a = value.charCodeAt(i);",
+                  "      const hasB = i + 1 < value.length;",
+                  "      const hasC = i + 2 < value.length;",
+                  "      const b = hasB ? value.charCodeAt(i + 1) : 0;",
+                  "      const c = hasC ? value.charCodeAt(i + 2) : 0;",
+                  "      result += alphabet[a >> 2];",
+                  "      result += alphabet[((a & 3) << 4) | (b >> 4)];",
+                  "      if (hasB) result += alphabet[((b & 15) << 2) | (c >> 6)];",
+                  "      if (hasC) result += alphabet[c & 63];",
+                  "    }",
+                  "    return result;",
+                  "  }",
+                  "  pm.collectionVariables.set(\"client_session_token\", \"bd_\" + base64UrlFromAscii(source));",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if ([200, 201].includes(pm.response.code)) {",
+                  "  const data = pm.response.json();",
+                  "  if (data.session_token) pm.collectionVariables.set(\"bearer_token\", data.session_token);",
+                  "}",
+                  "const expectedStatuses = [200, 201];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "  pm.test(\"La respuesta contiene session_token para Bearer\", function () {",
+                  "    pm.expect(responseBody && responseBody.session_token).to.be.a(\"string\").and.not.empty;",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/sessions/me — Recover Session",
+          "description": "Respuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/sessions/me"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 - Consentimiento del perfil de prueba",
+      "item": [
+        {
+          "name": "POST /api/v1/privacy/consent-events — Autorizar métricas del perfil de prueba",
+          "description": "Precondición explícita del perfil sintético para procesar métricas agregadas.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/privacy/consent-events",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"consent_type\": \"usage_metrics_processing\",\n  \"action\": \"granted\",\n  \"notice_version\": \"{{consent_notice_version}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [201];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "personal messages",
+      "item": [
+        {
+          "name": "POST /api/v1/personal-messages — Create",
+          "description": "Cuerpo JSON basado en `PersonalMessageCreate`. El ejemplo incluye campos obligatorios; completa o ajusta los opcionales según el flujo.\nRespuestas documentadas:\n- `201`: Successful Response.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `409`: Conflict with current resource state.\n- `422`: Request validation error.\n- `429`: Rate limit exceeded.\n- `503`: Database not ready.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/personal-messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Mensaje de ejemplo para una prueba local.\",\n  \"triggers\": [\n    \"start\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [201];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "  if (responseBody && typeof responseBody.id === \"string\" && responseBody.id.length > 0) {",
+                  "    pm.collectionVariables.set(\"message_id\", responseBody.id);",
+                  "  }",
+                  "  pm.test(\"La respuesta de creación incluye un id\", function () {",
+                  "    pm.expect(responseBody && responseBody.id).to.be.a(\"string\").and.not.empty;",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/personal-messages — List Messages",
+          "description": "Parámetros:\n- `limit` (query, opcional).\n- `offset` (query, opcional).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `422`: Request validation error.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/personal-messages?limit=50&offset=0"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"array\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/personal-messages/{message_id} — Detail",
+          "description": "Parámetros:\n- `message_id` (path, obligatorio, formato uuid).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `422`: Request validation error.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/personal-messages/{{message_id}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "  pm.test(\"El detalle corresponde al recurso creado\", function () {",
+                  "    pm.expect(responseBody && responseBody.id).to.eql(pm.collectionVariables.get(\"message_id\"));",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH /api/v1/personal-messages/{message_id} — Patch",
+          "description": "Cuerpo JSON basado en `PersonalMessagePatch`. El ejemplo incluye campos obligatorios; completa o ajusta los opcionales según el flujo.\nParámetros:\n- `message_id` (path, obligatorio, formato uuid).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `409`: Conflict with current resource state.\n- `422`: Request validation error.\n- `429`: Rate limit exceeded.\n- `503`: Database not ready.",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/personal-messages/{{message_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"active\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /api/v1/personal-messages/{message_id} — Delete",
+          "description": "Parámetros:\n- `message_id` (path, obligatorio, formato uuid).\nRespuestas documentadas:\n- `204`: Successful Response.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `409`: Conflict with current resource state.\n- `422`: Request validation error.\n- `429`: Rate limit exceeded.\n- `503`: Database not ready.",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/personal-messages/{{message_id}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [204];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  pm.test(\"Respuesta 204 sin cuerpo\", function () {",
+                  "    pm.expect(pm.response.text()).to.eql(\"\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "agenda",
+      "item": [
+        {
+          "name": "POST /api/v1/agenda/items — Create",
+          "description": "Cuerpo JSON basado en `AgendaCreate`. El ejemplo incluye campos obligatorios; completa o ajusta los opcionales según el flujo.\nRespuestas documentadas:\n- `201`: Successful Response.\n- `200`: Identical creation replay.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `409`: Conflict with current resource state.\n- `422`: Request validation error.\n- `429`: Rate limit exceeded.\n- `503`: Database not ready.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/agenda/items",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source_kind\": \"personal_activity\",\n  \"label_kind\": \"custom_local\",\n  \"label_key\": null,\n  \"scheduled_date\": \"{{agenda_date}}\",\n  \"start_time\": \"09:00:00\",\n  \"end_time\": \"09:30:00\",\n  \"time_zone\": \"UTC\",\n  \"client_agenda_item_id\": \"{{$guid}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200, 201];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "  if (responseBody && typeof responseBody.id === \"string\" && responseBody.id.length > 0) {",
+                  "    pm.collectionVariables.set(\"agenda_item_id\", responseBody.id);",
+                  "  }",
+                  "  pm.test(\"La respuesta de creación incluye un id\", function () {",
+                  "    pm.expect(responseBody && responseBody.id).to.be.a(\"string\").and.not.empty;",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/agenda/items — List Items",
+          "description": "Parámetros:\n- `date` (query, opcional).\n- `scheduled` (query, opcional).\n- `completed` (query, opcional).\n- `source_kind` (query, opcional).\n- `limit` (query, opcional).\n- `offset` (query, opcional).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `422`: Request validation error.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/agenda/items?limit=50&offset=0"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"array\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/agenda/items/{agenda_item_id} — Detail",
+          "description": "Parámetros:\n- `agenda_item_id` (path, obligatorio, formato uuid).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `422`: Request validation error.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/agenda/items/{{agenda_item_id}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "  pm.test(\"El detalle corresponde al recurso creado\", function () {",
+                  "    pm.expect(responseBody && responseBody.id).to.eql(pm.collectionVariables.get(\"agenda_item_id\"));",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH /api/v1/agenda/items/{agenda_item_id} — Patch",
+          "description": "Cuerpo JSON basado en `AgendaPatch`. El ejemplo incluye campos obligatorios; completa o ajusta los opcionales según el flujo.\nParámetros:\n- `agenda_item_id` (path, obligatorio, formato uuid).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `409`: Conflict with current resource state.\n- `422`: Request validation error.\n- `429`: Rate limit exceeded.\n- `503`: Database not ready.",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/agenda/items/{{agenda_item_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scheduled_date\": \"{{agenda_date}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/agenda/day — Day",
+          "description": "Parámetros:\n- `date` (query, obligatorio, formato date).\n- `limit` (query, opcional).\n- `offset` (query, opcional).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `422`: Request validation error.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/agenda/day?date={{agenda_date}}&limit=50&offset=0"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/agenda/range — Calendar Range",
+          "description": "Parámetros:\n- `from` (query, obligatorio, formato date).\n- `to` (query, obligatorio, formato date).\n- `limit` (query, opcional).\n- `offset` (query, opcional).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `422`: Request validation error.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/agenda/range?from={{agenda_date}}&to={{agenda_date}}&limit=50&offset=0"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/agenda/unscheduled — Unscheduled",
+          "description": "Parámetros:\n- `date` (query, opcional).\n- `limit` (query, opcional).\n- `offset` (query, opcional).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `422`: Request validation error.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/agenda/unscheduled?limit=50&offset=0"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "agenda planning",
+      "item": [
+        {
+          "name": "GET /api/v1/agenda/conflicts — Conflicts",
+          "description": "Parámetros:\n- `date` (query, obligatorio, formato date).\n- `time_zone` (query, obligatorio).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `409`: Conflict with current resource state.\n- `422`: Request validation error.\n- `429`: Rate limit exceeded.\n- `503`: Database not ready.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/agenda/conflicts?date={{agenda_date}}&time_zone=UTC"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/v1/agenda/replanning/preview — Preview",
+          "description": "Replanifica el ítem futuro creado en agenda; exige una propuesta aplicable.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/agenda/replanning/preview",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"date\": \"{{agenda_date}}\",\n  \"time_zone\": \"UTC\",\n  \"movable_item_ids\": [\"{{agenda_item_id}}\"],\n  \"window_start\": \"10:00:00\",\n  \"window_end\": \"12:00:00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.unset(\"planning_proposal\");",
+                  "pm.test(\"Preview responde 200\", function () { pm.expect(pm.response.code).to.eql(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test(\"Preview está listo y ofrece una propuesta\", function () {",
+                  "    pm.expect(data.status).to.eql(\"ready\");",
+                  "    pm.expect(data.proposals).to.be.an(\"array\").and.not.empty;",
+                  "    pm.expect(data.proposals[0].moves[0].agenda_item_id).to.eql(pm.collectionVariables.get(\"agenda_item_id\"));",
+                  "  });",
+                  "  if (data.proposals && data.proposals.length) {",
+                  "    pm.collectionVariables.set(\"planning_proposal\", JSON.stringify(data.proposals[0]));",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/v1/agenda/replanning/apply — Apply",
+          "description": "Aplica exactamente la propuesta firmada del Preview. Un Preview fallido hace fallar Apply.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/agenda/replanning/apply",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"client_application_id\": \"{{$guid}}\",\n  \"proposal\": {{planning_proposal}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200, 201];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}",
+                  "if ([200, 201].includes(pm.response.code)) {",
+                  "  pm.test(\"Apply conserva los cambios firmados\", function () {",
+                  "    const proposal = JSON.parse(pm.collectionVariables.get(\"planning_proposal\"));",
+                  "    pm.expect(pm.response.json().changes).to.deep.eql(proposal.moves);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /api/v1/agenda/items/{agenda_item_id} — Archive",
+          "description": "Parámetros:\n- `agenda_item_id` (path, obligatorio, formato uuid).\nRespuestas documentadas:\n- `204`: Successful Response.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `409`: Conflict with current resource state.\n- `422`: Request validation error.\n- `429`: Rate limit exceeded.\n- `503`: Database not ready.",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/agenda/items/{{agenda_item_id}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [204];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  pm.test(\"Respuesta 204 sin cuerpo\", function () {",
+                  "    pm.expect(pm.response.text()).to.eql(\"\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "health",
+      "item": [
+        {
+          "name": "GET /api/v1/health — Health",
+          "description": "Respuestas documentadas:\n- `200`: Successful Response.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/health",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/ready — Readiness",
+          "description": "Respuestas documentadas:\n- `200`: Successful Response.\n- `503`: Database not ready.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/ready",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "habits",
+      "item": [
+        {
+          "name": "POST /api/v1/habits — Create",
+          "description": "Cuerpo JSON basado en `HabitCreate`. El ejemplo incluye campos obligatorios; completa o ajusta los opcionales según el flujo.\nRespuestas documentadas:\n- `201`: Successful Response.\n- `200`: Identical creation replay.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `409`: Conflict with current resource state.\n- `422`: Request validation error.\n- `429`: Rate limit exceeded.\n- `503`: Database not ready.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/habits",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"label_kind\": \"custom_local\",\n  \"label_key\": null,\n  \"frequency_type\": \"daily\",\n  \"time_zone\": \"UTC\",\n  \"client_habit_id\": \"{{$guid}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200, 201];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "  if (responseBody && typeof responseBody.id === \"string\" && responseBody.id.length > 0) {",
+                  "    pm.collectionVariables.set(\"habit_id\", responseBody.id);",
+                  "  }",
+                  "  pm.test(\"La respuesta de creación incluye un id\", function () {",
+                  "    pm.expect(responseBody && responseBody.id).to.be.a(\"string\").and.not.empty;",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/habits — List Habits",
+          "description": "Parámetros:\n- `state` (query, opcional).\n- `limit` (query, opcional).\n- `offset` (query, opcional).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `422`: Request validation error.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/habits?limit=50&offset=0"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"array\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/habits/daily-summary — Get Daily Summary",
+          "description": "Parámetros:\n- `date` (query, obligatorio, formato date).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `422`: Request validation error.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/habits/daily-summary?date={{run_date}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/habits/{habit_id} — Get Habit",
+          "description": "Parámetros:\n- `habit_id` (path, obligatorio, formato uuid).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `422`: Request validation error.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/habits/{{habit_id}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "  pm.test(\"El detalle corresponde al recurso creado\", function () {",
+                  "    pm.expect(responseBody && responseBody.id).to.eql(pm.collectionVariables.get(\"habit_id\"));",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH /api/v1/habits/{habit_id} — Patch Habit",
+          "description": "Cuerpo JSON basado en `HabitPatch`. El ejemplo incluye campos obligatorios; completa o ajusta los opcionales según el flujo.\nParámetros:\n- `habit_id` (path, obligatorio, formato uuid).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `409`: Conflict with current resource state.\n- `422`: Request validation error.\n- `429`: Rate limit exceeded.\n- `503`: Database not ready.",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/habits/{{habit_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"is_active\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/v1/habits/{habit_id}/completions — Complete",
+          "description": "Cuerpo JSON basado en `HabitCompletionCreate`. El ejemplo incluye campos obligatorios; completa o ajusta los opcionales según el flujo.\nParámetros:\n- `habit_id` (path, obligatorio, formato uuid).\nRespuestas documentadas:\n- `201`: Successful Response.\n- `200`: Identical replay.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `409`: Conflict with current resource state.\n- `422`: Request validation error.\n- `429`: Rate limit exceeded.\n- `503`: Database not ready.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/habits/{{habit_id}}/completions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"client_completion_id\": \"{{$guid}}\",\n  \"completed_on\": \"{{completed_on}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"completed_on\", pm.collectionVariables.get(\"run_date\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200, 201];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/habits/{habit_id}/completions — Completion History",
+          "description": "Parámetros:\n- `habit_id` (path, obligatorio, formato uuid).\n- `from` (query, opcional).\n- `to` (query, opcional).\n- `limit` (query, opcional).\n- `offset` (query, opcional).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `422`: Request validation error.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/habits/{{habit_id}}/completions?limit=50&offset=0"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"array\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /api/v1/habits/{habit_id}/completions/{completed_on} — Uncomplete",
+          "description": "Parámetros:\n- `habit_id` (path, obligatorio, formato uuid).\n- `completed_on` (path, obligatorio, formato date).\nRespuestas documentadas:\n- `204`: Successful Response.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `409`: Conflict with current resource state.\n- `422`: Request validation error.\n- `429`: Rate limit exceeded.\n- `503`: Database not ready.",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/habits/{{habit_id}}/completions/{{completed_on}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [204];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  pm.test(\"Respuesta 204 sin cuerpo\", function () {",
+                  "    pm.expect(pm.response.text()).to.eql(\"\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /api/v1/habits/{habit_id} — Archive",
+          "description": "Parámetros:\n- `habit_id` (path, obligatorio, formato uuid).\nRespuestas documentadas:\n- `204`: Successful Response.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `409`: Conflict with current resource state.\n- `422`: Request validation error.\n- `429`: Rate limit exceeded.\n- `503`: Database not ready.",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/habits/{{habit_id}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [204];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  pm.test(\"Respuesta 204 sin cuerpo\", function () {",
+                  "    pm.expect(pm.response.text()).to.eql(\"\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "goals",
+      "item": [
+        {
+          "name": "POST /api/v1/goals — Create",
+          "description": "Cuerpo JSON basado en `GoalCreate`. El ejemplo incluye campos obligatorios; completa o ajusta los opcionales según el flujo.\nRespuestas documentadas:\n- `201`: Successful Response.\n- `200`: Identical creation replay.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `409`: Conflict with current resource state.\n- `422`: Request validation error.\n- `429`: Rate limit exceeded.\n- `503`: Database not ready.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/goals",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"label_kind\": \"custom_local\",\n  \"label_key\": null,\n  \"client_goal_id\": \"{{$guid}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200, 201];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "  if (responseBody && typeof responseBody.id === \"string\" && responseBody.id.length > 0) {",
+                  "    pm.collectionVariables.set(\"goal_id\", responseBody.id);",
+                  "  }",
+                  "  pm.test(\"La respuesta de creación incluye un id\", function () {",
+                  "    pm.expect(responseBody && responseBody.id).to.be.a(\"string\").and.not.empty;",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/goals — List Goals",
+          "description": "Parámetros:\n- `state` (query, opcional).\n- `limit` (query, opcional).\n- `offset` (query, opcional).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `422`: Request validation error.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/goals?limit=50&offset=0"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"array\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/goals/{goal_id} — Get Goal",
+          "description": "Parámetros:\n- `goal_id` (path, obligatorio, formato uuid).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `422`: Request validation error.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/goals/{{goal_id}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "  pm.test(\"El detalle corresponde al recurso creado\", function () {",
+                  "    pm.expect(responseBody && responseBody.id).to.eql(pm.collectionVariables.get(\"goal_id\"));",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH /api/v1/goals/{goal_id} — Patch Goal",
+          "description": "Cuerpo JSON basado en `GoalPatch`. El ejemplo incluye campos obligatorios; completa o ajusta los opcionales según el flujo.\nParámetros:\n- `goal_id` (path, obligatorio, formato uuid).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `409`: Conflict with current resource state.\n- `422`: Request validation error.\n- `429`: Rate limit exceeded.\n- `503`: Database not ready.",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/goals/{{goal_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"is_completed\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/v1/goals/{goal_id}/tasks — Create Task",
+          "description": "Cuerpo JSON basado en `TaskCreate`. El ejemplo incluye campos obligatorios; completa o ajusta los opcionales según el flujo.\nParámetros:\n- `goal_id` (path, obligatorio, formato uuid).\nRespuestas documentadas:\n- `201`: Successful Response.\n- `200`: Identical creation replay.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `409`: Conflict with current resource state.\n- `422`: Request validation error.\n- `429`: Rate limit exceeded.\n- `503`: Database not ready.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/goals/{{goal_id}}/tasks",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"label_kind\": \"custom_local\",\n  \"label_key\": null,\n  \"client_task_id\": \"{{$guid}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200, 201];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "  if (responseBody && typeof responseBody.id === \"string\" && responseBody.id.length > 0) {",
+                  "    pm.collectionVariables.set(\"task_id\", responseBody.id);",
+                  "  }",
+                  "  pm.test(\"La respuesta de creación incluye un id\", function () {",
+                  "    pm.expect(responseBody && responseBody.id).to.be.a(\"string\").and.not.empty;",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/goals/{goal_id}/tasks — List Tasks",
+          "description": "Parámetros:\n- `goal_id` (path, obligatorio, formato uuid).\n- `limit` (query, opcional).\n- `offset` (query, opcional).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `422`: Request validation error.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/goals/{{goal_id}}/tasks?limit=50&offset=0"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"array\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/goals/{goal_id}/tasks/{task_id} — Get Task",
+          "description": "Parámetros:\n- `goal_id` (path, obligatorio, formato uuid).\n- `task_id` (path, obligatorio, formato uuid).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `422`: Request validation error.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/goals/{{goal_id}}/tasks/{{task_id}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "  pm.test(\"El detalle corresponde al recurso creado\", function () {",
+                  "    pm.expect(responseBody && responseBody.id).to.eql(pm.collectionVariables.get(\"task_id\"));",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH /api/v1/goals/{goal_id}/tasks/{task_id} — Patch Task",
+          "description": "Cuerpo JSON basado en `TaskPatch`. El ejemplo incluye campos obligatorios; completa o ajusta los opcionales según el flujo.\nParámetros:\n- `goal_id` (path, obligatorio, formato uuid).\n- `task_id` (path, obligatorio, formato uuid).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `409`: Conflict with current resource state.\n- `422`: Request validation error.\n- `429`: Rate limit exceeded.\n- `503`: Database not ready.",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/goals/{{goal_id}}/tasks/{{task_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"is_completed\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /api/v1/goals/{goal_id}/tasks/{task_id} — Archive Task",
+          "description": "Parámetros:\n- `goal_id` (path, obligatorio, formato uuid).\n- `task_id` (path, obligatorio, formato uuid).\nRespuestas documentadas:\n- `204`: Successful Response.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `409`: Conflict with current resource state.\n- `422`: Request validation error.\n- `429`: Rate limit exceeded.\n- `503`: Database not ready.",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/goals/{{goal_id}}/tasks/{{task_id}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [204];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  pm.test(\"Respuesta 204 sin cuerpo\", function () {",
+                  "    pm.expect(pm.response.text()).to.eql(\"\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /api/v1/goals/{goal_id} — Archive",
+          "description": "Parámetros:\n- `goal_id` (path, obligatorio, formato uuid).\nRespuestas documentadas:\n- `204`: Successful Response.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `409`: Conflict with current resource state.\n- `422`: Request validation error.\n- `429`: Rate limit exceeded.\n- `503`: Database not ready.",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/goals/{{goal_id}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [204];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  pm.test(\"Respuesta 204 sin cuerpo\", function () {",
+                  "    pm.expect(pm.response.text()).to.eql(\"\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "profiles",
+      "item": [
+        {
+          "name": "GET /api/v1/profiles/me — Get Profile",
+          "description": "Respuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/profiles/me"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT /api/v1/profiles/me/improvement-areas — Update Improvement Areas",
+          "description": "Cuerpo JSON basado en `ImprovementAreasUpdate`. El ejemplo incluye campos obligatorios; completa o ajusta los opcionales según el flujo.\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `422`: Request validation error.",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/profiles/me/improvement-areas",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"improvement_areas\": [\n    \"focus\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "intentions",
+      "item": [
+        {
+          "name": "POST /api/v1/intentions — Create Intention",
+          "description": "Cuerpo JSON basado en `IntentionCreate`. El ejemplo incluye campos obligatorios; completa o ajusta los opcionales según el flujo.\nRespuestas documentadas:\n- `201`: Successful Response.\n- `401`: Anonymous session required.\n- `422`: Request validation error.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/intentions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"category\": \"study\",\n  \"category_taxonomy_version\": \"categories-provisional-v1\",\n  \"starts_at\": \"{{intention_start}}\",\n  \"ends_at\": \"{{intention_end}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [201];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}",
+                  "if ([200, 201].includes(pm.response.code)) {",
+                  "  const id = pm.response.json().id;",
+                  "  pm.test(\"ID real disponible: intention_id\", function () {",
+                  "    pm.expect(id).to.be.a(\"string\").and.not.empty;",
+                  "  });",
+                  "  if (typeof id === \"string\" && id.length > 0) pm.collectionVariables.set(\"intention_id\", id);",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const now = Date.now();",
+                  "pm.collectionVariables.set(\"intention_start\", new Date(now - 3600000).toISOString());",
+                  "pm.collectionVariables.set(\"intention_end\", new Date(now + 3600000).toISOString());"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/intentions — List Intentions",
+          "description": "Parámetros:\n- `limit` (query, opcional).\n- `offset` (query, opcional).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `422`: Request validation error.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/intentions?limit=50&offset=0"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"array\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/intentions/{intention_id} — Get Intention",
+          "description": "Parámetros:\n- `intention_id` (path, obligatorio, formato uuid).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `422`: Request validation error.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/intentions/{{intention_id}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH /api/v1/intentions/{intention_id} — Update Intention",
+          "description": "Cuerpo JSON basado en `IntentionUpdate`. El ejemplo incluye campos obligatorios; completa o ajusta los opcionales según el flujo.\nParámetros:\n- `intention_id` (path, obligatorio, formato uuid).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `422`: Request validation error.",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/intentions/{{intention_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"planned\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "guiding intentions",
+      "item": [
+        {
+          "name": "POST /api/v1/guiding-intentions — Activate",
+          "description": "Cuerpo JSON basado en `GuidingIntentionCreate`. El ejemplo incluye campos obligatorios; completa o ajusta los opcionales según el flujo.\nRespuestas documentadas:\n- `201`: Successful Response.\n- `200`: Identical idempotent replay.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `409`: Conflict with current resource state.\n- `422`: Request validation error.\n- `429`: Rate limit exceeded.\n- `503`: Database not ready.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/guiding-intentions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"client_guiding_intention_id\": \"{{$guid}}\",\n  \"area\": \"social_media\",\n  \"statement_kind\": \"custom_local\",\n  \"suggestion_frequency\": \"frequent\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200, 201];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}",
+                  "if ([200, 201].includes(pm.response.code)) {",
+                  "  const id = pm.response.json().id;",
+                  "  pm.test(\"ID real disponible: guiding_intention_id\", function () {",
+                  "    pm.expect(id).to.be.a(\"string\").and.not.empty;",
+                  "  });",
+                  "  if (typeof id === \"string\" && id.length > 0) pm.collectionVariables.set(\"guiding_intention_id\", id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/guiding-intentions — List History",
+          "description": "Parámetros:\n- `limit` (query, opcional).\n- `offset` (query, opcional).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `422`: Request validation error.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/guiding-intentions?limit=50&offset=0"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"array\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/guiding-intentions/current — Get Current",
+          "description": "Respuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `404`: Resource not found.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/guiding-intentions/current"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "focus",
+      "item": [
+        {
+          "name": "POST /api/v1/focus-sessions — Start Focus Session",
+          "description": "Cuerpo JSON basado en `FocusSessionCreate`. El ejemplo incluye campos obligatorios; completa o ajusta los opcionales según el flujo.\nRespuestas documentadas:\n- `201`: Successful Response.\n- `200`: Idempotent replay of an existing focus session.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `409`: Conflict with current resource state.\n- `422`: Request validation error.\n- `429`: Rate limit exceeded.\n- `503`: Database not ready.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/focus-sessions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"client_focus_id\": \"{{$guid}}\",\n  \"category\": \"study\",\n  \"category_taxonomy_version\": \"categories-provisional-v1\",\n  \"planned_duration_seconds\": 60\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200, 201];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}",
+                  "if ([200, 201].includes(pm.response.code)) {",
+                  "  const id = pm.response.json().id;",
+                  "  pm.test(\"ID real disponible: focus_session_id\", function () {",
+                  "    pm.expect(id).to.be.a(\"string\").and.not.empty;",
+                  "  });",
+                  "  if (typeof id === \"string\" && id.length > 0) pm.collectionVariables.set(\"focus_session_id\", id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/focus-sessions",
+          "description": "P-04: owned focus history and event recovery.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/focus-sessions"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.expect(pm.response.code).to.eql(200); });",
+                  "pm.test(\"JSON array\", function () { pm.expect(pm.response.json()).to.be.an(\"array\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/focus-sessions/{{focus_session_id}}",
+          "description": "P-04: owned focus history and event recovery.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/focus-sessions/{{focus_session_id}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.expect(pm.response.code).to.eql(200); });",
+                  "pm.test(\"JSON object\", function () { pm.expect(pm.response.json()).to.be.an(\"object\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/v1/focus-sessions/{{focus_session_id}}/events",
+          "description": "P-04: owned focus history and event recovery.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/focus-sessions/{{focus_session_id}}/events",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"client_event_id\": \"{{$guid}}\",\n  \"action\": \"pause\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.expect(pm.response.code).to.eql(201); });",
+                  "pm.test(\"JSON object\", function () { pm.expect(pm.response.json()).to.be.an(\"object\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/focus-sessions/{{focus_session_id}}/events",
+          "description": "P-04: owned focus history and event recovery.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/focus-sessions/{{focus_session_id}}/events"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.expect(pm.response.code).to.eql(200); });",
+                  "pm.test(\"JSON array\", function () { pm.expect(pm.response.json()).to.be.an(\"array\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/focus-sessions/active — Get Active Focus Session",
+          "description": "Respuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `404`: Resource not found.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/focus-sessions/active"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH /api/v1/focus-sessions/{focus_session_id}/finish — Finish Focus Session",
+          "description": "Cuerpo JSON basado en `FocusSessionFinish`. El ejemplo incluye campos obligatorios; completa o ajusta los opcionales según el flujo.\nParámetros:\n- `focus_session_id` (path, obligatorio, formato uuid).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `409`: Conflict with current resource state.\n- `422`: Request validation error.",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/focus-sessions/{{focus_session_id}}/finish",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"outcome\": \"completed\",\n  \"client_finish_id\": \"{{$guid}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "aggregated usage",
+      "item": [
+        {
+          "name": "POST /api/v1/usage-metrics — Record Usage Metric",
+          "description": "Ventana real de los últimos diez minutos dentro de la intención study. El detector rules predeterminado debe generar una intervención por categoría social.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/usage-metrics",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"client_metric_id\": \"{{$guid}}\",\n  \"intention_id\": \"{{intention_id}}\",\n  \"observed_category\": \"social\",\n  \"category_taxonomy_version\": \"categories-provisional-v1\",\n  \"window_start\": \"{{metric_start}}\",\n  \"window_end\": \"{{metric_end}}\",\n  \"observed_duration_seconds\": 600,\n  \"opening_count\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200, 201];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}",
+                  "if ([200, 201].includes(pm.response.code)) {",
+                  "  const id = pm.response.json().intervention && pm.response.json().intervention.id;",
+                  "  pm.test(\"ID real disponible: intervention_id\", function () {",
+                  "    pm.expect(id).to.be.a(\"string\").and.not.empty;",
+                  "  });",
+                  "  if (typeof id === \"string\" && id.length > 0) pm.collectionVariables.set(\"intervention_id\", id);",
+                  "}",
+                  "if ([200, 201].includes(pm.response.code)) {",
+                  "  pm.test(\"La métrica detecta divergencia en la intención creada\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.metric.intention_id).to.eql(pm.collectionVariables.get(\"intention_id\"));",
+                  "    pm.expect(data.metric.divergence_detected).to.eql(true);",
+                  "    pm.expect(data.intervention).to.be.an(\"object\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const end = Date.now() - 1000;",
+                  "pm.collectionVariables.set(\"metric_start\", new Date(end - 600000).toISOString());",
+                  "pm.collectionVariables.set(\"metric_end\", new Date(end).toISOString());"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/usage-metrics — List Usage Metrics",
+          "description": "Parámetros:\n- `limit` (query, opcional).\n- `offset` (query, opcional).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `422`: Request validation error.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/usage-metrics?limit=50&offset=0"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"array\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "interventions",
+      "item": [
+        {
+          "name": "GET /api/v1/interventions — List Interventions",
+          "description": "Parámetros:\n- `limit` (query, opcional).\n- `offset` (query, opcional).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `422`: Request validation error.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/interventions?limit=50&offset=0"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"array\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/v1/interventions/{intervention_id}/responses — Respond To Intervention",
+          "description": "Cuerpo JSON basado en `InterventionResponse`. El ejemplo incluye campos obligatorios; completa o ajusta los opcionales según el flujo.\nParámetros:\n- `intervention_id` (path, obligatorio, formato uuid).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `409`: Conflict with current resource state.\n- `422`: Request validation error.\n- `429`: Rate limit exceeded.\n- `503`: Database not ready.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/interventions/{{intervention_id}}/responses",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"client_response_id\": \"{{$guid}}\",\n  \"action\": \"accepted\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/interventions/{intervention_id}/responses — List Intervention Responses",
+          "description": "Parámetros:\n- `intervention_id` (path, obligatorio, formato uuid).\n- `limit` (query, opcional).\n- `offset` (query, opcional).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `422`: Request validation error.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/interventions/{{intervention_id}}/responses?limit=50&offset=0"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"array\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT /api/v1/interventions/{intervention_id}/feedback — Save Feedback",
+          "description": "Cuerpo JSON basado en `FeedbackCreate`. El ejemplo incluye campos obligatorios; completa o ajusta los opcionales según el flujo.\nParámetros:\n- `intervention_id` (path, obligatorio, formato uuid).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `404`: Resource not found.\n- `422`: Request validation error.\n- `429`: Rate limit exceeded.\n- `503`: Database not ready.",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/interventions/{{intervention_id}}/feedback",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rating\": \"useful\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "intervention preferences",
+      "item": [
+        {
+          "name": "GET /api/v1/profiles/me/intervention-preferences — Get Preferences",
+          "description": "Respuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `404`: Resource not found.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/profiles/me/intervention-preferences"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT /api/v1/profiles/me/intervention-preferences — Update Preferences",
+          "description": "Cuerpo JSON basado en `InterventionPreferenceUpdate`. El ejemplo incluye campos obligatorios; completa o ajusta los opcionales según el flujo.\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `422`: Request validation error.",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/profiles/me/intervention-preferences",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"max_per_24_hours\": 4\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH /api/v1/profiles/me/intervention-preferences — Partial preferences",
+          "description": "P-03: actualización parcial. Omisiones conservan el valor; quiet_start/quiet_end se validan con el estado persistido. Disparadores y apoyo tienen efecto en nuevas sugerencias. notifications_enabled guarda preferencia; permiso Android y entrega pendientes de P-15.",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/profiles/me/intervention-preferences",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"support_style\": \"practical\",\n  \"suggestions_enabled\": true,\n  \"intention_deviation_enabled\": true,\n  \"notifications_enabled\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "privacy",
+      "item": [
+        {
+          "name": "POST /api/v1/privacy/consent-events — Record Consent Event",
+          "description": "El aviso de privacidad usa acknowledged y privacy_notice_version.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/privacy/consent-events",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"consent_type\": \"privacy_notice\",\n  \"action\": \"acknowledged\",\n  \"notice_version\": \"{{privacy_notice_version}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [201];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/privacy/consent-events — List Consent Events",
+          "description": "Return a bounded, deterministically ordered consent history.\n\nDefault limit is 50; maximum limit is 100.\nAll pagination headers are included in successful responses.\nParámetros:\n- `limit` (query, opcional).\n- `offset` (query, opcional).\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `422`: Request validation error.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/privacy/consent-events?limit=50&offset=0"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"array\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/privacy/consents — Get Consent States",
+          "description": "Respuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/privacy/consents"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"array\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "summaries",
+      "item": [
+        {
+          "name": "GET /api/v1/summaries/weekly — Weekly Summary",
+          "description": "Respuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/summaries/weekly"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "exercises",
+      "item": [
+        {
+          "name": "GET /api/v1/exercises — List Exercises",
+          "description": "Respuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/exercises"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"array\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "wellbeing (P-12)",
+      "item": [
+        {
+          "name": "Grant independent wellbeing history consent",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/privacy/consent-events",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"consent_type\": \"wellbeing_history\",\n  \"action\": \"granted\",\n  \"notice_version\": \"{{wellbeing_notice_version}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected status 201\", () => pm.expect(pm.response.code).to.eql(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create numeric check-in",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/wellbeing-check-ins/{{wellbeing_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"recorded_at\": \"{{wellbeing_recorded_at}}\",\n  \"time_zone\": \"America/Santiago\",\n  \"mood\": 4,\n  \"energy\": 3\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"wellbeing_id\", pm.variables.replaceIn(\"{{$guid}}\"));",
+                  "pm.collectionVariables.set(\"wellbeing_recorded_at\", new Date(Date.now()-1000).toISOString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected status 201\", () => pm.expect(pm.response.code).to.eql(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Replay same check-in without duplication",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/wellbeing-check-ins/{{wellbeing_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"recorded_at\": \"{{wellbeing_recorded_at}}\",\n  \"time_zone\": \"America/Santiago\",\n  \"mood\": 4,\n  \"energy\": 3\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected status 201\", () => pm.expect(pm.response.code).to.eql(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List check-ins",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/wellbeing-check-ins?limit=50&offset=0"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected status 200\", () => pm.expect(pm.response.code).to.eql(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read check-in",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/wellbeing-check-ins/{{wellbeing_id}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected status 200\", () => pm.expect(pm.response.code).to.eql(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Export check-ins (paginated)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/wellbeing-check-ins/export?limit=100&offset=0"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected status 200\", () => pm.expect(pm.response.code).to.eql(200));",
+                  "pm.test(\"Versioned numeric export\", () => { const data=pm.response.json(); pm.expect(data.schema_version).to.eql(\"wellbeing-v1\"); pm.expect(data.check_ins).to.be.an(\"array\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete check-in",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/wellbeing-check-ins/{{wellbeing_id}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected status 204\", () => pm.expect(pm.response.code).to.eql(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "analytics (P-13)",
+      "item": [
+        {
+          "name": "GET analytics report - local week and comparable period",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/analytics/report?period=week&time_zone=America%2FSantiago"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Analytics report is authenticated and versioned\", () => { pm.response.to.have.status(200); const data=pm.response.json(); pm.expect(data.schema_version).to.eql(\"analytics-v1\"); pm.expect(data.time_zone).to.eql(\"America/Santiago\"); pm.expect(data.daily).to.be.an(\"array\"); pm.expect(data.period).to.have.property(\"usage_seconds\"); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "support (P-14)",
+      "item": [
+        {
+          "name": "POST support context with explicit rule provenance",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/support/context",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trigger\": \"start\",\n  \"excluded_message_ids\": []\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Context support has explicit provenance\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.message_origin).to.eql(\"user\");",
+                  "  pm.expect(body.recommendation.origin).to.eql(\"rules\");",
+                  "  pm.expect(body.recommendation.version).to.eql(\"support-rules-v1\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "98 - Rotación, eliminación y revocación de prueba",
+      "item": [
+        {
+          "name": "POST /api/v1/sessions/me/rotate — Rotate Session",
+          "description": "Cuerpo JSON basado en `AnonymousSessionRotate`. El ejemplo incluye campos obligatorios; completa o ajusta los opcionales según el flujo.\nRespuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.\n- `409`: Conflict with current resource state.\n- `422`: Request validation error.\n- `429`: Rate limit exceeded.\n- `503`: Database not ready.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/sessions/me/rotate",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"new_session_token\": \"{{new_session_token}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Token efímero para pruebas locales; se conserva entre reintentos.",
+                  "if (!pm.collectionVariables.get(\"new_session_token\")) {",
+                  "  const source = pm.variables.replaceIn(\"{{$guid}}{{$guid}}\").replace(/-/g, \"\");",
+                  "  const alphabet = \"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_\";",
+                  "  function base64UrlFromAscii(value) {",
+                  "    let result = \"\";",
+                  "    for (let i = 0; i < value.length; i += 3) {",
+                  "      const a = value.charCodeAt(i);",
+                  "      const hasB = i + 1 < value.length;",
+                  "      const hasC = i + 2 < value.length;",
+                  "      const b = hasB ? value.charCodeAt(i + 1) : 0;",
+                  "      const c = hasC ? value.charCodeAt(i + 2) : 0;",
+                  "      result += alphabet[a >> 2];",
+                  "      result += alphabet[((a & 3) << 4) | (b >> 4)];",
+                  "      if (hasB) result += alphabet[((b & 15) << 2) | (c >> 6)];",
+                  "      if (hasC) result += alphabet[c & 63];",
+                  "    }",
+                  "    return result;",
+                  "  }",
+                  "  pm.collectionVariables.set(\"new_session_token\", \"bd_\" + base64UrlFromAscii(source));",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if ([200, 201].includes(pm.response.code)) {",
+                  "  const data = pm.response.json();",
+                  "  if (data.session_token) pm.collectionVariables.set(\"bearer_token\", data.session_token);",
+                  "  pm.collectionVariables.unset(\"new_session_token\");",
+                  "}",
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}",
+                  "if (pm.response.code === 200) {",
+                  "  pm.collectionVariables.set(\"client_session_token\", pm.response.json().session_token);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/profiles/me/export - Export propio P-17",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/profiles/me/export"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Export completo propio\", () => { pm.response.to.have.status(200); pm.expect(pm.response.json().version).to.eql(\"eunora-profile-export-v1\"); pm.expect(pm.response.headers.get(\"Cache-Control\")).to.eql(\"no-store\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /api/v1/profiles/me — Delete Profile",
+          "description": "Respuestas documentadas:\n- `200`: Successful Response.\n- `401`: Anonymous session required.",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Deletion-Key",
+                "value": "{{deletion_key}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/profiles/me"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [200];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "}",
+                  "if (pm.response.code === 200 || pm.response.code === 204) {",
+                  "  pm.collectionVariables.unset(\"bearer_token\");",
+                  "  pm.collectionVariables.unset(\"client_session_token\");",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"deletion_key\")) { const bytes = require(\"crypto-js\").lib.WordArray.random(32); pm.collectionVariables.set(\"deletion_key\", \"bd_\" + require(\"crypto-js\").enc.Base64.stringify(bytes).replace(/\\+/g,\"-\").replace(/\\//g,\"_\").replace(/=+$/, \"\")); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/privacy/deletion-receipt - Recuperar recibo P-17",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Deletion-Key",
+                "value": "{{deletion_key}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/privacy/deletion-receipt",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Recibo sin identidad\", () => { pm.response.to.have.status(200); const value=pm.response.json(); pm.expect(value.receipt_id).to.be.a(\"string\"); pm.expect(value).not.to.have.property(\"profile_id\"); });",
+                  "if (pm.response.code === 200) pm.collectionVariables.unset(\"deletion_key\");"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/v1/sessions/anonymous — Preparar sesión independiente para revocación",
+          "description": "Crea un perfil anónimo vacío para comprobar revocación después de eliminar el perfil funcional.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/sessions/anonymous",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"privacy_notice_acknowledged\": true,\n  \"privacy_notice_version\": \"{{privacy_notice_version}}\",\n  \"client_session_token\": \"{{client_session_token}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Perfil nuevo por run: nunca reutilizar ni eliminar un perfil de otra ejecución.",
+                  "for (const key of [\"bearer_token\", \"client_session_token\", \"new_session_token\", \"intention_id\",",
+                  "                  \"focus_session_id\", \"intervention_id\", \"guiding_intention_id\", \"planning_proposal\"]) {",
+                  "  pm.collectionVariables.unset(key);",
+                  "}",
+                  "const started = new Date();",
+                  "pm.collectionVariables.set(\"run_date\", started.toISOString().slice(0, 10));",
+                  "pm.collectionVariables.set(\"agenda_date\", new Date(started.getTime() + 86400000).toISOString().slice(0, 10));",
+                  "pm.collectionVariables.unset(\"planning_proposal\");",
+                  "for (const key of [\"message_id\", \"agenda_item_id\", \"habit_id\", \"goal_id\", \"task_id\"]) pm.collectionVariables.unset(key);",
+                  "pm.collectionVariables.unset(\"completed_on\");",
+                  "// Token efímero para pruebas locales; se conserva entre reintentos.",
+                  "if (!pm.collectionVariables.get(\"client_session_token\")) {",
+                  "  const source = pm.variables.replaceIn(\"{{$guid}}{{$guid}}\").replace(/-/g, \"\");",
+                  "  const alphabet = \"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_\";",
+                  "  function base64UrlFromAscii(value) {",
+                  "    let result = \"\";",
+                  "    for (let i = 0; i < value.length; i += 3) {",
+                  "      const a = value.charCodeAt(i);",
+                  "      const hasB = i + 1 < value.length;",
+                  "      const hasC = i + 2 < value.length;",
+                  "      const b = hasB ? value.charCodeAt(i + 1) : 0;",
+                  "      const c = hasC ? value.charCodeAt(i + 2) : 0;",
+                  "      result += alphabet[a >> 2];",
+                  "      result += alphabet[((a & 3) << 4) | (b >> 4)];",
+                  "      if (hasB) result += alphabet[((b & 15) << 2) | (c >> 6)];",
+                  "      if (hasC) result += alphabet[c & 63];",
+                  "    }",
+                  "    return result;",
+                  "  }",
+                  "  pm.collectionVariables.set(\"client_session_token\", \"bd_\" + base64UrlFromAscii(source));",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if ([200, 201].includes(pm.response.code)) {",
+                  "  const data = pm.response.json();",
+                  "  if (data.session_token) pm.collectionVariables.set(\"bearer_token\", data.session_token);",
+                  "}",
+                  "const expectedStatuses = [200, 201];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  let responseBody;",
+                  "  pm.test(\"Cuerpo JSON válido y con la estructura esperada\", function () {",
+                  "    responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.be.an(\"object\");",
+                  "  });",
+                  "  pm.test(\"La respuesta contiene session_token para Bearer\", function () {",
+                  "    pm.expect(responseBody && responseBody.session_token).to.be.a(\"string\").and.not.empty;",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /api/v1/sessions/me — Revoke Session",
+          "description": "Respuestas documentadas:\n- `204`: Successful Response.\n- `401`: Anonymous session required.",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/sessions/me"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedStatuses = [204];",
+                  "pm.test(\"Estado HTTP esperado: \" + expectedStatuses.join(\" o \"), function () {",
+                  "  pm.expect(expectedStatuses).to.include(pm.response.code);",
+                  "});",
+                  "if (expectedStatuses.includes(pm.response.code)) {",
+                  "  pm.test(\"Respuesta 204 sin cuerpo\", function () {",
+                  "    pm.expect(pm.response.text()).to.eql(\"\");",
+                  "  });",
+                  "}",
+                  "if (pm.response.code === 200 || pm.response.code === 204) {",
+                  "  pm.collectionVariables.unset(\"bearer_token\");",
+                  "  pm.collectionVariables.unset(\"client_session_token\");",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"revoked_token\", pm.collectionVariables.get(\"bearer_token\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/sessions/me — Token revocado rechazado",
+          "description": "Un token revocado debe devolver 401, aunque el cliente conserve su valor.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/sessions/me",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{revoked_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"El token revocado devuelve 401\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(401);",
+                  "  pm.expect(pm.response.json().error.code).to.eql(\"unauthorized\");",
+                  "});",
+                  "pm.collectionVariables.unset(\"revoked_token\");"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const now = new Date();",
+          "pm.collectionVariables.set(\"run_started_at\", now.toISOString());"
+        ]
+      }
+    }
+  ]
+}
