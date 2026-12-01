@@ -22,7 +22,7 @@ from app.main import app
 from tests.integration.conftest import _integration_url
 
 pytestmark = pytest.mark.integration
-HEAD = "20261112_0023"
+HEAD = "20261130_0025"
 CATEGORY_REVISION = "20261003_0003"
 LEGACY = "20260829_0001"
 CURRENT = "20260829_0002"
@@ -347,6 +347,8 @@ def test_existing_0002_normalizes_current_columns_without_losing_relations(migra
             expected = {**old, **(LEGACY_SNAPSHOT_STATE if name == "usage_metrics" else {})}
             if name == "focus_sessions":
                 expected = {**expected, **LEGACY_FOCUS_STATE}
+            elif name == "anonymous_profiles":
+                expected = {**expected, "display_name": None}
             assert {
                 key: value for key, value in expected.items() if key not in category_columns
             } == {key: value for key, value in new.items() if key not in category_columns}
@@ -364,6 +366,10 @@ def test_existing_0002_normalizes_current_columns_without_losing_relations(migra
     )
     assert downgraded == {
         **after,
+        "anonymous_profiles": [
+            {key: value for key, value in row.items() if key != "display_name"}
+            for row in after["anonymous_profiles"]
+        ],
         "focus_sessions": [
             {key: value for key, value in row.items() if key not in LEGACY_FOCUS_STATE}
             for row in after["focus_sessions"]
@@ -527,6 +533,8 @@ def test_empty_current_categories_are_normalized_without_relabeling_versions(
                 expected = {**expected, **LEGACY_SNAPSHOT_STATE}
             elif table_name == "focus_sessions":
                 expected = {**expected, **LEGACY_FOCUS_STATE}
+            elif table_name == "anonymous_profiles":
+                expected = {**expected, "display_name": None}
             assert new == expected
     assert current_revision(database) == HEAD
 

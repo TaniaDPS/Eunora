@@ -150,43 +150,39 @@ void main() {
     },
   );
 
-  testWidgets(
-    'official registration sends credentials and keeps the name local',
-    (tester) async {
-      compact(tester);
-      final server = AccountServer(), store = MemoryCredentials();
-      final api = server.api(store);
-      EunoraOnboardingAccountResult? result;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: EunoraOnboardingCreateAccountPage(
-            onRegister: (name, email, secret) =>
-                api.sessions.registerAccount(email, secret),
-            onFinished: (value) => result = value,
-            onSignIn: () {},
-            onAnonymous: () {},
-          ),
+  testWidgets('official registration sends credentials and visible name', (
+    tester,
+  ) async {
+    compact(tester);
+    final server = AccountServer(), store = MemoryCredentials();
+    final api = server.api(store);
+    EunoraOnboardingAccountResult? result;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EunoraOnboardingCreateAccountPage(
+          onRegister: (name, email, secret) =>
+              api.sessions.registerAccount(email, secret, displayName: name),
+          onFinished: (value) => result = value,
+          onSignIn: () {},
+          onAnonymous: () {},
         ),
-      );
-      await fillRegistration(tester);
-      await tester.pumpAndSettle();
-      expect(result?.displayName, 'Nombre privado');
-      final request = server.requests.singleWhere(
-        (r) => r.url.path.endsWith('/auth/register'),
-      );
-      expect(jsonDecode(request.body), {
-        'email': 'persona@example.org',
-        'password': password,
-      });
-      expect(
-        server.requests.every((r) => !r.body.contains('Nombre privado')),
-        isTrue,
-      );
-      expect(api.sessions.accountEmail, 'persona@example.org');
-      expect(find.byType(EunoraAccountBackdrop), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
+      ),
+    );
+    await fillRegistration(tester);
+    await tester.pumpAndSettle();
+    expect(result?.displayName, 'Nombre privado');
+    final request = server.requests.singleWhere(
+      (r) => r.url.path.endsWith('/auth/register'),
+    );
+    expect(jsonDecode(request.body), {
+      'email': 'persona@example.org',
+      'password': password,
+      'display_name': 'Nombre privado',
+    });
+    expect(api.sessions.accountEmail, 'persona@example.org');
+    expect(find.byType(EunoraAccountBackdrop), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   for (final status in [409, 422]) {
     testWidgets(
@@ -304,7 +300,7 @@ void main() {
       expect(find.byType(EunoraOnboardingCreateAccountPage), findsOneWidget);
       await fillRegistration(tester);
       await tester.pumpAndSettle();
-      expect(user.displayName, 'Nombre Privado');
+      expect(user.displayName, 'Nombre privado');
       expect(find.text('persona@example.org'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },

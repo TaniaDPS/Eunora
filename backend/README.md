@@ -18,7 +18,7 @@ Eunora es el nombre del producto; el cambio técnico global de nombres sigue pen
 - Intervenciones con historial de respuestas, feedback y preferencias de pausa, horario y límite diario.
 - Historial de consentimientos versionados, resumen semanal, catálogo de ejercicios y eliminación del perfil.
 
-El repositorio contiene **87 operaciones HTTP de OpenAPI**, 84 de ellas protegidas.
+El repositorio contiene **93 operaciones HTTP de OpenAPI**, 88 de ellas con autenticación requerida y una con autenticación opcional.
 El [inventario generado](docs/api-inventory.md) enumera métodos, rutas, autenticación
 y respuestas documentadas. `/metrics` es una ruta operativa protegida adicional,
 excluida de ese esquema. La [matriz de trazabilidad](docs/traceability.md) relaciona
@@ -26,7 +26,7 @@ la implementación y sus pruebas con HU-01 a HU-20, RNF-01 a RNF-12 y R-01 a R-0
 del Anexo 3; distingue capacidades implementadas, parciales y pendientes.
 
 La app Flutter/Android ya integra sesión anónima, captura agregada, planificación,
-foco, bienestar, analítica y privacidad hasta P-17. El registro y acceso por correo están en [accounts](app/api/routes/accounts.py). Acceso por Google,
+foco, bienestar, analítica y privacidad hasta P-17. El registro y acceso por correo y Google están en [accounts](app/api/routes/accounts.py). La
 sincronización entre dispositivos y ML aprobado para uso real siguen pendientes.
 El staging HTTPS y sus límites operativos se documentan en
 [P-18 Railway](docs/p18-railway-staging.md). El backend no recibe nombres de apps,
@@ -63,7 +63,7 @@ Consulta [Versionamiento de consentimientos](docs/consent-versioning.md) y [Lím
 
 ## Migraciones vigentes
 
-El head es **`20261112_0023`**; readiness exige esa revisión. Para inspeccionar los scripts locales sin conectarte a PostgreSQL:
+El head es **`20261130_0025`**; readiness exige esa revisión. Para inspeccionar los scripts locales sin conectarte a PostgreSQL:
 
 ```powershell
 .\.venv\Scripts\python.exe -m alembic heads
@@ -142,7 +142,7 @@ La configuración, las cuotas iniciales, la estrategia para múltiples
 workers y los códigos HTTP 429 y 503 se documentan en
 [Control contra abuso y cuotas](docs/rate-limiting.md).
 
-La migración Alembic vigente es `20261112_0023`.
+La migración Alembic vigente es `20261130_0025`.
 
 P-09 reutiliza `POST /api/v1/usage-metrics` para los agregados Android. El campo
 opcional `coverage_complete` distingue cobertura completa (`true`), parcial
@@ -152,7 +152,7 @@ entrenamiento válido. `unknown` sigue siendo una categoría observada distinta
 de un hueco de captura. El nuevo campo participa en la idempotencia; omitirlo
 conserva la huella de los clientes anteriores. La migración no presupone cobertura
 para los registros existentes. Al desplegar, migrar y actualizar
-`EXPECTED_DB_REVISION` a la revisión vigente `20261112_0023`.
+`EXPECTED_DB_REVISION` a la revisión vigente `20261130_0025`.
 
 ## Objetivos y tareas (BE-S24)
 
@@ -289,3 +289,7 @@ Mensajes y consentimientos admiten UUID cliente opcionales para repetir una crea
 sin duplicarla. Las ediciones y borrados de producto admiten `If-Match` con el
 `updated_at` original; una versión distinta devuelve 409. Migración compatible
 `20261112_0021`, sin modificar filas históricas. [Garantías y límites](docs/p16-sync.md).
+
+## Configuración de Google
+
+Para Docker Compose local, actualiza `EXPECTED_DB_REVISION=20261130_0025` en tu archivo `backend/.env` local e incorpora `GOOGLE_CLIENT_ID` con el ID OAuth Web de la app. No copies secretos de Railway. Las migraciones 0024 y 0025 agregan la identidad Google y el nombre de perfiles registrados, respectivamente. Ver [contrato de cuentas](docs/auth-email.md).

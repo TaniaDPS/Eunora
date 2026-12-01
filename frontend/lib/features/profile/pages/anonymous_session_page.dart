@@ -72,7 +72,7 @@ class _AnonymousSessionPageState extends State<_AnonymousSessionPage> {
         const EunoraProfileInfoCard(
           iconPath: _accessIcon,
           title: 'Sesión anónima',
-          text: 'La credencial se guarda de forma segura en este dispositivo y permite volver a tu perfil al reiniciar. Si desinstalas la app o pierdes esa credencial, no podrás recuperar el acceso anónimo. Puedes vincular una cuenta por correo antes de perderla. Google todavía no está disponible.',
+          text: 'La credencial se guarda de forma segura en este dispositivo y permite volver a tu perfil al reiniciar. Si desinstalas la app o pierdes esa credencial, no podrás recuperar el acceso anónimo. Puedes vincular una cuenta por correo o Google antes de perderla.',
           color: EunoraTokens.teal50,
           borderColor: EunoraTokens.teal300,
         ),

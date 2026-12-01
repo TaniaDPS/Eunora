@@ -213,22 +213,61 @@ class AnonymousSessions extends ChangeNotifier {
     return _activate(token, _profile(created, 'profile_id'));
   }
 
-  Future<void> registerAccount(String email, String password) =>
+  Future<String?> readDisplayName({String? expectedProfileId}) =>
       _serial(() async {
         final token = await _checkedConnect();
-        final account = await transport.send(
-          'POST',
-          'auth/register',
-          token: token,
-          body: {'email': email.trim(), 'password': password},
-        ) as Json;
-        final saved = (await _read())!;
-        await store.write(
-          jsonEncode({...saved, 'account_email': account['email']}),
-        );
-        _accountEmail = account['email'] as String;
-        notifyListeners();
+        if (expectedProfileId != null && expectedProfileId != _profileId) {
+          throw const SessionRecoveryException(
+            'El perfil cambió. Intenta nuevamente.',
+          );
+        }
+        final profile =
+            await transport.send('GET', 'sessions/me', token: token) as Json;
+        _profile(profile, 'id', _profileId);
+        return profile['display_name'] as String?;
       });
+
+  Future<String> updateDisplayName(String name, {String? expectedProfileId}) =>
+      _serial(() async {
+        final token = await _checkedConnect();
+        if (expectedProfileId != null && expectedProfileId != _profileId) {
+          throw const SessionRecoveryException(
+            'El perfil cambió. Intenta nuevamente.',
+          );
+        }
+        final profile = await transport.send(
+          'PUT',
+          'profiles/me/display-name',
+          token: token,
+          body: {'display_name': name.trim()},
+        ) as Json;
+        _profile(profile, 'id', _profileId);
+        return profile['display_name'] as String;
+      });
+
+  Future<void> registerAccount(
+    String email,
+    String password, {
+    String? displayName,
+  }) => _serial(() async {
+    final token = await _checkedConnect();
+    final account = await transport.send(
+      'POST',
+      'auth/register',
+      token: token,
+      body: {
+        'email': email.trim(),
+        'password': password,
+        if (displayName != null) 'display_name': displayName.trim(),
+      },
+    ) as Json;
+    final saved = (await _read())!;
+    await store.write(
+      jsonEncode({...saved, 'account_email': account['email']}),
+    );
+    _accountEmail = account['email'] as String;
+    notifyListeners();
+  });
 
   Future<String> _acceptAccount(String token, Json account, Json saved) async {
     final owner = _profile(account, 'profile_id');
@@ -271,6 +310,19 @@ class AnonymousSessions extends ChangeNotifier {
     }
   }
 
+  bool _matchesLoginCandidate(Json saved, String email, String provider) =>
+      saved['account_login_email'] == email &&
+      (saved['account_login_provider'] ?? 'email') == provider;
+
+  void _clearLoginCandidate(Json saved) {
+    saved
+      ..remove('account_candidate')
+      ..remove('account_login_email')
+      ..remove('account_login_provider')
+      ..remove('account_google_link')
+      ..remove('account_google_nickname');
+  }
+
   Future<void> _finishAccountChange() => _accountChange ??=
       _completeAccountChange().whenComplete(() => _accountChange = null);
 
@@ -300,14 +352,14 @@ class AnonymousSessions extends ChangeNotifier {
 
   Future<void> loginAccount(String email, String password) async {
     await _serial(() async {
+      final saved =
+          await _read() ??
+          {'token': newSessionToken(), 'notice_version': noticeVersion};
       if (_deletionBlocked) {
         throw const SessionRecoveryException(
           'Primero completa el borrado pendiente.',
         );
       }
-      final saved =
-          await _read() ??
-          {'token': newSessionToken(), 'notice_version': noticeVersion};
       final normalized = email.trim().toLowerCase();
       if (saved['account_change'] != null) {
         if (saved['account_email'] != normalized) {
@@ -322,18 +374,17 @@ class AnonymousSessions extends ChangeNotifier {
         final candidate = saved['account_candidate'] as String;
         final account = await _lookupLoginCandidate(candidate);
         if (account != null) {
-          if (saved['account_login_email'] != normalized) {
+          if (!_matchesLoginCandidate(saved, normalized, 'email')) {
             throw const ApiException(
               409,
-              'Primero recupera el inicio confirmado con el correo anterior.',
+              'Primero recupera el inicio confirmado con el método anterior.',
             );
           }
           await _acceptAccount(candidate, account, saved);
           return;
         }
-        if (saved['account_login_email'] != normalized) {
-          saved.remove('account_candidate');
-          saved.remove('account_login_email');
+        if (!_matchesLoginCandidate(saved, normalized, 'email')) {
+          _clearLoginCandidate(saved);
         }
       }
       final candidate =
@@ -342,6 +393,7 @@ class AnonymousSessions extends ChangeNotifier {
         ...saved,
         'account_candidate': candidate,
         'account_login_email': normalized,
+        'account_login_provider': 'email',
       };
       await store.write(jsonEncode(pending));
       _token = null;
@@ -365,13 +417,9 @@ class AnonymousSessions extends ChangeNotifier {
             await _acceptAccount(candidate, accepted, pending);
             return;
           }
-          await store.write(
-            jsonEncode(
-              {...saved}
-                ..remove('account_candidate')
-                ..remove('account_login_email'),
-            ),
-          );
+          final restored = {...saved};
+          _clearLoginCandidate(restored);
+          await store.write(jsonEncode(restored));
         }
         if (error.status == 401) {
           throw const ApiException(401, 'Correo o contraseña incorrectos.');
@@ -382,6 +430,132 @@ class AnonymousSessions extends ChangeNotifier {
     });
     // Waiting for repositories/queue is safe only after releasing the session lock.
     await _finishAccountChange();
+  }
+
+  Future<bool> loginWithGoogle(
+    String idToken,
+    String email, {
+    bool linkCurrentProfile = false,
+    String? localNickname,
+  }) async {
+    final created = await _serial(() async {
+      final previous = await _read();
+      if (_deletionBlocked) {
+        throw const SessionRecoveryException(
+          'Primero completa el borrado pendiente.',
+        );
+      }
+      final saved =
+          previous ??
+          {'token': newSessionToken(), 'notice_version': noticeVersion};
+      final normalized = email.trim().toLowerCase();
+      if (saved['account_change'] != null) {
+        if (saved['account_email'] != normalized) {
+          throw const SessionRecoveryException(
+            'Primero recupera el cambio de cuenta pendiente.',
+          );
+        }
+        await _confirmAccountChange(saved);
+        return false;
+      }
+      if (saved['account_candidate'] != null) {
+        final candidate = saved['account_candidate'] as String;
+        final account = await _lookupLoginCandidate(candidate);
+        if (account != null) {
+          if (!_matchesLoginCandidate(saved, normalized, 'google')) {
+            throw const ApiException(
+              409,
+              'Primero recupera el acceso pendiente con el método anterior.',
+            );
+          }
+          await _acceptAccount(candidate, account, saved);
+          return false;
+        }
+        // The candidate lookup returned 401. A new explicit login may
+        // replace that unconfirmed attempt, just as email login does.
+        // Keep the current profile credential until the new login succeeds.
+        if (!_matchesLoginCandidate(saved, normalized, 'google') ||
+            (saved['account_google_link'] == true && !linkCurrentProfile)) {
+          _clearLoginCandidate(saved);
+        }
+      }
+      if (saved['revocation_pending'] == true ||
+          saved['pending_rotation'] != null) {
+        throw const SessionRecoveryException(
+          'Primero recupera la sesión pendiente.',
+        );
+      }
+      final candidate =
+          saved['account_candidate'] as String? ?? newSessionToken();
+      final linking = saved['account_candidate'] != null
+          ? saved['account_google_link'] == true
+          : linkCurrentProfile &&
+                saved['profile_id'] != null &&
+                saved['account_email'] == null &&
+                saved['revoked'] != true;
+      final nickname = saved['account_candidate'] != null
+          ? saved['account_google_nickname'] as String?
+          : localNickname?.trim();
+      final pending = {
+        ...saved,
+        'account_candidate': candidate,
+        'account_login_email': normalized,
+        'account_login_provider': 'google',
+        if (linking && nickname != null && nickname.isNotEmpty)
+          'account_google_nickname': nickname,
+        'account_google_link': linking,
+      };
+      await store.write(jsonEncode(pending));
+      _token = null;
+      Json account;
+      try {
+        account = await transport.send(
+          'POST',
+          'auth/google',
+          token: linking ? saved['token'] as String : null,
+          body: {
+            'id_token': idToken,
+            if (linking && nickname != null && nickname.isNotEmpty)
+              'display_name': nickname,
+            'client_session_token': candidate,
+            'privacy_notice_acknowledged': true,
+            'privacy_notice_version': noticeVersion,
+          },
+        ) as Json;
+      } on ApiException catch (error) {
+        if ([401, 409, 422].contains(error.status)) {
+          final accepted = await _lookupLoginCandidate(candidate);
+          if (accepted != null) {
+            await _acceptAccount(candidate, accepted, pending);
+            return false;
+          }
+          if (previous == null) {
+            await store.delete();
+          } else {
+            final restored = {...saved};
+            _clearLoginCandidate(restored);
+            await store.write(jsonEncode(restored));
+          }
+        }
+        if (error.status == 401) {
+          throw const ApiException(
+            401,
+            'No pudimos verificar tu cuenta de Google.',
+          );
+        }
+        if (error.status == 409) {
+          throw const ApiException(
+            409,
+            'El correo o perfil ya tiene una cuenta. Usa el acceso original o inicia sesión con tu cuenta de Google desde la pantalla de acceso.',
+          );
+        }
+        rethrow;
+      }
+      await _acceptAccount(candidate, account, pending);
+      return account['created'] == true;
+    });
+    await _finishAccountChange();
+    return created;
   }
 
   Future<void> logoutAccount() async {

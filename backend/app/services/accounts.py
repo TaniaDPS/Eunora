@@ -6,17 +6,28 @@ import hashlib
 import hmac
 import secrets
 from collections.abc import Callable
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from app.core.errors import AppError, ConflictError
+from app.core.google_auth import verify_google_id_token
 from app.core.security import hash_session_token
-from app.models import AnonymousSession
+from app.domain.enums import ConsentAction, ConsentType
+from app.models import AnonymousProfile, AnonymousSession, ConsentEvent, InterventionPreference
 from app.models.accounts import Account
-from app.schemas.accounts import AccountRead, AccountSession, EmailCredentials, EmailLogin
+from app.schemas.accounts import (
+    AccountRead,
+    AccountSession,
+    EmailLogin,
+    EmailRegistration,
+    GoogleAccountSession,
+    GoogleLogin,
+)
+from app.services.consents import validate_notice_version
 from app.services.ownership import lock_owner
 
 _password_work = asyncio.Semaphore(2)  # Bound memory-hard work on small Railway instances.
@@ -46,7 +57,7 @@ def account_read(account: Account) -> AccountRead:
     return AccountRead(profile_id=account.profile_id, email=account.email)
 
 
-async def register(db: AsyncSession, owner: UUID, payload: EmailCredentials) -> Account:
+async def register(db: AsyncSession, owner: UUID, payload: EmailRegistration) -> Account:
     await lock_owner(db, owner)
     existing = await db.scalar(select(Account).where(Account.email == payload.email))
     if existing is not None:
@@ -64,6 +75,10 @@ async def register(db: AsyncSession, owner: UUID, payload: EmailCredentials) -> 
         email=payload.email,
         password_hash=await _password_job(password_hash, payload.password.get_secret_value()),
     )
+    if payload.display_name is not None:
+        profile = await db.get(AnonymousProfile, owner)
+        if profile is not None:
+            profile.display_name = payload.display_name
     db.add(account)
     await db.commit()
     await db.refresh(account)
@@ -96,3 +111,71 @@ async def login(db: AsyncSession, payload: EmailLogin) -> AccountSession:
     if account is None or not valid:
         raise AppError(401, "invalid_credentials", "Correo o contraseña incorrectos.")
     return await session_for(db, account, payload.client_session_token)
+
+
+async def login_google(
+    db: AsyncSession, payload: GoogleLogin, owner: UUID | None = None
+) -> GoogleAccountSession:
+    identity = await run_in_threadpool(verify_google_id_token, payload.id_token.get_secret_value())
+    validate_notice_version(ConsentType.PRIVACY_NOTICE, payload.privacy_notice_version)
+    account = await db.scalar(select(Account).where(Account.google_sub == identity.sub))
+    if account is not None:
+        if owner is not None and owner != account.profile_id:
+            raise ConflictError("Esta cuenta de Google pertenece a otro perfil. Inicia sesión.")
+        session = await session_for(db, account, payload.client_session_token)
+        return GoogleAccountSession(**session.model_dump())
+
+    # Never grant access to an email/password account based on email alone.
+    if await db.scalar(select(Account).where(Account.email == identity.email)) is not None:
+        raise ConflictError("Este correo ya está registrado. Inicia sesión con tu cuenta original.")
+
+    token_hash = hash_session_token(payload.client_session_token)
+    if await db.scalar(select(AnonymousSession).where(AnonymousSession.token_hash == token_hash)):
+        raise ConflictError("La credencial de sesión no puede reutilizarse.")
+
+    requested_owner = owner
+    try:
+        if owner is not None:
+            await lock_owner(db, owner)
+            if await db.get(Account, owner) is not None:
+                raise ConflictError("Este perfil ya tiene una cuenta vinculada.")
+            profile = await db.get(AnonymousProfile, owner)
+            if profile is not None:
+                profile.display_name = payload.display_name or identity.display_name
+        else:
+            # Create the profile and Google account in the same transaction.
+            owner = uuid4()
+            profile = AnonymousProfile(id=owner, display_name=identity.display_name)
+            profile.intervention_preference = InterventionPreference()
+            profile.consent_events.append(
+                ConsentEvent(
+                    consent_type=ConsentType.PRIVACY_NOTICE,
+                    action=ConsentAction.ACKNOWLEDGED,
+                    notice_version=payload.privacy_notice_version,
+                )
+            )
+            db.add(profile)
+            await db.flush()
+        account = Account(
+            profile_id=owner, email=identity.email, google_sub=identity.sub, password_hash=None
+        )
+        db.add(account)
+        db.add(AnonymousSession(profile_id=owner, token_hash=token_hash))
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        # Concurrent creation may have won. Only the verified subject can recover it.
+        account = await db.scalar(select(Account).where(Account.google_sub == identity.sub))
+        if account is None or (
+            requested_owner is not None and account.profile_id != requested_owner
+        ):
+            raise ConflictError(
+                "La cuenta ya está vinculada. Reintenta el inicio de sesión."
+            ) from None
+        session = await session_for(db, account, payload.client_session_token)
+        return GoogleAccountSession(**session.model_dump())
+    return GoogleAccountSession(
+        **account_read(account).model_dump(),
+        session_token=payload.client_session_token,
+        created=True,
+    )

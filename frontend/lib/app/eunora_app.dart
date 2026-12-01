@@ -123,6 +123,15 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
       final restored = await dependencies.api!.sessions.restore();
       if (!restored) {
         dependencies.userStore.resetForFreshSession();
+      } else {
+        try {
+          await dependencies.userStore.refreshProfileName(
+            dependencies.api!.sessions,
+          );
+        } on ApiException catch (error) {
+          if (error.status == 401) rethrow;
+          // A failed name refresh must not block an otherwise usable session.
+        }
       }
       dependencies.userStore.setHasAccount(
         dependencies.api!.sessions.accountEmail != null,
@@ -212,7 +221,7 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
                     ),
                     TextButton(
                       onPressed: () => _openSignIn(context),
-                      child: const Text('Iniciar sesión con correo'),
+                      child: const Text('Volver a iniciar sesión'),
                     ),
                     if (dependencies.api!.sessions.canStartNew)
                       TextButton(
@@ -237,7 +246,10 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
     EunoraOnboardingAccountResult result,
   ) {
     final name = result.displayName?.trim();
-    if (name != null && name.isNotEmpty) {
+    if ((dependencies.api == null ||
+            result.mode == EunoraAccountMode.anonymous) &&
+        name != null &&
+        name.isNotEmpty) {
       dependencies.userStore.setDisplayName(name);
     }
     dependencies.userStore.setHasAccount(
@@ -276,6 +288,12 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
       builder: (pageContext) => EunoraOnboardingSignInPage(
         onBack: () => Navigator.of(pageContext).pop(),
         onLogin: api?.sessions.loginAccount,
+        onGoogleSignIn: api == null
+            ? null
+            : () => GoogleAccountService.signIn(
+                api.sessions,
+                onCreated: _prepareAccountOnboarding,
+              ),
         onCreateAccount: () => _openCreateAccount(pageContext, replace: true),
         onFinished: (result) => _finishOnboarding(pageContext, result),
       ),
@@ -290,9 +308,9 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
   void _openAnonymousProfile(BuildContext context, {bool replace = false}) {
     final route = eunoraOnboardingRoute<void>(
       builder: (pageContext) => EunoraOnboardingAnonymousProfilePage(
-        onConnect: dependencies.api == null
+        onConnectWithName: dependencies.api == null
             ? null
-            : () async {
+            : (name) async {
                 final choice = _accompaniment;
                 await ApiSettings(dependencies.api!).prepareOnboarding({
                   'frequency': choice?.frequency.name ?? 'balanced',
@@ -308,6 +326,7 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
                   'time_zone': AppConfig.timeZone,
                 });
                 await dependencies.api!.sessions.connect();
+                dependencies.userStore.setDisplayName(name);
               },
         onBack: () => Navigator.of(pageContext).pop(),
         onFinished: (result) => _finishOnboarding(pageContext, result),
@@ -324,12 +343,29 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
     final api = dependencies.api;
     final route = eunoraOnboardingRoute<void>(
       builder: (pageContext) => EunoraOnboardingCreateAccountPage(
+        initialDisplayName: dependencies.userStore.hasAccount
+            ? null
+            : dependencies.userStore.savedDisplayName,
         onBack: () => Navigator.of(pageContext).pop(),
+        onGoogleSignIn: api == null
+            ? null
+            : () => GoogleAccountService.signIn(
+                api.sessions,
+                linkCurrentProfile: true,
+                localNickname: dependencies.userStore.hasAccount
+                    ? null
+                    : dependencies.userStore.savedDisplayName,
+                onCreated: _prepareAccountOnboarding,
+              ),
         onRegister: api == null
             ? null
             : (name, email, password) async {
                 await _prepareAccountOnboarding();
-                await api.sessions.registerAccount(email, password);
+                await api.sessions.registerAccount(
+                  email,
+                  password,
+                  displayName: name,
+                );
               },
         onFinished: (result) => _finishOnboarding(pageContext, result),
         onSignIn: () => _openSignIn(pageContext, replace: true),

@@ -24,7 +24,7 @@ from tests.test_habits import habit_payload
 pytestmark = pytest.mark.integration
 PATH = "/api/v1/goals"
 OLD_HEAD = "20261029_0009"
-HEAD = "20261112_0023"
+HEAD = "20261130_0025"
 
 
 async def new_goal(client, token, **changes):
@@ -286,6 +286,10 @@ def previous_snapshot(engine, tables):
                 and not (name == "consent_events" and c.name == "client_event_id")
                 and not (name == "personal_messages" and c.name == "client_message_id")
             ]
+            if name == "anonymous_profiles" and "display_name" not in table.c:
+                columns.append(sa.null().label("display_name"))
+            if name == "accounts" and "google_sub" not in table.c:
+                columns.append(sa.null().label("google_sub"))
             data[name] = sorted(repr(tuple(row)) for row in db.execute(sa.select(*columns)))
     return data
 
@@ -295,8 +299,8 @@ def test_upgrade_0009_preserves_all_prior_data_habit_fingerprint_and_downgrade(m
     command.upgrade(database.config, OLD_HEAD)
     e = candidate_entities()
     with Session(database.engine, expire_on_commit=False) as db:
-        db.add(e.profile)
-        db.flush()
+        profiles = sa.Table("anonymous_profiles", sa.MetaData(), autoload_with=database.engine)
+        db.execute(profiles.insert().values(id=e.profile.id, improvement_areas=[]))
         # Seed the actual historical schema, without columns introduced later.
         metric_table = sa.Table("usage_metrics", sa.MetaData(), autoload_with=database.engine)
         db.execute(

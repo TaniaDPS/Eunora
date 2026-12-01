@@ -92,7 +92,9 @@ class _EunoraProfilePageState extends State<EunoraProfilePage> {
   }
 
   Future<void> _editName() async {
-    final controller = TextEditingController(text: name);
+    final controller = TextEditingController(
+      text: _userStore.savedDisplayName ?? '',
+    );
     final result = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -112,17 +114,29 @@ class _EunoraProfilePageState extends State<EunoraProfilePage> {
             child: const Text('Cancelar'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(
-              dialogContext,
-              controller.text.trim().isEmpty ? name : controller.text.trim(),
-            ),
+            onPressed: () =>
+                Navigator.pop(dialogContext, controller.text.trim()),
             child: const Text('Guardar'),
           ),
         ],
       ),
     );
-    if (result != null && mounted) {
-      _userStore.setDisplayName(result);
+    if (result != null && result.isNotEmpty && mounted) {
+      try {
+        await _userStore.saveProfileName(result, _sessions);
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                error is ApiException
+                    ? error.message
+                    : 'No pudimos guardar el nombre. Reintenta.',
+              ),
+            ),
+          );
+        }
+      }
     }
   }
 

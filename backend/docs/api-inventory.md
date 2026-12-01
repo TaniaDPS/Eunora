@@ -4,7 +4,7 @@ Generado desde `app.main.app.openapi()`. No editar manualmente.
 Regenerar: `python -m scripts.export_api_inventory`.
 Comprobar sin escribir: `python -m scripts.export_api_inventory --check`.
 
-Operaciones: **91**. Autenticación requerida: **87**. Públicas: **4**. Autenticación opcional: **0**.
+Operaciones: **93**. Autenticación requerida: **88**. Públicas: **4**. Autenticación opcional: **1**.
 
 Solo incluye operaciones publicadas en OpenAPI. `/metrics` es una ruta operativa
 adicional con autenticación propia, excluida del esquema; documentación y rutas
@@ -26,6 +26,7 @@ Este inventario no acredita integración Android ni porcentaje de la aplicación
 | POST | `/api/v1/agenda/replanning/preview` | Requerida | 200, 401, 404, 409, 422, 429, 503 | `preview_api_v1_agenda_replanning_preview_post` |
 | GET | `/api/v1/agenda/unscheduled` | Requerida | 200, 401, 422 | `unscheduled_api_v1_agenda_unscheduled_get` |
 | GET | `/api/v1/analytics/report` | Requerida | 200, 401, 422 | `read_report_api_v1_analytics_report_get` |
+| POST | `/api/v1/auth/google` | Opcional | 200, 401, 409, 422, 429, 503 | `google_api_v1_auth_google_post` |
 | POST | `/api/v1/auth/login` | Pública | 200, 401, 409, 422, 429, 503 | `login_api_v1_auth_login_post` |
 | GET | `/api/v1/auth/me` | Requerida | 200, 401, 404, 429, 503 | `me_api_v1_auth_me_get` |
 | POST | `/api/v1/auth/register` | Requerida | 201, 401, 409, 422, 429, 503 | `register_api_v1_auth_register_post` |
@@ -86,6 +87,7 @@ Este inventario no acredita integración Android ni porcentaje de la aplicación
 | GET | `/api/v1/privacy/deletion-receipt` | Requerida | 200, 401, 404, 422 | `recover_deletion_api_v1_privacy_deletion_receipt_get` |
 | GET | `/api/v1/profiles/me` | Requerida | 200, 401 | `get_profile_api_v1_profiles_me_get` |
 | DELETE | `/api/v1/profiles/me` | Requerida | 200, 401, 404, 409, 422 | `delete_profile_api_v1_profiles_me_delete` |
+| PUT | `/api/v1/profiles/me/display-name` | Requerida | 200, 401, 403, 422 | `update_display_name_api_v1_profiles_me_display_name_put` |
 | GET | `/api/v1/profiles/me/export` | Requerida | 200, 401, 404, 413 | `personal_export_api_v1_profiles_me_export_get` |
 | PUT | `/api/v1/profiles/me/improvement-areas` | Requerida | 200, 401, 422 | `update_improvement_areas_api_v1_profiles_me_improvement_areas_put` |
 | GET | `/api/v1/profiles/me/intervention-preferences` | Requerida | 200, 401, 404, 422 | `get_preferences_api_v1_profiles_me_intervention_preferences_get` |

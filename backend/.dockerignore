@@ -10,3 +10,4 @@ monitoring/secrets/
 
 .tools/
 .agents/
+.venv312/

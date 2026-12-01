@@ -52,16 +52,33 @@ class _EunoraOnboardingSignInPageState
     }
     FocusScope.of(context).unfocus();
     final handler = widget.onGoogleSignIn;
-    final result = handler == null
-        ? const EunoraOnboardingAccountResult(mode: EunoraAccountMode.google)
-        : await handler();
-    if (!mounted || result == null) return;
-
-    final shouldContinue = await showEunoraGoogleSessionDialog(
-      context,
-      simulated: handler == null,
-    );
-    if (mounted && shouldContinue) widget.onFinished(result);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (handler != null && !await confirmEunoraGooglePrivacy(context)) return;
+      if (!mounted) return;
+      final result = handler == null
+          ? const EunoraOnboardingAccountResult(mode: EunoraAccountMode.google)
+          : await handler();
+      if (!mounted || result == null) return;
+      final shouldContinue = await showEunoraGoogleSessionDialog(
+        context,
+        simulated: handler == null,
+      );
+      if (mounted && shouldContinue) widget.onFinished(result);
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () => _error = error is ApiException
+              ? error.message
+              : 'No pudimos confirmar el acceso con Google. Reintenta.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _submitEmail() async {

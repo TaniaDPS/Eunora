@@ -142,7 +142,7 @@ def test_nullable_replay_migration_preserves_legacy_rows(migration_database):
     command.check(database.config)
     with database.engine.connect() as db:
         assert db.scalar(sa.text("SELECT client_message_id FROM personal_messages")) is None
-        assert db.scalar(sa.text("SELECT version_num FROM alembic_version")) == "20261112_0023"
+        assert db.scalar(sa.text("SELECT version_num FROM alembic_version")) == "20261130_0025"
     command.downgrade(database.config, "20261110_0020")
     assert snapshot(database.engine, names) == before
     command.upgrade(database.config, "head")

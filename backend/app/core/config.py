@@ -50,7 +50,9 @@ class Settings(BaseSettings):
     database_port: int = Field(default=5432, ge=1, le=65_535)
     db_echo: bool = False
     db_sslmode: Literal["disable", "verify-full"] = "disable"
-    expected_db_revision: str = "20261112_0023"
+    expected_db_revision: str = "20261130_0025"
+
+    google_client_id: str = ""
 
     public_base_url: HttpUrl | None = None
     forwarded_allow_ips: str = ""

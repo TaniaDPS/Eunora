@@ -5,7 +5,9 @@ Base: main `9bbe34b`, después de aceptar frontend #9/backend #36.
 
 El onboarding conserva las elecciones antes del alta y retoma los ajustes si la
 sesión ya existe tras una interrupción. Guarda áreas/frecuencia sin transmitir
-apodos, títulos ni notas. El consentimiento de procesamiento y el de entrenamiento
+títulos ni notas. El apodo anónimo permanece en el dispositivo. Solo las cuentas registradas
+(correo o Google) guardan el nombre visible en el servidor. Al vincular el
+perfil anónimo, se conserva el apodo local si corresponde. El consentimiento de procesamiento y el de entrenamiento
 se muestran según el estado/versiones del servidor y se cambian por separado.
 No se convierten en permisos Android ni se conceden al aceptar el aviso de privacidad.
 Una respuesta perdida se reconcilia antes de repetir el mismo consentimiento.

@@ -1,10 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/api/api_client.dart';
+
 /// Estado único de la identidad visible en la aplicación.
 ///
-/// Hoy se persiste localmente. Cuando se conecte el backend, esta clase puede
-/// delegar la lectura y escritura a un repositorio sin cambiar las pantallas.
+/// El apodo anónimo permanece local. Para cuentas registradas, el backend
+/// es la fuente del nombre y se conserva una copia local para la interfaz.
 class EunoraUserStore extends ChangeNotifier {
   EunoraUserStore({
     String? initialDisplayName,
@@ -27,10 +29,12 @@ class EunoraUserStore extends ChangeNotifier {
   String? _savedDisplayName;
   bool _hasAccount;
   int _revision = 0;
+  int _nameRevision = 0;
   Future<void> _pendingWrite = Future.value();
 
   Future<void> eraseLocalIdentity() async {
     _revision++;
+    _nameRevision++;
     _savedDisplayName = null;
     _hasAccount = false;
     await _pendingWrite;
@@ -48,6 +52,7 @@ class EunoraUserStore extends ChangeNotifier {
   String get displayName => _savedDisplayName ?? 'Tu perfil';
   void resetForFreshSession() {
     _revision++;
+    _nameRevision++;
     _savedDisplayName = null;
     _hasAccount = false;
     notifyListeners();
@@ -56,6 +61,52 @@ class EunoraUserStore extends ChangeNotifier {
 
   String? get savedDisplayName => _savedDisplayName;
   bool get hasAccount => _hasAccount;
+
+  void applyProfileName(String? value) {
+    final normalized = value?.trim();
+    _revision++; // Prevent a pending local restore from overwriting the server.
+    _nameRevision++;
+    _savedDisplayName = normalized == null || normalized.isEmpty
+        ? null
+        : normalized;
+    notifyListeners();
+    _save();
+  }
+
+  Future<void> refreshProfileName(AnonymousSessions sessions) async {
+    final owner = sessions.profileId;
+    if (owner == null || sessions.accountEmail == null) return;
+    final revision = _nameRevision;
+    final name = await sessions.readDisplayName(expectedProfileId: owner);
+    if (sessions.profileId == owner &&
+        !sessions.canStartNew &&
+        revision == _nameRevision) {
+      applyProfileName(name);
+    }
+  }
+
+  Future<void> saveProfileName(
+    String value,
+    AnonymousSessions? sessions,
+  ) async {
+    if (sessions == null || sessions.accountEmail == null) {
+      setDisplayName(value);
+      return;
+    }
+    final owner = sessions.profileId;
+    if (owner == null) {
+      throw const SessionRecoveryException(
+        'Recupera tu perfil antes de editarlo.',
+      );
+    }
+    final name = await sessions.updateDisplayName(
+      value,
+      expectedProfileId: owner,
+    );
+    if (sessions.profileId == owner && !sessions.canStartNew) {
+      applyProfileName(name);
+    }
+  }
 
   void setDisplayName(String value) {
     final normalized = _normalizeName(value);
@@ -66,6 +117,7 @@ class EunoraUserStore extends ChangeNotifier {
 
     _savedDisplayName = normalized;
     _revision++;
+    _nameRevision++;
     notifyListeners();
     _save();
   }

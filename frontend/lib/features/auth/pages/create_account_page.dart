@@ -14,8 +14,10 @@ class EunoraOnboardingCreateAccountPage extends StatefulWidget {
     required this.onAnonymous,
     this.onGoogleSignIn,
     this.onRegister,
+    this.initialDisplayName,
   });
 
+  final String? initialDisplayName;
   final VoidCallback? onBack;
   final ValueChanged<EunoraOnboardingAccountResult> onFinished;
   final VoidCallback onSignIn;
@@ -31,7 +33,9 @@ class EunoraOnboardingCreateAccountPage extends StatefulWidget {
 
 class _EunoraOnboardingCreateAccountPageState
     extends State<EunoraOnboardingCreateAccountPage> {
-  final _nameController = TextEditingController();
+  late final _nameController = TextEditingController(
+    text: widget.initialDisplayName,
+  );
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmController = TextEditingController();
@@ -65,6 +69,8 @@ class _EunoraOnboardingCreateAccountPageState
         password.isEmpty ||
         confirmation.isEmpty) {
       validationError = 'Completa todos los campos para continuar.';
+    } else if (name.length > 40) {
+      validationError = 'El nombre debe tener hasta 40 caracteres.';
     } else if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
       validationError = 'Ingresa un correo electrónico válido.';
     } else if (password.length < 8 || password.length > 24) {
@@ -123,16 +129,33 @@ class _EunoraOnboardingCreateAccountPageState
     }
     FocusScope.of(context).unfocus();
     final handler = widget.onGoogleSignIn;
-    final result = handler == null
-        ? const EunoraOnboardingAccountResult(mode: EunoraAccountMode.google)
-        : await handler();
-    if (!mounted || result == null) return;
-
-    final shouldContinue = await showEunoraGoogleSessionDialog(
-      context,
-      simulated: handler == null,
-    );
-    if (mounted && shouldContinue) widget.onFinished(result);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (handler != null && !await confirmEunoraGooglePrivacy(context)) return;
+      if (!mounted) return;
+      final result = handler == null
+          ? const EunoraOnboardingAccountResult(mode: EunoraAccountMode.google)
+          : await handler();
+      if (!mounted || result == null) return;
+      final shouldContinue = await showEunoraGoogleSessionDialog(
+        context,
+        simulated: handler == null,
+      );
+      if (mounted && shouldContinue) widget.onFinished(result);
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () => _error = error is ApiException
+              ? error.message
+              : 'No pudimos confirmar el acceso con Google. Reintenta.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   void _showLegalInformation() {
@@ -142,7 +165,7 @@ class _EunoraOnboardingCreateAccountPageState
         title: const Text('Privacidad y términos'),
         content: Text(
           widget.onRegister != null
-              ? 'Crear una cuenta guarda tu correo y vincula este perfil. No activa captura, entrenamiento ni avisos sin sus permisos y consentimientos. Los títulos y notas privados permanecen en este dispositivo.'
+              ? 'El apodo anónimo permanece local. Al crear una cuenta se guardan en el servidor el nombre que elijas y tu correo, y se vincula este perfil. No activa captura, entrenamiento ni avisos sin sus permisos y consentimientos. Los títulos y notas privados permanecen en este dispositivo.'
               : 'Esta pantalla deja preparado el consentimiento para la integración real. Por ahora la creación de cuenta se simula localmente.',
         ),
         actions: [

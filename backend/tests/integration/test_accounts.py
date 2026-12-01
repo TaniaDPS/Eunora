@@ -65,11 +65,11 @@ def test_accounts_migration_preserves_existing_profiles_and_is_reversible(migrat
     command.check(database.config)
     inspector = sa.inspect(database.engine)
     assert "accounts" in inspector.get_table_names()
-    assert not next(c for c in inspector.get_columns("accounts") if c["name"] == "password_hash")[
+    assert next(c for c in inspector.get_columns("accounts") if c["name"] == "password_hash")[
         "nullable"
     ]
     with database.engine.connect() as db:
-        assert db.scalar(sa.text("SELECT version_num FROM alembic_version")) == "20261112_0023"
+        assert db.scalar(sa.text("SELECT version_num FROM alembic_version")) == "20261130_0025"
         assert (
             db.execute(sa.text("SELECT id, created_at FROM anonymous_profiles ORDER BY id")).all()
             == before
