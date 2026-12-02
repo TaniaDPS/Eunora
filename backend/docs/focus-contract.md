@@ -95,8 +95,10 @@ en una sesión finalizada usa el cierre persistido. Nunca suma pausas/descansos.
 La duración declarada es un plan; no recorta la duración efectiva registrada.
 
 Para sesiones `focus-v1`, una ventana de métricas debe caber entera en **un**
-intervalo de trabajo y dentro del presupuesto de trabajo planificado. Una ventana
-durante pausa/descanso o que cruza una transición se guarda con contexto insuficiente,
+intervalo de trabajo respaldado por eventos, dentro de los límites de la sesión.
+`planned_duration_seconds` conserva el plan declarado, que puede representar un
+bloque individual; el trabajo acumulado no invalida ventanas de bloques posteriores.
+Una ventana durante pausa/descanso o que cruza una transición se guarda con contexto insuficiente,
 sin intervención. Las capturas retrasadas pueden usar un intervalo histórico completo.
 Si existe intención técnica, su intervalo/categoría/taxonomía siguen aplicando:
 la ventana no puede empezar antes de `starts_at`; `ends_at = null` representa

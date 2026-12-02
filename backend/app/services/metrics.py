@@ -203,6 +203,8 @@ async def _resolve_context(
         if focus_session.timing_version is not None:
             timeline = await focus_events(db, profile_id, focus_session.id)
             intervals = work_intervals(focus_session, timeline, payload.window_end)
+            # The plan can describe one block. Explicit work intervals, bounded
+            # by the session end, establish context across all recorded blocks.
             valid = (
                 focus_session.timing_version == "focus-v1"
                 and focus_session.outcome != FocusOutcome.ABANDONED
@@ -212,8 +214,6 @@ async def _resolve_context(
                     _window_fully_contained(payload.window_start, payload.window_end, start, end)
                     for start, end in intervals
                 )
-                and sum((end - start).total_seconds() for start, end in intervals)
-                <= focus_session.planned_duration_seconds
             )
             if valid and focus_session.intention_id is not None:
                 intention = await db.scalar(
