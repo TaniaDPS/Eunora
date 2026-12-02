@@ -105,7 +105,7 @@ async def test_postgres_goals_tasks_habit_history_ownership_constraints_and_casc
     replay = await client.post(url + "/tasks", headers=headers, json=body)
     assert replay.status_code == 200 and replay.json()["completed_at"] is not None
     assert (await client.delete(url, headers=headers)).status_code == 204
-    assert (await client.get(habit_url, headers=headers)).json()["goal_id"] == goal["id"]
+    assert (await client.get(habit_url, headers=headers)).json()["goal_id"] is None
     assert (
         await client.get(
             habit_url + "/completions",
@@ -113,9 +113,9 @@ async def test_postgres_goals_tasks_habit_history_ownership_constraints_and_casc
             params={"from": "2020-01-01", "to": "2020-01-01"},
         )
     ).json() == [completion.json()]
-    assert (
-        await client.post("/api/v1/habits", headers=headers, json=habit_body)
-    ).status_code == 200
+    habit_replay = await client.post("/api/v1/habits", headers=headers, json=habit_body)
+    assert habit_replay.status_code == 200 and habit_replay.json()["id"] == habit["id"]
+    assert habit_replay.json()["goal_id"] is None
     assert (
         await client.patch(habit_url, headers=headers, json={"goal_id": None})
     ).status_code == 200
@@ -248,6 +248,10 @@ async def test_postgres_concurrent_owner_lock_idempotency_and_archive(
     elif scenario.startswith("archive_"):
         assert responses[0].status_code == 204
         assert responses[1].status_code in (201, 409)
+        if scenario == "archive_habit_link" and responses[1].status_code == 201:
+            created = responses[1].json()
+            habit = await client.get(f"/api/v1/habits/{created['id']}", headers=headers)
+            assert habit.json()["goal_id"] is None
         # Once archived, all later new relations are rejected, independent of winner.
         method, target, _ = requests[1]
         fresh = (
