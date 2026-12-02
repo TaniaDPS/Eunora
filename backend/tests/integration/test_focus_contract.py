@@ -9,12 +9,13 @@ from sqlalchemy.exc import IntegrityError
 
 from alembic import command
 from app.api.routes import focus as routes
-from app.models import FocusEvent, FocusSession
-from app.services import focus
+from app.models import FocusEvent, FocusSession, UsageMetric
+from app.services import focus, metrics
 from tests.integration.test_anonymous_flow import authorization, create_session
 from tests.integration.test_legacy_category_migration import (
     migration_database as migration_database,
 )
+from tests.integration.test_old_metrics import consent, metric_payload
 from tests.test_focus_contract import focus_payload
 from tests.test_goals import goal_payload, task_payload
 
@@ -29,6 +30,86 @@ def clock(monkeypatch):
     monkeypatch.setattr(routes, "datetime", value)
     monkeypatch.setattr(focus, "datetime", value)
     return value
+
+
+@pytest.mark.parametrize("outcome", ["active", "completed", "abandoned"])
+async def test_multiblock_metrics_preserve_context_and_concurrent_replays(
+    client, session_factory, clock, monkeypatch, outcome
+):
+    monkeypatch.setattr(metrics, "datetime", clock)
+    _, token = await create_session(client)
+    headers = authorization(token)
+    await consent(client, token)
+    base = clock.now.return_value
+    created = await client.post(
+        PATH, headers=headers, json=focus_payload(planned_duration_seconds=1500)
+    )
+    assert created.status_code == 201, created.text
+    focus_id = created.json()["id"]
+    for action, minute in [
+        ("start_rest", 25),
+        ("end_rest", 30),
+        ("start_rest", 55),
+        ("end_rest", 60),
+    ]:
+        clock.now.return_value = base + timedelta(minutes=minute)
+        event = await client.post(
+            f"{PATH}/{focus_id}/events",
+            headers=headers,
+            json={"client_event_id": str(uuid4()), "action": action},
+        )
+        assert event.status_code == 201, event.text
+    clock.now.return_value = base + timedelta(minutes=85)
+    if outcome != "active":
+        done = await client.patch(
+            f"{PATH}/{focus_id}/finish",
+            headers=headers,
+            json={"client_finish_id": str(uuid4()), "outcome": outcome},
+        )
+        assert done.status_code == 200, done.text
+        assert done.json()["effective_duration_seconds"] == 4500
+    valid = outcome != "abandoned"
+    for begin, end in [(0, 25), (30, 55), (60, 85)]:
+        payload = metric_payload(
+            base + timedelta(minutes=end),
+            focus_session_id=focus_id,
+            window_start=(base + timedelta(minutes=begin)).isoformat(),
+            observed_duration_seconds=1500,
+        )
+        # Owner locking must serialize identical retries in later blocks too.
+        responses = await asyncio.gather(
+            *[client.post("/api/v1/usage-metrics", headers=headers, json=payload) for _ in range(3)]
+        )
+        assert sorted(r.status_code for r in responses) == [200, 200, 201]
+        assert sum(r.json()["replayed"] for r in responses) == 2
+        data = responses[0].json()
+        assert all(r.json()["metric"] == data["metric"] for r in responses)
+        assert all(r.json()["intervention"] == data["intervention"] for r in responses)
+        assert data["metric"]["planned_duration_seconds"] == 1500
+        assert data["metric"]["divergence_detected"] is valid
+        assert data["metric"]["detection_reason"] == (
+            "category_divergence" if valid else "insufficient_context"
+        )
+        assert (data["intervention"] is not None) is (valid and end == 85)
+    async with session_factory() as db:
+        stored = list(
+            await db.scalars(
+                sa.select(UsageMetric).where(UsageMetric.focus_session_id == UUID(focus_id))
+            )
+        )
+        assert len(stored) == 3
+        assert all((metric.feature_snapshot is not None) is valid for metric in stored)
+    overlap = await client.post(
+        "/api/v1/usage-metrics",
+        headers=headers,
+        json=metric_payload(
+            base + timedelta(minutes=80),
+            focus_session_id=focus_id,
+            window_start=(base + timedelta(minutes=70)).isoformat(),
+        ),
+    )
+    assert overlap.status_code == 409
+    assert "overlaps existing data" in overlap.text
 
 
 async def test_concurrent_pause_and_finish_replays_persist_once(client, session_factory, clock):
