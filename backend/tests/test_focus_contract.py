@@ -280,8 +280,8 @@ async def test_paused_rest_and_boundary_metrics_abstain_and_delayed_pause_cannot
         (9, 11, "entertainment", False),
         (20, 25, "video", False),
         (14, 16, "communication", False),
-        (15, 20, "other", True),
-        (25, 30, "wellbeing", True),
+        (15, 20, "social", True),
+        (25, 30, "video", True),
     ]:
         metric = {
             "client_metric_id": str(uuid4()),
@@ -292,6 +292,7 @@ async def test_paused_rest_and_boundary_metrics_abstain_and_delayed_pause_cannot
             "window_end": (BASE + timedelta(minutes=end)).isoformat(),
             "observed_duration_seconds": 60 * (end - begin),
             "opening_count": 4,
+            "coverage_complete": True,
         }
         response = await h.client.post(
             "/api/v1/usage-metrics", headers=h.owner.headers, json=metric
@@ -342,6 +343,7 @@ async def test_focus_metric_respects_optional_intention_end(h, ends_after_minute
             "window_end": (BASE + timedelta(minutes=12)).isoformat(),
             "observed_duration_seconds": 300,
             "opening_count": 4,
+            "coverage_complete": True,
         },
     )
     assert response.status_code == 201, response.text
