@@ -106,6 +106,61 @@ una intención abierta y el límite superior solo se aplica cuando tiene valor.
 Pausar no amplía una intención con término. Se conserva la abstención de focos abandonados.
 No se agregan variables ML ni se modifican snapshots históricos.
 
+### Detección acumulada durante el foco
+
+`rules-session-v1` evalúa sesiones `focus-v1` activas en fase de trabajo. Con
+categoría declarada `study` o `work`, cuenta segundos observados en `social`,
+`video`, `entertainment` y `communication`. Las demás categorías declaradas
+carecen de una política de divergencia acumulada. Para cualquier sesión, los
+segundos alineados, desconocidos o ambiguos quedan fuera del total de distracción.
+El umbral es `detection_min_off_task_seconds` (300 por defecto) y la decisión
+acumulada no exige aperturas ni proporciones por métrica. El score expresa la
+fracción del umbral observada hasta un máximo de 1.
+
+- Solo se usa evidencia de la sesión y propietario correctos, con taxonomía
+  compatible y `coverage_complete=true`. `false` conserva la abstención por
+  contexto insuficiente. Los clientes que omiten el campo conservan el registro
+  de su métrica, pero esa captura no aporta evidencia ni puede activar las
+  reglas de una sesión `focus-v1` activa. Los contextos de intención y las
+  sesiones heredadas sin timing conservan las reglas individuales.
+- Cada ventana `[start, end)` debe caber en un intervalo de trabajo. Se agrupan
+  límites iguales, y las duraciones de todas las categorías con evidencia
+  compatible, incluidas las alineadas y desconocidas, deben caber en la ventana.
+  Si exceden su duración se descarta el grupo. Si ventanas distintas se
+  superponen, se descarta todo el grupo conectado, incluidas ventanas anidadas.
+  Los extremos contiguos no se superponen. Las métricas originales se conservan.
+- Solo una nueva métrica elegible y reciente puede iniciar una decisión. Su
+  ventana debe haber terminado según el servidor. Si ya hay una ventana válida
+  con fin posterior, la llegada tardía se conserva para la siguiente evaluación.
+  La evidencia antigua puede sumar en una evaluación nueva. Las capturas
+  antiguas o de sesiones cerradas conservan su evaluación individual para
+  almacenamiento y analítica, sin generar una intervención de estas reglas.
+- El consumo toma el mayor `window_end` de las métricas asociadas a intervenciones
+  de desviación creadas para esa sesión. Una ventana siguiente puede empezar
+  exactamente en ese límite. Las ventanas anteriores o que lo atraviesan quedan
+  excluidas, aunque sus categorías se reciban después. Con la sesión activa,
+  los descansos, pausas y cambios de bloque mantienen la evidencia anterior.
+  Alcanzar el umbral sin crear una intervención, por preferencias o cuota, no
+  consume evidencia. Tras revocar el consentimiento, la primera aceptación
+  vigente posterior establece otro límite para las ventanas elegibles.
+
+Los cálculos, la escritura de la métrica y la intervención comparten la
+transacción y el bloqueo del perfil. La decisión usa las filas confirmadas hasta
+ese momento, ya que el contrato no indica cuándo se recibieron todas las
+categorías de una ventana. Si llega una categoría contradictoria más tarde, su
+registro no revierte una intervención anterior y el límite impide reutilizarla.
+La exclusión de Eunora y de pantalla apagada corresponde a la captura. El
+backend solo recibe duraciones por categoría y no puede verificar esos filtros.
+
+Las consultas reutilizan los índices por perfil y fin de ventana de
+`usage_metrics`, por sesión de foco, por perfil en `consent_events` y por
+`usage_metric_id` único en `interventions`. Se filtran las ventanas desde el
+límite de consumo y consentimiento, con una sola lectura de métricas elegibles.
+La evidencia acumulada nunca se escribe como característica individual.
+Random Forest conserva su evaluación por métrica y su configuración actual.
+Incorporar acumulación al dataset exigiría revisar el versionado de
+características y la evaluación del modelo en BE-6 y BE-7.
+
 ## Migración y sesiones anteriores
 
 Head **`20261107_0016`**, desde `20261107_0015`: añade la tabla `focus_events`,

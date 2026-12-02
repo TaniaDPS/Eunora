@@ -77,16 +77,21 @@ async def test_work_blocks_reach_detection_with_original_plan(h, monkeypatch, be
     assert response.status_code == 201, response.text
     data = response.json()
     valid = state not in {"abandoned", "partial_coverage"}
-    evaluate.assert_called_once()
-    evaluated = evaluate.call_args.args[0]
-    assert evaluated.context_is_valid is valid
-    assert evaluated.planned_duration_seconds == 1500
+    recent_active = state in {"active", "partial_coverage"} and end == 85
+    if recent_active:
+        evaluate.assert_not_called()
+        assert data["metric"]["strategy_version"] == "rules-session-v1"
+    else:
+        evaluate.assert_called_once()
+        evaluated = evaluate.call_args.args[0]
+        assert evaluated.context_is_valid is valid
+        assert evaluated.planned_duration_seconds == 1500
     assert data["metric"]["planned_duration_seconds"] == 1500
     assert data["metric"]["divergence_detected"] is valid
     assert data["metric"]["detection_reason"] == (
         "category_divergence" if valid else "insufficient_context"
     )
-    assert (data["intervention"] is not None) is (valid and state != "old" and end == 85)
+    assert (data["intervention"] is not None) is (valid and recent_active)
     stored = h.store.get(UsageMetric, UUID(data["metric"]["id"]))
     assert (stored.feature_snapshot is not None) is valid
     if valid:
@@ -131,7 +136,7 @@ async def test_incompatible_windows_are_stored_without_detection(h, begin, end):
 async def test_later_block_replay_overlap_and_foreign_owner(h):
     session = await three_blocks(h)
     h.clock.now.return_value = BASE + timedelta(minutes=85)
-    payload = metric_payload(session, 60, 85)
+    payload = metric_payload(session, 60, 85, coverage_complete=True)
     created = await h.client.post(METRICS, headers=h.owner.headers, json=payload)
     assert created.status_code == 201, created.text
     assert created.json()["intervention"] is not None
@@ -178,7 +183,9 @@ async def test_work_context_requires_complete_events_and_matching_taxonomy(h, st
     h.store.commit()
     h.clock.now.return_value = BASE + timedelta(minutes=85)
     response = await h.client.post(
-        METRICS, headers=h.owner.headers, json=metric_payload(session, 60, 85)
+        METRICS,
+        headers=h.owner.headers,
+        json=metric_payload(session, 60, 85, coverage_complete=True),
     )
     assert response.status_code == 201, response.text
     assert response.json()["metric"]["detection_reason"] == "insufficient_context"
@@ -215,7 +222,9 @@ async def test_later_block_still_validates_linked_intention(h, state):
     h.store.commit()
     h.clock.now.return_value = BASE + timedelta(minutes=85)
     response = await h.client.post(
-        METRICS, headers=h.owner.headers, json=metric_payload(session, 60, 85)
+        METRICS,
+        headers=h.owner.headers,
+        json=metric_payload(session, 60, 85, coverage_complete=True),
     )
     assert response.status_code == 201, response.text
     valid = state == "valid"

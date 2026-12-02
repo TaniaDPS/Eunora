@@ -36,6 +36,9 @@ from app.schemas.mvp import UsageMetricCreate
 from app.services.consents import require_usage_metrics_consent
 from app.services.detection import DetectionInput, DetectionResult, DetectionStrategy
 from app.services.focus import focus_events, utc, work_intervals
+from app.services.session_offtask import SessionEvidence, evaluate_session_offtask
+
+_OPEN_WORK_END = datetime.max.replace(tzinfo=UTC)
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +47,7 @@ class DetectionContext:
     declared_category: ActivityCategory | None
     planned_duration_seconds: int | None
     is_valid: bool
+    session_evidence: SessionEvidence | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -200,9 +204,12 @@ async def _resolve_context(
             )
             and focus_session.category_taxonomy_version == payload.category_taxonomy_version.value
         )
+        session_evidence = None
         if focus_session.timing_version is not None:
             timeline = await focus_events(db, profile_id, focus_session.id)
-            intervals = work_intervals(focus_session, timeline, payload.window_end)
+            # An open work phase has no recorded end. Candidate capture times
+            # are checked separately before they can trigger accumulation.
+            intervals = work_intervals(focus_session, timeline, _OPEN_WORK_END)
             # The plan can describe one block. Explicit work intervals, bounded
             # by the session end, establish context across all recorded blocks.
             valid = (
@@ -215,6 +222,7 @@ async def _resolve_context(
                     for start, end in intervals
                 )
             )
+            intention = None
             if valid and focus_session.intention_id is not None:
                 intention = await db.scalar(
                     select(Intention).where(
@@ -231,11 +239,25 @@ async def _resolve_context(
                     and utc(intention.starts_at) <= payload.window_start
                     and (intention.ends_at is None or payload.window_end <= utc(intention.ends_at))
                 )
+            if focus_session.timing_version == "focus-v1":
+                session_evidence = SessionEvidence(
+                    session_id=focus_session.id,
+                    active=focus_session.outcome == FocusOutcome.ACTIVE
+                    and focus_session.ended_at is None,
+                    in_work_phase=bool(timeline) and timeline[-1].phase_after == "work",
+                    started_at=utc(focus_session.started_at),
+                    work_intervals=intervals,
+                    intention_start=utc(intention.starts_at) if intention is not None else None,
+                    intention_end=utc(intention.ends_at)
+                    if intention is not None and intention.ends_at is not None
+                    else None,
+                )
         return DetectionContext(
             context_type=DetectionContextType.FOCUS_SESSION,
             declared_category=ActivityCategory(focus_session.category),
             planned_duration_seconds=focus_session.planned_duration_seconds,
             is_valid=valid,
+            session_evidence=session_evidence,
         )
 
     return DetectionContext(
@@ -364,8 +386,19 @@ async def record_metric_and_detect(
                 times.c.occurred_at > settings.detection_privacy_reviewed_at
             )
         privacy_review = await db.scalar(restrictions) is not None
-    result = (
-        DetectionResult(
+    session_evidence = context.session_evidence if settings.detection_backend == "rules" else None
+    if session_evidence is not None and session_evidence.active and not is_old:
+        result = await evaluate_session_offtask(
+            db,
+            profile.id,
+            session_evidence,
+            payload,
+            context.declared_category,
+            context.is_valid,
+            now,
+        )
+    elif privacy_review:
+        result = DetectionResult(
             False,
             0.0,
             "privacy_review_required",
@@ -375,9 +408,8 @@ async def record_metric_and_detect(
             strategy.name,
             strategy.version,
         )
-        if privacy_review
-        else await run_in_threadpool(strategy.evaluate, detection_input)
-    )
+    else:
+        result = await run_in_threadpool(strategy.evaluate, detection_input)
     metric = UsageMetric(
         client_metric_id=payload.client_metric_id,
         profile_id=profile.id,
@@ -424,6 +456,7 @@ async def record_metric_and_detect(
     if (
         result.should_intervene
         and not is_old
+        and (session_evidence is None or session_evidence.active)
         and preference is not None
         and await _interventions_are_allowed(db, profile.id, preference, now)
     ):

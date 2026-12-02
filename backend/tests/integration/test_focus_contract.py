@@ -75,6 +75,7 @@ async def test_multiblock_metrics_preserve_context_and_concurrent_replays(
             focus_session_id=focus_id,
             window_start=(base + timedelta(minutes=begin)).isoformat(),
             observed_duration_seconds=1500,
+            coverage_complete=True,
         )
         # Owner locking must serialize identical retries in later blocks too.
         responses = await asyncio.gather(
@@ -90,7 +91,7 @@ async def test_multiblock_metrics_preserve_context_and_concurrent_replays(
         assert data["metric"]["detection_reason"] == (
             "category_divergence" if valid else "insufficient_context"
         )
-        assert (data["intervention"] is not None) is (valid and end == 85)
+        assert (data["intervention"] is not None) is (outcome == "active" and end == 85)
     async with session_factory() as db:
         stored = list(
             await db.scalars(
