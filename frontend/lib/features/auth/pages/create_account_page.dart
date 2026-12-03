@@ -165,7 +165,7 @@ class _EunoraOnboardingCreateAccountPageState
         title: const Text('Privacidad y términos'),
         content: Text(
           widget.onRegister != null
-              ? 'El apodo anónimo permanece local. Al crear una cuenta se guardan en el servidor el nombre que elijas y tu correo, y se vincula este perfil. No activa captura, entrenamiento ni avisos sin sus permisos y consentimientos. Los títulos y notas privados permanecen en este dispositivo.'
+              ? 'El apodo del perfil anónimo se queda en este dispositivo. Al crear una cuenta, Eunora guarda tu nombre y tu correo para identificarte y vincular este perfil. Esto no activa otras opciones por sí solo. Los títulos y notas privados permanecen en este dispositivo.'
               : 'Esta pantalla deja preparado el consentimiento para la integración real. Por ahora la creación de cuenta se simula localmente.',
         ),
         actions: [
@@ -222,13 +222,78 @@ class _EunoraOnboardingCreateAccountPageState
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Guarda tu progreso y continúa en cualquier dispositivo.',
+                    'Recupera tu progreso en otros dispositivos. Algunos textos privados quedan en este dispositivo.',
                     textAlign: TextAlign.center,
                     style: EunoraTypography.sectionTitleStyle.copyWith(
                       color: EunoraAccountColors.secondary,
                     ),
                   ),
-                  SizedBox(height: compact ? 20 : 32),
+                  SizedBox(height: compact ? 22 : 34),
+                  SizedBox(
+                    height: 50,
+                    child: OutlinedButton(
+                      key: const Key('create-google'),
+                      onPressed: _busy ? null : _finishWithGoogle,
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        foregroundColor: EunoraAccountColors.title,
+                        side: const BorderSide(
+                          color: EunoraAccountColors.border,
+                        ),
+                        backgroundColor: Colors.white.withValues(alpha: 0.92),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        textStyle: EunoraTypography.bodyStyle.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: Image.asset(
+                              'assets/icons/external/google.png',
+                              width: 24,
+                              height: 24,
+                              filterQuality: FilterQuality.high,
+                            ),
+                          ),
+                          const Center(child: Text('Continuar con Google')),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Divider(color: EunoraAccountColors.border),
+                      ),
+                      Expanded(
+                        flex: 5,
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: constraints.maxWidth < 340 ? 6 : 12,
+                          ),
+                          child: Text(
+                            constraints.maxWidth < 340
+                                ? 'o usa tu correo'
+                                : 'o crea tu cuenta con tu correo',
+                            textAlign: TextAlign.center,
+                            style: EunoraTypography.captionStyle.copyWith(
+                              color: EunoraAccountColors.secondary,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const Expanded(
+                        child: Divider(color: EunoraAccountColors.border),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
                   EunoraAccountField(
                     fieldKey: const Key('create-name'),
                     controller: _nameController,
@@ -374,53 +439,6 @@ class _EunoraOnboardingCreateAccountPageState
                     buttonKey: const Key('create-submit'),
                     backgroundColor: EunoraAccountColors.tealButton,
                     onPressed: _busy ? null : _submit,
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Divider(color: EunoraAccountColors.border),
-                      ),
-                      Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 12),
-                        child: Text(
-                          'o',
-                          style: EunoraTypography.secondaryStyle.copyWith(
-                            color: EunoraAccountColors.secondary,
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: Divider(color: EunoraAccountColors.border),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    height: 50,
-                    child: OutlinedButton.icon(
-                      key: const Key('create-google'),
-                      onPressed: _busy ? null : _finishWithGoogle,
-                      icon: Image.asset(
-                        'assets/icons/external/google.png',
-                        width: 24,
-                        height: 24,
-                      ),
-                      label: const Text('Continuar con Google'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: EunoraAccountColors.title,
-                        side: const BorderSide(
-                          color: EunoraAccountColors.border,
-                        ),
-                        backgroundColor: Colors.white.withValues(alpha: 0.9),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        textStyle: EunoraTypography.bodyStyle.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
                   ),
                   const SizedBox(height: 13),
                   Wrap(

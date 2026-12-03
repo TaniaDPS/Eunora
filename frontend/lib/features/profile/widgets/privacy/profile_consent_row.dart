@@ -8,11 +8,15 @@ class EunoraProfileConsentRow extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.pending = false,
+    this.grouped = false,
+    this.compact = false,
   });
   final Json state;
   final bool value;
   final ValueChanged<bool>? onChanged;
   final bool pending;
+  final bool grouped;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -21,25 +25,27 @@ class EunoraProfileConsentRow extends StatelessWidget {
       'wellbeing_history' => (
         'Historial de bienestar',
         'Solo los registros que elijas. Nunca tus notas.',
-        'emotions/emotion',
+        'features/info',
         'Opcional: ánimo y energía 1–5, fecha y zona. Solo se envían los registros elegidos. Sin notas ni entrenamiento. Retención remota de 90 días; revocar detiene nuevos envíos y conserva la historia hasta borrado o vencimiento.',
       ),
       'model_training' => (
         'Ayudar a mejorar las intervenciones',
-        'Opcional: permite mejorar futuras versiones del modelo.',
-        'features/eunora_eye',
+        'Permite utilizar tus respuestas para mejorar futuras versiones del modelo. Esta elección es opcional.',
+        'features/info',
         'Autoriza el uso de registros agregados consentidos para entrenamiento futuro. No activa un modelo. Es independiente del consentimiento para procesar estadísticas de uso.',
       ),
       _ => (
         'Estadísticas de uso',
-        'Categorías y tiempos durante tus sesiones de foco.',
-        'features/security',
+        'Categorías y tiempos durante el enfoque, nunca el contenido.',
+        'features/info',
         'Autoriza procesar categorías, tiempos y aperturas agregados para detectar diferencias con tu actividad declarada. No incluye contenido de apps, nombres de aplicaciones ni eventos individuales. El permiso Android no autoriza entrenamiento.',
       ),
     };
     final stale = state['is_active'] == true && state['is_current'] != true;
     return EunoraProfileToggleRow(
       key: Key('consent-$type'),
+      grouped: grouped,
+      compact: compact,
       iconPath: 'assets/icons/$icon.png',
       title: title,
       subtitle: stale && pending
@@ -54,10 +60,7 @@ class EunoraProfileConsentRow extends StatelessWidget {
         builder: (c) => AlertDialog(
           title: Text(title),
           content: SingleChildScrollView(
-            child: Text(
-              notice,
-              style: EunoraTypography.secondaryStyle,
-            ),
+            child: Text(notice, style: EunoraTypography.secondaryStyle),
           ),
           actions: [
             TextButton(

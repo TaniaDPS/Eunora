@@ -67,23 +67,34 @@ class _EunoraPrivacyPageState extends State<EunoraPrivacyPage>
       _error = null;
     });
     try {
-      final consents = await widget.settings!.consents();
-      final profile = await widget.settings!.api.sessions.localProfileId();
-      final owner = '${widget.settings!.api.transport.baseUrl}#$profile';
+      // Read the phone even if the server cannot return the profile choices.
+      final profile = await widget.settings!.api.sessions
+          .localProfileId()
+          .catchError((Object _) => null);
+      final owner = profile == null
+          ? null
+          : '${widget.settings!.api.transport.baseUrl}#$profile';
       final usage =
-          await widget.usageCapture?.platform.status(owner) ??
+          await widget.usageCapture?.platform
+              .status(owner)
+              .catchError(
+                (Object _) => <String, dynamic>{'permission': 'unknown'},
+              ) ??
           {'permission': 'unsupported'};
       final notifications =
-          await widget.reminders?.platform.status() ??
+          await widget.reminders?.platform.status().catchError(
+            (Object _) => <String, dynamic>{'permission': 'unknown'},
+          ) ??
           {'permission': 'unsupported'};
       if (!mounted) return;
       setState(() {
-        _consents = consents;
         _usage = usage;
         _notifications = notifications;
         usagePermission = usage['permission'] == 'granted';
         notificationsPermission = notifications['permission'] == 'granted';
       });
+      final consents = await widget.settings!.consents();
+      if (mounted) setState(() => _consents = consents);
     } catch (error) {
       if (mounted) setState(() => _error = _settingsError(error));
     } finally {
@@ -189,11 +200,7 @@ class _EunoraPrivacyPageState extends State<EunoraPrivacyPage>
   Future<void> _setNotificationsPermission(bool value) async {
     if (_api) {
       await _run(() async {
-        if (value) {
-          await widget.reminders!.platform.requestPermission();
-        } else {
-          await widget.reminders!.platform.openSettings();
-        }
+        await widget.reminders!.platform.openSettings();
         await widget.reminders?.refresh();
       });
       return;
@@ -258,7 +265,7 @@ class _EunoraPrivacyPageState extends State<EunoraPrivacyPage>
   @override
   Widget build(BuildContext context) => EunoraProfileSubpage(
     title: 'Privacidad y permisos',
-    subtitle: 'Tú decides qué comparte tu dispositivo.',
+    subtitle: 'Tú decides qué permisos conceder y qué datos compartir.',
     onTabSelected: widget.onTabSelected,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -269,17 +276,22 @@ class _EunoraPrivacyPageState extends State<EunoraPrivacyPage>
           notificationsPermission: notificationsPermission,
           calendarPermission: calendarPermission,
           apiMode: _api,
+          usageStatus: _api
+              ? _usage['permission'] as String? ?? 'checking'
+              : null,
+          notificationsStatus: _api
+              ? _notifications['permission'] as String? ?? 'checking'
+              : null,
           onUsageChanged:
               _api &&
                   (_busy ||
-                      _error != null ||
+                      widget.usageCapture == null ||
                       _usage['permission'] == 'unsupported')
               ? null
               : _setUsagePermission,
           onNotificationsChanged:
               _api &&
                   (_busy ||
-                      _error != null ||
                       widget.reminders == null ||
                       _notifications['permission'] == 'unsupported')
               ? null
@@ -288,7 +300,7 @@ class _EunoraPrivacyPageState extends State<EunoraPrivacyPage>
         ),
         if (_api) ...[
           const SizedBox(height: 12),
-          const _SectionTitle('Qué quieres compartir'),
+          const _SectionTitle('Datos que quieres compartir'),
           const Text(
             'Elige qué datos puede procesar Eunora. El permiso de Android por sí solo no autoriza el envío de datos.',
           ),

@@ -178,14 +178,12 @@ class _EunoraOnboardingAccompanimentPageState
             SafeArea(
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final compact = constraints.maxHeight < 700;
+                  final compact = constraints.maxHeight < 820;
                   final horizontalPadding = constraints.maxWidth < 360
                       ? 18.0
                       : 24.0;
                   final confirmation = widget.confirmation != null;
-                  final footerBottom = confirmation
-                      ? (compact ? 38.0 : 50.0)
-                      : (compact ? 16.0 : 28.0);
+                  final footerBottom = compact ? 12.0 : 20.0;
 
                   return Column(
                     children: [
@@ -231,13 +229,15 @@ class _EunoraOnboardingAccompanimentPageState
                                   widget.confirmation != null
                                       ? 'Tus elecciones'
                                       : _frequencyStep
-                                          ? '¿Cómo quieres que te acompañe?'
-                                          : '¿Qué quieres cuidar?',
+                                      ? '¿Cómo quieres que te acompañe?'
+                                      : '¿Qué quieres cuidar?',
                                   textAlign: TextAlign.center,
-                                  style: EunoraTypography.pageTitleStyle.copyWith(
-                                    color: EunoraOnboardingAccompanimentPage.title,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                                  style: EunoraTypography.pageTitleStyle
+                                      .copyWith(
+                                        color: EunoraOnboardingAccompanimentPage
+                                            .title,
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                 ),
                               ),
                               SizedBox(height: compact ? 8 : 12),
@@ -247,12 +247,12 @@ class _EunoraOnboardingAccompanimentPageState
                                   widget.confirmation != null
                                       ? 'Decide qué datos puede procesar Eunora en tu perfil.'
                                       : _frequencyStep
-                                          ? 'Elige con qué frecuencia quieres recibir sugerencias. Podrás cambiarla más adelante.'
-                                          : 'Tu intención es la dirección que quieres cuidar. Eunora la usará para adaptar sus intervenciones y mensajes.',
+                                      ? 'Elige con qué frecuencia quieres recibir sugerencias. Podrás cambiarla más adelante.'
+                                      : 'Tu intención es la dirección que quieres cuidar. Eunora la usará para adaptar sus intervenciones y mensajes.',
                                   textAlign: TextAlign.center,
                                   style: EunoraTypography.bodyStyle.copyWith(
-                                    color:
-                                        EunoraOnboardingAccompanimentPage.secondary,
+                                    color: EunoraOnboardingAccompanimentPage
+                                        .secondary,
                                   ),
                                 ),
                               ),
@@ -273,22 +273,31 @@ class _EunoraOnboardingAccompanimentPageState
                                   'Elige la intención que más te represente',
                                 ),
                                 const SizedBox(height: 8),
-                                for (var index = 0;
-                                    index < area.suggestions.length;
-                                    index++) ...[
+                                for (
+                                  var index = 0;
+                                  index < area.suggestions.length;
+                                  index++
+                                ) ...[
                                   _StatementCard(
-                                    key: ValueKey('onboarding-statement-$index'),
+                                    key: ValueKey(
+                                      'onboarding-statement-$index',
+                                    ),
                                     title: area.suggestions[index],
-                                    iconPath: _statementIcons[_intention]![index],
+                                    iconPath:
+                                        _statementIcons[_intention]![index],
                                     selected:
-                                        _intentionTitle == area.suggestions[index],
-                                    onPressed: () =>
-                                        _selectStatement(area.suggestions[index]),
+                                        _intentionTitle ==
+                                        area.suggestions[index],
+                                    onPressed: () => _selectStatement(
+                                      area.suggestions[index],
+                                    ),
                                   ),
                                   const SizedBox(height: 8),
                                 ],
                               ] else ...[
-                                const _SectionTitle('Frecuencia de sugerencias'),
+                                const _SectionTitle(
+                                  'Frecuencia de sugerencias',
+                                ),
                                 SizedBox(height: compact ? 8 : 12),
                                 _FrequencyCard(
                                   key: const Key('frequency-frequent'),
@@ -298,7 +307,8 @@ class _EunoraOnboardingAccompanimentPageState
                                       EunoraSuggestionFrequency.frequent,
                                   title: 'Más frecuente',
                                   subtitle: 'Varias veces al día',
-                                  iconPath: 'assets/icons/decorative/sparkles.png',
+                                  iconPath:
+                                      'assets/icons/decorative/sparkles.png',
                                   iconColor: EunoraTokens.purple600,
                                   iconBackground: const Color(0xFFEEE9FF),
                                   onPressed: _selectFrequency,
@@ -324,7 +334,8 @@ class _EunoraOnboardingAccompanimentPageState
                                   key: const Key('frequency-calm'),
                                   value: EunoraSuggestionFrequency.calm,
                                   selected:
-                                      _frequency == EunoraSuggestionFrequency.calm,
+                                      _frequency ==
+                                      EunoraSuggestionFrequency.calm,
                                   title: 'Más tranquila',
                                   subtitle: 'Solo cuando sea importante',
                                   iconPath: 'assets/icons/decorative/leaf.png',
@@ -369,13 +380,13 @@ class _EunoraOnboardingAccompanimentPageState
                                       ? null
                                       : widget.onConfirm
                                 : !_frequencyStep
-                                    ? _intentionTitle == null
-                                        ? null
-                                        : () => _showFrequency(true)
-                                    : () => widget.onFinished?.call(
-                                        context,
-                                        _preferences,
-                                      ),
+                                ? _intentionTitle == null
+                                      ? null
+                                      : () => _showFrequency(true)
+                                : () => widget.onFinished?.call(
+                                    context,
+                                    _preferences,
+                                  ),
                             style: ElevatedButton.styleFrom(
                               backgroundColor:
                                   EunoraOnboardingAccompanimentPage.purple,
@@ -392,8 +403,8 @@ class _EunoraOnboardingAccompanimentPageState
                                         ? 'Guardando…'
                                         : 'Guardar y comenzar'
                                   : _frequencyStep
-                                      ? 'Guardar y continuar'
-                                      : 'Continuar',
+                                  ? 'Guardar y continuar'
+                                  : 'Continuar',
                             ),
                           ),
                         ),
@@ -765,7 +776,8 @@ class _IntentionPicker extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final regular = constraints.maxWidth >= 270 &&
+        final regular =
+            constraints.maxWidth >= 270 &&
             MediaQuery.textScalerOf(context).scale(12) <= 14;
         final firstRowWidth = constraints.maxWidth - 14;
         double? width(double fraction, {bool firstRow = true}) => regular

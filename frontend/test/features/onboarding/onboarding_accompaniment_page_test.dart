@@ -51,9 +51,17 @@ void main() {
     await tester.tap(find.byKey(const Key('accompaniment-back-button')));
     await tester.pumpAndSettle();
     expect(find.text('Desconectarme para recuperar energía'), findsOneWidget);
-    expect(tester.widget<Semantics>(find.descendant(
-      of: statement, matching: find.byType(Semantics),
-    ).first).properties.selected, isTrue);
+    expect(
+      tester
+          .widget<Semantics>(
+            find
+                .descendant(of: statement, matching: find.byType(Semantics))
+                .first,
+          )
+          .properties
+          .selected,
+      isTrue,
+    );
     await tester.tap(next);
     await tester.pumpAndSettle();
     final emotionFinder = find.byKey(const Key('emotion-toggle'));
@@ -123,7 +131,9 @@ void main() {
     expect(wentBack, isTrue);
   });
 
-  testWidgets('aprovecha el ancho y alinea el encabezado como la referencia', (tester) async {
+  testWidgets('aprovecha el ancho y alinea el encabezado como la referencia', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(const Size(393, 852));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -137,10 +147,8 @@ void main() {
     expect(tester.getTopLeft(continueFinder).dx, 24);
     expect(tester.getSize(continueFinder).width, 345);
 
-    final heading = tester.widget<Text>(
-      find.text('¿Qué quieres cuidar?'),
-    );
-    expect(heading.textAlign, TextAlign.start);
+    final heading = tester.widget<Text>(find.text('¿Qué quieres cuidar?'));
+    expect(heading.textAlign, TextAlign.center);
     expect(tester.takeException(), isNull);
   });
 
@@ -165,9 +173,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.state<ScrollableState>(scroll).position.maxScrollExtent, 0);
       final first = find.byKey(const Key('onboarding-statement-0'));
-      expect(find.descendant(of: first, matching: find.byType(Image)),
-          findsOneWidget);
-      expect(tester.getRect(first).bottom, lessThan(tester.getTopLeft(next).dy));
+      expect(
+        find.descendant(of: first, matching: find.byType(Image)),
+        findsOneWidget,
+      );
+      expect(
+        tester.getRect(first).bottom,
+        lessThan(tester.getTopLeft(next).dy),
+      );
     }
     await tester.tap(find.byKey(const Key('onboarding-statement-1')));
     await tester.pumpAndSettle();
@@ -182,8 +195,10 @@ void main() {
     expect(tester.widget<Text>(title).maxLines, isNull);
     expect(find.text('Guardar y continuar'), findsOneWidget);
     expect(tester.state<ScrollableState>(scroll).position.maxScrollExtent, 0);
-    expect(tester.getRect(summary).bottom, lessThan(tester.getTopLeft(next).dy));
+    expect(
+      tester.getRect(summary).bottom,
+      lessThan(tester.getTopLeft(next).dy),
+    );
     expect(tester.takeException(), isNull);
   });
-
 }

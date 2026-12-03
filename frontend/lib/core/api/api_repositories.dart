@@ -439,17 +439,18 @@ class ApiIntentionRepository implements IntentionRepository {
     try {
       final row =
           await api.request('GET', 'guiding-intentions/current') as Json;
-      final categoryId = areas.entries
-              .where((e) => e.value == row['area'])
-              .firstOrNull
-              ?.key ?? 'redes';
+      final categoryId =
+          areas.entries.where((e) => e.value == row['area']).firstOrNull?.key ??
+          'redes';
       final preset = row['statement_kind'] == 'preset'
           ? intentionPresetTitle(categoryId, row['statement_key'] as String?)
           : null;
       // Known catalog statements need no device-local label or extra request.
       final label = preset == null
           ? await local.readLabel(
-              'intentions', row['client_guiding_intention_id'] as String, row,
+              'intentions',
+              row['client_guiding_intention_id'] as String,
+              row,
             )
           : {'title': preset};
       return IntentionSelection(
@@ -474,7 +475,7 @@ class ApiIntentionRepository implements IntentionRepository {
     if (api.operations != null && !api.operations!.executing) {
       await api.operations!.run('intention.save', {
         ...selectionPayload(selection),
-        if (key != null) 'statement_key': key,
+        'statement_key': ?key,
       });
       return;
     }
@@ -509,7 +510,7 @@ class ApiIntentionRepository implements IntentionRepository {
         'client_guiding_intention_id': clientId,
         'area': areas[selection.categoryId],
         'statement_kind': key == null ? 'custom_local' : 'preset',
-        if (key != null) 'statement_key': key,
+        'statement_key': ?key,
         'suggestion_frequency': frequency,
       },
     );

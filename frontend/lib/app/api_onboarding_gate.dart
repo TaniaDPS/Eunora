@@ -25,10 +25,31 @@ class ApiOnboardingGate extends StatefulWidget {
 
 class _ApiOnboardingGateState extends State<ApiOnboardingGate> {
   late Future<Json?> _pending;
+  Json? _review;
+
+  Future<Json?> _recover() async {
+    final draft = await widget.settings.pendingOnboarding();
+    if (draft == null || draft['consent_choices'] == null) return draft;
+    try {
+      await widget.settings.finishPreparedOnboarding(draft);
+      return null;
+    } on OnboardingNoticeChanged {
+      _review = {...draft}
+        ..remove('consent_choices')
+        ..remove('consents_confirmed');
+      rethrow;
+    } catch (error) {
+      debugPrint(
+        'Onboarding recovery failed: ${error.runtimeType}; HTTP ${error is ApiException ? error.status : null}',
+      );
+      rethrow;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
-    _pending = widget.settings.pendingOnboarding();
+    _pending = _recover();
   }
 
   @override
@@ -42,13 +63,33 @@ class _ApiOnboardingGateState extends State<ApiOnboardingGate> {
       }
       if (snapshot.hasError) {
         return EunoraAccountBackdrop(
-          child: Center(
-            child: TextButton(
-              onPressed: () => setState(() {
-                _pending = widget.settings.pendingOnboarding();
-              }),
-              child: const Text(
-                'No pudimos recuperar tus elecciones. Reintentar',
+          child: SafeArea(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _review == null
+                          ? 'No pudimos terminar de guardar tus elecciones. Las conservamos para reintentar.'
+                          : 'El aviso de privacidad cambió. Revisa tus decisiones antes de continuar.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton(
+                      onPressed: () => setState(() {
+                        _pending = _review == null
+                            ? _recover()
+                            : Future.value(_review);
+                        _review = null;
+                      }),
+                      child: Text(
+                        _review == null ? 'Reintentar' : 'Revisar elecciones',
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

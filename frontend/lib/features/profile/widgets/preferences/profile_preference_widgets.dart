@@ -59,6 +59,8 @@ class EunoraProfileToggleRow extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.onInfo,
+    this.grouped = false,
+    this.compact = false,
   });
 
   final String iconPath;
@@ -67,10 +69,12 @@ class EunoraProfileToggleRow extends StatelessWidget {
   final bool value;
   final ValueChanged<bool>? onChanged;
   final VoidCallback? onInfo;
+  final bool grouped;
+  final bool compact;
 
   @override
-  Widget build(BuildContext context) => EunoraProfileCard(
-    child: Column(
+  Widget build(BuildContext context) {
+    final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         InkWell(
@@ -87,14 +91,22 @@ class EunoraProfileToggleRow extends StatelessWidget {
                   style: IconButton.styleFrom(
                     backgroundColor: EunoraTokens.purple50,
                   ),
-                  icon: const Icon(
-                    Icons.info_outline,
+                  icon: Image.asset(
+                    iconPath,
+                    width: 22,
+                    height: 22,
                     color: EunoraTokens.brandPurple,
+                    colorBlendMode: BlendMode.srcIn,
+                    fit: BoxFit.contain,
                   ),
                 ),
-              const SizedBox(width: 12),
+              SizedBox(width: compact ? 6 : 12),
               Expanded(
-                child: _CardText(title: title, subtitle: subtitle),
+                child: _CardText(
+                  title: title,
+                  subtitle: subtitle,
+                  allowWrap: onInfo != null,
+                ),
               ),
               Switch(
                 value: value,
@@ -106,8 +118,14 @@ class EunoraProfileToggleRow extends StatelessWidget {
           ),
         ),
       ],
-    ),
-  );
+    );
+    return grouped
+        ? Padding(
+            padding: EdgeInsets.symmetric(vertical: compact ? 2 : 4),
+            child: content,
+          )
+        : EunoraProfileCard(child: content);
+  }
 }
 
 class _ChoiceGroup extends StatelessWidget {

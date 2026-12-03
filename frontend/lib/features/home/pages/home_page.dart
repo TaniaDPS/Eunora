@@ -475,10 +475,12 @@ class _EunoraHomePageState extends State<EunoraHomePage>
                   context,
                   dashboard.currentIntention,
                 );
-                final canvasHeight = (activities.isEmpty
-                    ? 549.0
-                    : 445.0 + activities.length * 54.0 + 22.0) +
-                    intentionHeight - 96;
+                final canvasHeight =
+                    (activities.isEmpty
+                        ? 549.0
+                        : 445.0 + activities.length * 54.0 + 22.0) +
+                    intentionHeight -
+                    96;
 
                 return Stack(
                   fit: StackFit.expand,

@@ -22,16 +22,35 @@ class ApiSettings {
     });
   }
   final ApiClient api;
+  static const onboardingConsentVersions = <String, String>{
+    'usage_metrics_processing': 'consent-v1',
+    'wellbeing_history': 'wellbeing-v1',
+    'model_training': 'consent-v1',
+  };
+
   static const preferencePath = 'profiles/me/intervention-preferences';
   String get _draftKey => 'eunora.onboarding.${api.transport.baseUrl}';
 
   Future<void> prepareOnboarding(Json draft) async {
     final storage = await SharedPreferences.getInstance();
     final owner = api.sessions.profileId;
+    if (draft['consent_choices'] != null) {
+      final attempt = draft['onboarding_attempt'];
+      final bound = owner != null && draft['profile_id'] == owner;
+      final staging =
+          owner == null &&
+          draft['profile_id'] == null &&
+          attempt is String &&
+          attempt == await api.sessions.localOnboardingAttempt();
+      if (!bound && !staging) {
+        throw const SessionRecoveryException('El perfil cambió.');
+      }
+    }
     final scoped = {
       ...draft,
       if (draft['guiding_intention'] != null &&
-          draft['profile_id'] == null && owner != null)
+          draft['profile_id'] == null &&
+          owner != null)
         'profile_id': owner,
     };
     if (!await storage.setString(_draftKey, jsonEncode(scoped))) {
@@ -41,10 +60,22 @@ class ApiSettings {
 
   Future<Json?> pendingOnboarding() async {
     final storage = await SharedPreferences.getInstance();
+    await storage.reload();
     final raw = storage.getString(_draftKey);
     if (raw == null) return null;
     final draft = jsonDecode(raw) as Json;
-    if (draft['guiding_intention'] == null) return draft;
+    if (draft['consent_choices'] != null && draft['profile_id'] == null) {
+      final attempt = draft['onboarding_attempt'];
+      if (attempt is! String ||
+          attempt != await api.sessions.localOnboardingAttempt()) {
+        return null; // Never attach a draft to an unrelated login.
+      }
+    }
+    if (draft['consent_choices'] == null &&
+        draft['guiding_intention'] == null &&
+        draft['profile_id'] == null) {
+      return draft; // Legacy preference-only draft.
+    }
     final owner = await api.sessions.localProfileId();
     if (owner == null) return null;
     if (draft['profile_id'] != null && draft['profile_id'] != owner) {
@@ -75,8 +106,12 @@ class ApiSettings {
     return await api.request('PATCH', preferencePath, body: changes) as Json;
   }
 
-  Future<List<Json>> consents() async =>
-      (await api.request('GET', 'privacy/consents') as List).cast<Json>();
+  Future<List<Json>> consents({String? expectedProfileId}) async =>
+      (await api.request(
+        'GET',
+        'privacy/consents',
+        expectedProfileId: expectedProfileId,
+      ) as List).cast<Json>();
 
   Future<Json> setConsent(
     String type,
@@ -115,11 +150,12 @@ class ApiSettings {
     String type,
     bool granted, {
     required String noticeVersion,
+    String? expectedProfileId,
+    String? clientEventId,
   }) async {
     // Reconcile after a lost response; never grant from a stale cached version.
-    final state = (await consents()).singleWhere(
-      (s) => s['consent_type'] == type,
-    );
+    final state = (await consents(expectedProfileId: expectedProfileId))
+        .singleWhere((s) => s['consent_type'] == type);
     if (granted && state['required_notice_version'] != noticeVersion) {
       throw const ApiException(
         409,
@@ -137,12 +173,67 @@ class ApiSettings {
     return await api.request(
       'POST',
       'privacy/consent-events',
+      expectedProfileId: expectedProfileId,
       body: {
+        'client_event_id': ?clientEventId,
         'consent_type': type,
         'action': granted ? 'granted' : 'revoked',
         'notice_version': noticeVersion,
       },
     ) as Json;
+  }
+
+  /// The profile-bound draft is the recovery journal for first-use grants.
+  /// Do not enqueue a stale grant in the general operation queue: it must
+  /// remain possible to review or decline a changed notice at the gate.
+  Future<void> finishPreparedOnboarding(Json draft) async {
+    final owner = draft['profile_id'] as String?;
+    final choices = draft['consent_choices'] as Json?;
+    if (owner == null ||
+        choices == null ||
+        await api.sessions.localProfileId() != owner) {
+      throw const SessionRecoveryException('El perfil cambió.');
+    }
+    if (draft['consents_confirmed'] != true) {
+      final states = await consents(expectedProfileId: owner);
+      final accepted = <String, String>{};
+      for (final entry in onboardingConsentVersions.entries) {
+        final choice = choices[entry.key] as Json?;
+        if (choice == null || choice['granted'] != true) continue;
+        final version = choice['notice_version'] as String;
+        final state = states.singleWhere((s) => s['consent_type'] == entry.key);
+        if (state['required_notice_version'] != version) {
+          throw const OnboardingNoticeChanged();
+        }
+        if (!isServerId(choice['client_event_id'] as String? ?? '')) {
+          throw StateError(
+            'No pudimos recuperar el identificador de tu elección.',
+          );
+        }
+        accepted[entry.key] = version;
+      }
+      // False is the server default for new profiles. No implicit grants,
+      // no revocation events for permissions that were never granted.
+      for (final entry in accepted.entries) {
+        try {
+          await _setConsent(
+            entry.key,
+            true,
+            noticeVersion: entry.value,
+            expectedProfileId: owner,
+            clientEventId:
+                (choices[entry.key] as Json)['client_event_id'] as String,
+          );
+        } on ApiException catch (error) {
+          if (error.status == 409) throw const OnboardingNoticeChanged();
+          rethrow;
+        }
+      }
+      draft = {...draft, 'consents_confirmed': true};
+      await prepareOnboarding(draft);
+    }
+    await api.operations?.prepareFirstUsePreferences(draft);
+    await saveOnboarding(draft);
   }
 
   Future<void> saveOnboarding(Json draft) async {
@@ -158,9 +249,10 @@ class ApiSettings {
     if (selection != null) {
       final category = selection['category'] as String;
       if (intentionPresetTitle(
-            category,
-            selection['statement_key'] as String?,
-          ) == null ||
+                category,
+                selection['statement_key'] as String?,
+              ) ==
+              null ||
           !isServerId(selection['client_id'] as String? ?? '')) {
         throw StateError('No pudimos recuperar la intención elegida.');
       }
@@ -192,6 +284,18 @@ class ApiSettings {
         },
       );
     }
+    if (expectedOwner != null &&
+        await api.sessions.localProfileId() != expectedOwner) {
+      throw const SessionRecoveryException('El perfil cambió.');
+    }
     await completeOnboarding();
   }
+}
+
+class OnboardingNoticeChanged extends ApiException {
+  const OnboardingNoticeChanged()
+    : super(
+        409,
+        'El aviso de privacidad cambió. Revisa tus elecciones antes de continuar.',
+      );
 }

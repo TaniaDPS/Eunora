@@ -168,13 +168,16 @@ class _RealAnalyticsPanelState extends State<RealAnalyticsPanel> {
         'locked' => 'Desbloquea el teléfono para comprobar el acceso de uso.',
         'granted' => switch (state['state']) {
           'consent_required' => 'Falta autorizar el procesamiento de estadísticas en Privacidad y permisos.',
-          'paused' => 'La captura está pausada. Puedes reanudarla desde Perfil.',
-          'capturing' => state['running'] == true
-              ? 'Captura activa durante el bloque de enfoque.'
-              : 'La captura todavía no está confirmada.',
+          'paused' =>
+            'La captura está pausada. Puedes reanudarla desde Perfil.',
+          'capturing' =>
+            state['running'] == true
+                ? 'Captura activa durante el bloque de enfoque.'
+                : 'La captura todavía no está confirmada.',
           'no_active_focus' => 'No hay un bloque de enfoque activo. Fuera del enfoque no se registra uso.',
           'starting' => 'Iniciando la captura durante el enfoque…',
-          'confirmation_required' => 'La captura espera una autorización vigente.',
+          'confirmation_required' =>
+            'La captura espera una autorización vigente.',
           _ => 'La captura no está confirmada. Revisa su estado en Perfil.',
         },
         _ => 'Aún no se ha confirmado el permiso de uso del teléfono.',
@@ -187,9 +190,17 @@ class _RealAnalyticsPanelState extends State<RealAnalyticsPanel> {
           const Text(
             'Hay registros pendientes de envío. Aún no aparecen en las estadísticas.',
           ),
-        if (const ['conflict', 'invalid_data', 'storage_error'].contains(uploadState))
-          const Text('No se pudo completar el envío. Revisa la captura en Perfil.'),
-        const Text('Puedes gestionar los permisos desde Perfil → Privacidad y permisos.'),
+        if (const [
+          'conflict',
+          'invalid_data',
+          'storage_error',
+        ].contains(uploadState))
+          const Text(
+            'No se pudo completar el envío. Revisa la captura en Perfil.',
+          ),
+        const Text(
+          'Puedes gestionar los permisos desde Perfil → Privacidad y permisos.',
+        ),
       ]);
     },
   );
@@ -589,7 +600,9 @@ class _RealAnalyticsPanelState extends State<RealAnalyticsPanel> {
           ),
           _updatedAt(report),
           if (data['usage_seconds'] == null)
-            const Text('No hay uso observado confirmado para este período. No significa que hayas usado el teléfono cero minutos.'),
+            const Text(
+              'No hay uso observado confirmado para este período. No significa que hayas usado el teléfono cero minutos.',
+            ),
           _summary(data),
           _chart(report),
           _trends(report),

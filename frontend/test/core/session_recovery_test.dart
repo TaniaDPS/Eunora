@@ -30,6 +30,7 @@ class SessionServer {
   bool loseRotation = false;
   bool loseRevocation = false;
   void Function()? afterRotation;
+  Future<http.Response> Function(http.Request)? onAuthenticatedRequest;
   late final client = MockClient(_respond);
   late final transport = ApiTransport(
     baseUrl: 'http://api/api/v1',
@@ -97,7 +98,9 @@ class SessionServer {
       }
       return http.Response('', 204);
     }
-    throw StateError('unexpected route');
+    final handler = onAuthenticatedRequest;
+    if (handler != null) return handler(request);
+    throw StateError('unexpected route: ${request.method} $path');
   }
 }
 

@@ -41,13 +41,7 @@ extension _HomeDashboardWidgets on _EunoraHomePageState {
 
         // The intention grows with its text. The remaining canvas moves down
         // by exactly the added height, without changing other shortcuts.
-        _at(
-          17,
-          72,
-          324,
-          intentionHeight,
-          _intentionCard(intention),
-        ),
+        _at(17, 72, 324, intentionHeight, _intentionCard(intention)),
         Positioned.fill(
           top: extraHeight,
           child: Stack(
@@ -92,7 +86,9 @@ extension _HomeDashboardWidgets on _EunoraHomePageState {
                 301,
                 widget.moodEnergyStore?.latest == null
                     ? HomeFormatters.labelOrEmpty(metrics.energyLabel)
-                    : MoodEnergyStore.moodLabel(widget.moodEnergyStore!.latest!.mood),
+                    : MoodEnergyStore.moodLabel(
+                        widget.moodEnergyStore!.latest!.mood,
+                      ),
                 'Ánimo y energía',
                 'assets/icons/emotions/emotion.png',
                 iconX: 14,
@@ -192,7 +188,9 @@ extension _HomeDashboardWidgets on _EunoraHomePageState {
                     color: Colors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
-                      side: const BorderSide(color: _EunoraHomePageState._border),
+                      side: const BorderSide(
+                        color: _EunoraHomePageState._border,
+                      ),
                     ),
                     child: Center(
                       child: Text(
@@ -220,18 +218,15 @@ extension _HomeDashboardWidgets on _EunoraHomePageState {
 
   String _intentionMessage(ActiveIntention? intention) =>
       HomeFormatters.labelOrEmpty(intention?.supportingMessage) == '—'
-          ? (intention == null
-                ? 'Puedes crear una cuando quieras'
-                : intention.title == null
-                ? 'Puedes revisarla o elegir otra intención'
-                : 'Tu intención te acompaña durante el día')
-          : intention!.supportingMessage!.trim();
+      ? (intention == null
+            ? 'Puedes crear una cuando quieras'
+            : intention.title == null
+            ? 'Puedes revisarla o elegir otra intención'
+            : 'Tu intención te acompaña durante el día')
+      : intention!.supportingMessage!.trim();
 
-  TextStyle get _intentionLabelStyle => _style(
-    11,
-    FontWeight.w500,
-    color: _EunoraHomePageState._green,
-  );
+  TextStyle get _intentionLabelStyle =>
+      _style(11, FontWeight.w500, color: _EunoraHomePageState._green);
 
   TextStyle get _intentionTitleStyle => _style(14, FontWeight.w600);
 
@@ -244,7 +239,10 @@ extension _HomeDashboardWidgets on _EunoraHomePageState {
 
   // Measure in the original 360-wide canvas, at the current accessibility
   // text scale, using the same styles and widths as the rendered card.
-  double _intentionCardHeight(BuildContext context, ActiveIntention? intention) {
+  double _intentionCardHeight(
+    BuildContext context,
+    ActiveIntention? intention,
+  ) {
     double measure(String text, TextStyle style, {int? maxLines}) {
       final painter = TextPainter(
         text: TextSpan(text: text, style: style),
@@ -259,10 +257,16 @@ extension _HomeDashboardWidgets on _EunoraHomePageState {
       return height;
     }
 
-    final requiredHeight = 32 + 6 +
+    final requiredHeight =
+        32 +
+        6 +
         measure('Tu intención actual', _intentionLabelStyle) +
         measure(_intentionTitle(intention), _intentionTitleStyle) +
-        measure(_intentionMessage(intention), _intentionMessageStyle, maxLines: 2);
+        measure(
+          _intentionMessage(intention),
+          _intentionMessageStyle,
+          maxLines: 2,
+        );
     return requiredHeight > 96 ? requiredHeight.ceilToDouble() : 96.0;
   }
 

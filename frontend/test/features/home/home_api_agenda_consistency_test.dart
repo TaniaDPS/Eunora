@@ -181,7 +181,14 @@ void main() {
     expect(server.habits, hasLength(1));
   });
 
-  for (final source in ['local', 'long', 'preset', 'missing', 'unavailable', 'none']) {
+  for (final source in [
+    'local',
+    'long',
+    'preset',
+    'missing',
+    'unavailable',
+    'none',
+  ]) {
     testWidgets('Home intention state from API: $source', (tester) async {
       viewport(tester);
       final server = AgendaServer();
@@ -224,7 +231,8 @@ void main() {
         AnonymousSessions(transport, credentials),
       );
       final local = LocalContent(api);
-      const longTitle = 'Cuidar mi tiempo y avanzar paso a paso hacia mis '
+      const longTitle =
+          'Cuidar mi tiempo y avanzar paso a paso hacia mis '
           'objetivos, respetando mis momentos de descanso y bienestar cada día';
       if (source == 'local' || source == 'long') {
         await local.write('intentions', 'client-intention', {
@@ -257,8 +265,15 @@ void main() {
       expect(title.maxLines, isNull);
       final paragraph = tester.renderObject<RenderParagraph>(titleFinder);
       expect(paragraph.didExceedMaxLines, isFalse);
-      final card = tester.getRect(find.byKey(const ValueKey('home_current_intention')));
-      expect(card.bottom, lessThan(tester.getTopLeft(find.text('Menos prisa.\nMás intención.')).dy));
+      final card = tester.getRect(
+        find.byKey(const ValueKey('home_current_intention')),
+      );
+      expect(
+        card.bottom,
+        lessThan(
+          tester.getTopLeft(find.text('Menos prisa.\nMás intención.')).dy,
+        ),
+      );
       expect(tester.getRect(titleFinder).bottom, lessThan(card.bottom));
       if (source == 'long') {
         expect(paragraph.size.height, greaterThan(32));

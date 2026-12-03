@@ -103,7 +103,7 @@ class CaptureSettings extends ApiSettings {
   bool offline = false;
   Completer<List<Json>>? waitForConsent;
   @override
-  Future<List<Json>> consents() async {
+  Future<List<Json>> consents({String? expectedProfileId}) async {
     if (offline) throw const ApiException(null, 'offline');
     if (waitForConsent != null) return waitForConsent!.future;
     return [

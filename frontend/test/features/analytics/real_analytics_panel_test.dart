@@ -213,7 +213,10 @@ void main() {
     final repository = _Reports()..data = reportFixture(missing: true);
     await mount(tester, repository, 320);
     expect(find.text('Sin dato'), findsNWidgets(2));
-    expect(find.textContaining('No hay uso observado confirmado'), findsOneWidget);
+    expect(
+      find.textContaining('No hay uso observado confirmado'),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('analytics_updated_at')), findsOneWidget);
     expect(find.textContaining('Aún no hay registros diarios'), findsOneWidget);
     expect(

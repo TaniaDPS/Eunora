@@ -169,7 +169,7 @@ class _EunoraOnboardingSignInPageState
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    'Guarda tu progreso y accede desde otros dispositivos.',
+                    'Accede a tu progreso y continúa en otros dispositivos. Algunos textos privados quedan en este dispositivo.',
                     textAlign: TextAlign.center,
                     style: EunoraTypography.sectionTitleStyle.copyWith(
                       color: EunoraAccountColors.secondary,
@@ -218,16 +218,20 @@ class _EunoraOnboardingSignInPageState
                       const Expanded(
                         child: Divider(color: EunoraAccountColors.border),
                       ),
-                      Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: constraints.maxWidth < 340 ? 6 : 12,
-                        ),
-                        child: Text(
-                          constraints.maxWidth < 340
-                              ? 'o usa tu correo'
-                              : 'o ingresa con tu correo',
-                          style: EunoraTypography.captionStyle.copyWith(
-                            color: EunoraAccountColors.secondary,
+                      Expanded(
+                        flex: 5,
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: constraints.maxWidth < 340 ? 6 : 12,
+                          ),
+                          child: Text(
+                            constraints.maxWidth < 340
+                                ? 'o usa tu correo'
+                                : 'o ingresa con tu correo',
+                            textAlign: TextAlign.center,
+                            style: EunoraTypography.captionStyle.copyWith(
+                              color: EunoraAccountColors.secondary,
+                            ),
                           ),
                         ),
                       ),
