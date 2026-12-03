@@ -290,7 +290,7 @@ class _EunoraPrivacyPageState extends State<EunoraPrivacyPage>
           const SizedBox(height: 12),
           const _SectionTitle('Qué quieres compartir'),
           const Text(
-            'Los consentimientos son opcionales e independientes del permiso Android.',
+            'Elige qué datos puede procesar Eunora. El permiso de Android por sí solo no autoriza el envío de datos.',
           ),
           for (final state in _consents.where(
             (s) => s['consent_type'] != 'privacy_notice',

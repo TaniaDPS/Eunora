@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_client.dart';
 import 'local_content.dart';
+import '../../features/intentions/domain/intention_catalog.dart';
 
 /// Server preferences and independent, versioned consent choices.
 class ApiSettings {
@@ -26,7 +27,14 @@ class ApiSettings {
 
   Future<void> prepareOnboarding(Json draft) async {
     final storage = await SharedPreferences.getInstance();
-    if (!await storage.setString(_draftKey, jsonEncode(draft))) {
+    final owner = api.sessions.profileId;
+    final scoped = {
+      ...draft,
+      if (draft['guiding_intention'] != null &&
+          draft['profile_id'] == null && owner != null)
+        'profile_id': owner,
+    };
+    if (!await storage.setString(_draftKey, jsonEncode(scoped))) {
       throw StateError('No pudimos guardar tus elecciones. Reintenta.');
     }
   }
@@ -34,7 +42,19 @@ class ApiSettings {
   Future<Json?> pendingOnboarding() async {
     final storage = await SharedPreferences.getInstance();
     final raw = storage.getString(_draftKey);
-    return raw == null ? null : jsonDecode(raw) as Json;
+    if (raw == null) return null;
+    final draft = jsonDecode(raw) as Json;
+    if (draft['guiding_intention'] == null) return draft;
+    final owner = await api.sessions.localProfileId();
+    if (owner == null) return null;
+    if (draft['profile_id'] != null && draft['profile_id'] != owner) {
+      return null;
+    }
+    if (draft['profile_id'] == null) {
+      draft['profile_id'] = owner;
+      await prepareOnboarding(draft);
+    }
+    return draft;
   }
 
   Future<void> completeOnboarding() async {
@@ -126,12 +146,29 @@ class ApiSettings {
   }
 
   Future<void> saveOnboarding(Json draft) async {
+    final expectedOwner = draft['profile_id'] as String?;
+    if (expectedOwner != null &&
+        await api.sessions.localProfileId() != expectedOwner) {
+      throw const SessionRecoveryException('El perfil cambió.');
+    }
     if (api.operations != null && !api.operations!.executing) {
       return api.operations!.run('settings.onboarding', draft);
+    }
+    final selection = draft['guiding_intention'] as Json?;
+    if (selection != null) {
+      final category = selection['category'] as String;
+      if (intentionPresetTitle(
+            category,
+            selection['statement_key'] as String?,
+          ) == null ||
+          !isServerId(selection['client_id'] as String? ?? '')) {
+        throw StateError('No pudimos recuperar la intención elegida.');
+      }
     }
     await api.request(
       'PUT',
       'profiles/me/improvement-areas',
+      expectedProfileId: expectedOwner,
       body: {'improvement_areas': draft['improvement_areas']},
     );
     final frequency = draft['frequency'] as String;
@@ -141,6 +178,20 @@ class ApiSettings {
     });
     await LocalContent(api)
         .write('settings', 'onboarding', {'frequency': frequency});
+    if (selection != null) {
+      await api.request(
+        'POST',
+        'guiding-intentions',
+        expectedProfileId: expectedOwner,
+        body: {
+          'client_guiding_intention_id': selection['client_id'],
+          'area': intentionApiAreas[selection['category']],
+          'statement_kind': 'preset',
+          'statement_key': selection['statement_key'],
+          'suggestion_frequency': frequency,
+        },
+      );
+    }
     await completeOnboarding();
   }
 }

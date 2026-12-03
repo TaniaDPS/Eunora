@@ -5,6 +5,34 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('unsupported permissions cannot simulate a grant', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(360, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var requests = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EunoraOnboardingPermissionsPage(
+          showCalendar: false,
+          loadStatuses: () async => {
+            EunoraPermissionType.appUsage: EunoraPermissionStatus.unavailable,
+            EunoraPermissionType.notifications: EunoraPermissionStatus.unavailable,
+          },
+          onPermissionRequested: (_, _) async {
+            requests++;
+            return EunoraPermissionStatus.granted;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('No disponible'), findsNWidgets(2));
+    await tester.tap(find.byKey(const Key('permission-card-appUsage')));
+    await tester.pumpAndSettle();
+    expect(requests, 0);
+    expect(find.text('Concedido'), findsNothing);
+    expect(find.byKey(const Key('permissions-continue-button')), findsOneWidget);
+  });
+
   testWidgets('real permission cards fit at 320px with enlarged text', (
     tester,
   ) async {

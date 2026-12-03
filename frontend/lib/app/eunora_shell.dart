@@ -116,6 +116,7 @@ class _EunoraShellState extends State<EunoraShell> {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => EunoraAnalyticsTimesPage(
+          usageCapture: widget.dependencies.usageCapture,
           historyRepository:
               widget.dependencies.analyticsRepository
                   is AnalyticsHistoryRepository
@@ -256,6 +257,7 @@ class _EunoraShellState extends State<EunoraShell> {
       onGoHome: () => _selectTab(0),
     ),
     2 => EunoraAnalyticsPage(
+      usageCapture: widget.dependencies.usageCapture,
       repository: widget.dependencies.analyticsRepository,
       goalsRepository: widget.dependencies.goalsRepository,
       progressRepository: widget.dependencies.progressRepository,

@@ -2,7 +2,10 @@ part of '../pages/analytics_times_page.dart';
 
 extension _AnalyticsTimesPageWidgets on _EunoraAnalyticsTimesPageState {
   Widget _content() => widget.historyRepository != null
-      ? RealAnalyticsPanel(repository: widget.historyRepository!)
+      ? RealAnalyticsPanel(
+          repository: widget.historyRepository!,
+          usageCapture: widget.usageCapture,
+        )
       : Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

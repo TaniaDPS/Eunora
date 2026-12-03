@@ -12,6 +12,7 @@ import 'package:eunora/features/home/pages/home_page.dart';
 import 'package:eunora/features/home/presentation/home_formatters.dart';
 import 'package:eunora/features/habits/domain/habit.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -180,7 +181,7 @@ void main() {
     expect(server.habits, hasLength(1));
   });
 
-  for (final source in ['local', 'preset', 'missing', 'unavailable', 'none']) {
+  for (final source in ['local', 'long', 'preset', 'missing', 'unavailable', 'none']) {
     testWidgets('Home intention state from API: $source', (tester) async {
       viewport(tester);
       final server = AgendaServer();
@@ -223,9 +224,11 @@ void main() {
         AnonymousSessions(transport, credentials),
       );
       final local = LocalContent(api);
-      if (source == 'local') {
+      const longTitle = 'Cuidar mi tiempo y avanzar paso a paso hacia mis '
+          'objetivos, respetando mis momentos de descanso y bienestar cada día';
+      if (source == 'local' || source == 'long') {
         await local.write('intentions', 'client-intention', {
-          'title': 'Mi intención privada',
+          'title': source == 'long' ? longTitle : 'Mi intención privada',
         });
       }
       final store = ApiAgendaStore(api, local);
@@ -242,12 +245,25 @@ void main() {
       expect(
         find.text(switch (source) {
           'local' => 'Mi intención privada',
+          'long' => longTitle,
           'preset' => 'Mantener constancia en mis proyectos sin sobrecargarme',
           'none' => 'Aún no tienes una intención',
           _ => 'Texto de intención no disponible',
         }),
         findsOneWidget,
       );
+      final titleFinder = find.byKey(const ValueKey('home_intention_title'));
+      final title = tester.widget<Text>(titleFinder);
+      expect(title.maxLines, isNull);
+      final paragraph = tester.renderObject<RenderParagraph>(titleFinder);
+      expect(paragraph.didExceedMaxLines, isFalse);
+      final card = tester.getRect(find.byKey(const ValueKey('home_current_intention')));
+      expect(card.bottom, lessThan(tester.getTopLeft(find.text('Menos prisa.\nMás intención.')).dy));
+      expect(tester.getRect(titleFinder).bottom, lessThan(card.bottom));
+      if (source == 'long') {
+        expect(paragraph.size.height, greaterThan(32));
+        expect(card.height, greaterThan(96 * 320 / 360));
+      }
       expect(tester.takeException(), isNull);
     });
   }

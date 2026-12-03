@@ -25,8 +25,8 @@ class EunoraProfileConsentRow extends StatelessWidget {
         'Opcional: ánimo y energía 1–5, fecha y zona. Solo se envían los registros elegidos. Sin notas ni entrenamiento. Retención remota de 90 días; revocar detiene nuevos envíos y conserva la historia hasta borrado o vencimiento.',
       ),
       'model_training' => (
-        'Entrenamiento de modelos',
-        'Una elección opcional y separada del uso de la app.',
+        'Ayudar a mejorar las intervenciones',
+        'Opcional: permite mejorar futuras versiones del modelo.',
         'features/eunora_eye',
         'Autoriza el uso de registros agregados consentidos para entrenamiento futuro. No activa un modelo. Es independiente del consentimiento para procesar estadísticas de uso.',
       ),
@@ -55,7 +55,7 @@ class EunoraProfileConsentRow extends StatelessWidget {
           title: Text(title),
           content: SingleChildScrollView(
             child: Text(
-              '$notice Aviso ${state['required_notice_version']}.',
+              notice,
               style: EunoraTypography.secondaryStyle,
             ),
           ),

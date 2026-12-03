@@ -9,6 +9,7 @@ import '../../features/home/domain/home_repository.dart';
 import 'api_agenda_store.dart';
 import '../../features/agenda/domain/agenda_item.dart';
 import '../../features/intentions/domain/intention_repository.dart';
+import '../../features/intentions/domain/intention_catalog.dart';
 import '../config/app_config.dart';
 import 'api_client.dart';
 import 'api_interventions.dart';
@@ -423,37 +424,37 @@ class ApiIntentionRepository implements IntentionRepository {
   ApiIntentionRepository(this.api, this.local) {
     api.operations?.register(
       'intention.save',
-      (p) => saveSelection(selectionFromPayload(p)),
+      (p) => _saveSelection(
+        selectionFromPayload(p),
+        p['statement_key'] as String?,
+      ),
     );
   }
   final ApiClient api;
   final LocalContent local;
-  static const areas = {
-    'redes': 'social_media',
-    'enfoque': 'focus_study',
-    'descanso': 'rest',
-    'organizacion': 'organization_goals',
-    'bienestar': 'emotional_wellbeing',
-  };
+  static const areas = intentionApiAreas;
 
   @override
   Future<IntentionSelection?> loadSelection() async {
     try {
       final row =
           await api.request('GET', 'guiding-intentions/current') as Json;
-      final label = await local.readLabel(
-        'intentions',
-        row['client_guiding_intention_id'] as String,
-        row,
-      );
+      final categoryId = areas.entries
+              .where((e) => e.value == row['area'])
+              .firstOrNull
+              ?.key ?? 'redes';
+      final preset = row['statement_kind'] == 'preset'
+          ? intentionPresetTitle(categoryId, row['statement_key'] as String?)
+          : null;
+      // Known catalog statements need no device-local label or extra request.
+      final label = preset == null
+          ? await local.readLabel(
+              'intentions', row['client_guiding_intention_id'] as String, row,
+            )
+          : {'title': preset};
       return IntentionSelection(
         resourceId: row['id'] as String,
-        categoryId:
-            areas.entries
-                .where((e) => e.value == row['area'])
-                .firstOrNull
-                ?.key ??
-            'redes',
+        categoryId: categoryId,
         title: (label['title'] as String?)?.trim().isNotEmpty == true
             ? label['title'] as String
             : null,
@@ -469,9 +470,20 @@ class ApiIntentionRepository implements IntentionRepository {
     if (selection.title == null || selection.title!.trim().isEmpty) {
       throw StateError('Elige una intención antes de guardar.');
     }
+    final key = intentionPresetKey(selection.categoryId, selection.title);
     if (api.operations != null && !api.operations!.executing) {
-      await api.operations!.run('intention.save', selectionPayload(selection));
+      await api.operations!.run('intention.save', {
+        ...selectionPayload(selection),
+        if (key != null) 'statement_key': key,
+      });
       return;
+    }
+    await _saveSelection(selection, key);
+  }
+
+  Future<void> _saveSelection(IntentionSelection selection, String? key) async {
+    if (selection.title == null || selection.title!.trim().isEmpty) {
+      throw StateError('Elige una intención antes de guardar.');
     }
     final clientId = await local.clientId(
       'intentions',
@@ -496,7 +508,8 @@ class ApiIntentionRepository implements IntentionRepository {
       body: {
         'client_guiding_intention_id': clientId,
         'area': areas[selection.categoryId],
-        'statement_kind': 'custom_local',
+        'statement_kind': key == null ? 'custom_local' : 'preset',
+        if (key != null) 'statement_key': key,
         'suggestion_frequency': frequency,
       },
     );

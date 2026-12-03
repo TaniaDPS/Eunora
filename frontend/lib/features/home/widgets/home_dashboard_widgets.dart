@@ -1,9 +1,14 @@
 part of '../pages/home_page.dart';
 
 extension _HomeDashboardWidgets on _EunoraHomePageState {
-  Widget _homeCanvas(HomeDashboard dashboard, List<AgendaActivity> activities) {
+  Widget _homeCanvas(
+    HomeDashboard dashboard,
+    List<AgendaActivity> activities,
+    double intentionHeight,
+  ) {
     final intention = dashboard.currentIntention;
     final metrics = dashboard.metrics;
+    final extraHeight = intentionHeight - 96;
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -34,227 +39,287 @@ extension _HomeDashboardWidgets on _EunoraHomePageState {
           color: _EunoraHomePageState._secondary,
         ),
 
-        // Intención activa. Una ausencia real muestra un estado vacío.
-        _at(17, 72, 324, 96, _card(radius: 18)),
-        _at(30, 89, 38, 38, _circle(const Color(0xFFDDF4EC), radius: 19)),
-        _at(
-          37,
-          97,
-          25,
-          25,
-          Transform.translate(
-            offset: const Offset(-0.5, -1.5),
-            child: Image.asset(
-              'assets/icons/features/compass.png',
-              fit: BoxFit.contain,
-              color: const Color(0xFF4A9A86),
-              colorBlendMode: BlendMode.srcIn,
-            ),
-          ),
-        ),
-        _text(
-          'Tu intención actual',
-          78,
-          87,
-          11,
-          FontWeight.w500,
-          color: _EunoraHomePageState._green,
-        ),
-        _text(
-          intention == null
-              ? 'Aún no tienes una intención'
-              : intention.title ?? 'Texto de intención no disponible',
-          78,
-          103,
-          14,
-          FontWeight.w600,
-          width: 245,
-        ),
-        _text(
-          HomeFormatters.labelOrEmpty(intention?.supportingMessage) == '—'
-              ? (intention == null
-                    ? 'Puedes crear una cuando quieras'
-                    : intention.title == null
-                    ? 'Puedes revisarla o elegir otra intención'
-                    : 'Tu intención te acompaña durante el día')
-              : intention!.supportingMessage!.trim(),
-          78,
-          121,
-          12,
-          FontWeight.w400,
-          color: _EunoraHomePageState._secondary,
-          width: 246,
-          maxLines: 2,
-          height: 1.15,
-        ),
+        // The intention grows with its text. The remaining canvas moves down
+        // by exactly the added height, without changing other shortcuts.
         _at(
           17,
           72,
           324,
-          96,
-          KeyedSubtree(
-            key: const ValueKey('home_current_intention'),
-            child: _hitTarget(_openIntention),
-          ),
+          intentionHeight,
+          _intentionCard(intention),
         ),
-
-        _text(
-          'Menos prisa.\nMás intención.',
-          17,
-          181,
-          22,
-          FontWeight.w600,
-          height: 1.13,
-        ),
-
-        _metric(
-          8,
-          243,
-          HomeFormatters.habits(metrics),
-          'Hábitos clave',
-          'assets/icons/features/habit.png',
-          iconX: 12,
-          iconY: 14,
-          iconW: 22,
-          iconH: 20,
-          onTap: _openHabits,
-        ),
-        _metric(
-          184,
-          243,
-          HomeFormatters.focus(metrics),
-          'Enfoque total',
-          'assets/icons/features/clock.png',
-          iconX: 13,
-          iconY: 14,
-          iconW: 20,
-          iconH: 20,
-          onTap: _openFocusTimes,
-          tapKey: const ValueKey('home_metric_focus_total'),
-        ),
-        _metric(
-          8,
-          301,
-          widget.moodEnergyStore?.latest == null
-              ? HomeFormatters.labelOrEmpty(metrics.energyLabel)
-              : MoodEnergyStore.moodLabel(widget.moodEnergyStore!.latest!.mood),
-          'Ánimo y energía',
-          'assets/icons/emotions/emotion.png',
-          iconX: 14,
-          iconY: 15,
-          iconW: 18,
-          iconH: 18,
-          onTap: _openMoodEnergy,
-          tapKey: const ValueKey('home_metric_mood_energy'),
-        ),
-        _metric(
-          184,
-          301,
-          HomeFormatters.labelOrEmpty(metrics.consciousUseLabel),
-          'Uso consciente',
-          'assets/icons/status/aware.png',
-          iconX: 12,
-          iconY: 13,
-          iconW: 23,
-          iconH: 22,
-          textX: 45,
-          onTap: _openConsciousUse,
-          tapKey: const ValueKey('home_metric_conscious_use'),
-        ),
-
-        _at(
-          8,
-          359,
-          341,
-          50,
-          _card(
-            background: EunoraTokens.purple50,
-            border: EunoraTokens.purple300,
-            radius: 14,
-          ),
-        ),
-        _at(17, 369, 28, 28, _circle(EunoraTokens.purple100, radius: 14)),
-        _at(
-          20,
-          372,
-          22,
-          22,
-          Image.asset(
-            'assets/icons/decorative/lotus.png',
-            fit: BoxFit.contain,
-            color: EunoraTokens.purple700,
-            colorBlendMode: BlendMode.srcIn,
-          ),
-        ),
-        _text('Pausa consciente', 55, 367, 14, FontWeight.w600),
-        _text(
-          '¿Necesitas un momento?',
-          55,
-          386,
-          10,
-          FontWeight.w400,
-          color: _EunoraHomePageState._secondary,
-        ),
-        _at(
-          218,
-          372,
-          113,
-          22,
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: EunoraTokens.purple200,
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        ),
-        _text(
-          'Reconectar contigo',
-          228,
-          377,
-          10,
-          FontWeight.w400,
-          color: EunoraTokens.purple700,
-        ),
-        _at(8, 359, 341, 50, _hitTarget(_openPause)),
-
-        _text('Mi agenda de hoy', 17, 421, 14, FontWeight.w600),
-        _text(
-          'Ver todo',
-          289,
-          422,
-          11,
-          FontWeight.w500,
-          color: _EunoraHomePageState._green,
-        ),
-        _at(279, 415, 68, 27, _hitTarget(_openAgenda)),
-        if (activities.isEmpty)
-          _at(
-            17,
-            445,
-            324,
-            86,
-            Material(
-              color: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-                side: const BorderSide(color: _EunoraHomePageState._border),
+        Positioned.fill(
+          top: extraHeight,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              _text(
+                'Menos prisa.\nMás intención.',
+                17,
+                181,
+                22,
+                FontWeight.w600,
+                height: 1.13,
               ),
-              child: Center(
-                child: Text(
-                  'No tienes actividades programadas para hoy',
-                  textAlign: TextAlign.center,
-                  style: EunoraTypography.captionStyle.copyWith(
-                    color: _EunoraHomePageState._secondary,
+
+              _metric(
+                8,
+                243,
+                HomeFormatters.habits(metrics),
+                'Hábitos clave',
+                'assets/icons/features/habit.png',
+                iconX: 12,
+                iconY: 14,
+                iconW: 22,
+                iconH: 20,
+                onTap: _openHabits,
+              ),
+              _metric(
+                184,
+                243,
+                HomeFormatters.focus(metrics),
+                'Enfoque total',
+                'assets/icons/features/clock.png',
+                iconX: 13,
+                iconY: 14,
+                iconW: 20,
+                iconH: 20,
+                onTap: _openFocusTimes,
+                tapKey: const ValueKey('home_metric_focus_total'),
+              ),
+              _metric(
+                8,
+                301,
+                widget.moodEnergyStore?.latest == null
+                    ? HomeFormatters.labelOrEmpty(metrics.energyLabel)
+                    : MoodEnergyStore.moodLabel(widget.moodEnergyStore!.latest!.mood),
+                'Ánimo y energía',
+                'assets/icons/emotions/emotion.png',
+                iconX: 14,
+                iconY: 15,
+                iconW: 18,
+                iconH: 18,
+                onTap: _openMoodEnergy,
+                tapKey: const ValueKey('home_metric_mood_energy'),
+              ),
+              _metric(
+                184,
+                301,
+                HomeFormatters.labelOrEmpty(metrics.consciousUseLabel),
+                'Uso consciente',
+                'assets/icons/status/aware.png',
+                iconX: 12,
+                iconY: 13,
+                iconW: 23,
+                iconH: 22,
+                textX: 45,
+                onTap: _openConsciousUse,
+                tapKey: const ValueKey('home_metric_conscious_use'),
+              ),
+
+              _at(
+                8,
+                359,
+                341,
+                50,
+                _card(
+                  background: EunoraTokens.purple50,
+                  border: EunoraTokens.purple300,
+                  radius: 14,
+                ),
+              ),
+              _at(17, 369, 28, 28, _circle(EunoraTokens.purple100, radius: 14)),
+              _at(
+                20,
+                372,
+                22,
+                22,
+                Image.asset(
+                  'assets/icons/decorative/lotus.png',
+                  fit: BoxFit.contain,
+                  color: EunoraTokens.purple700,
+                  colorBlendMode: BlendMode.srcIn,
+                ),
+              ),
+              _text('Pausa consciente', 55, 367, 14, FontWeight.w600),
+              _text(
+                '¿Necesitas un momento?',
+                55,
+                386,
+                10,
+                FontWeight.w400,
+                color: _EunoraHomePageState._secondary,
+              ),
+              _at(
+                218,
+                372,
+                113,
+                22,
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: EunoraTokens.purple200,
+                    borderRadius: BorderRadius.circular(12),
                   ),
                 ),
               ),
-            ),
+              _text(
+                'Reconectar contigo',
+                228,
+                377,
+                10,
+                FontWeight.w400,
+                color: EunoraTokens.purple700,
+              ),
+              _at(8, 359, 341, 50, _hitTarget(_openPause)),
+
+              _text('Mi agenda de hoy', 17, 421, 14, FontWeight.w600),
+              _text(
+                'Ver todo',
+                289,
+                422,
+                11,
+                FontWeight.w500,
+                color: _EunoraHomePageState._green,
+              ),
+              _at(279, 415, 68, 27, _hitTarget(_openAgenda)),
+              if (activities.isEmpty)
+                _at(
+                  17,
+                  445,
+                  324,
+                  86,
+                  Material(
+                    color: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: const BorderSide(color: _EunoraHomePageState._border),
+                    ),
+                    child: Center(
+                      child: Text(
+                        'No tienes actividades programadas para hoy',
+                        textAlign: TextAlign.center,
+                        style: EunoraTypography.captionStyle.copyWith(
+                          color: _EunoraHomePageState._secondary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              for (var i = 0; i < activities.length; i++)
+                _agendaRow(activities[i], 445 + i * 54.0),
+            ],
           ),
-        for (var i = 0; i < activities.length; i++)
-          _agendaRow(activities[i], 445 + i * 54.0),
+        ),
       ],
     );
   }
+
+  String _intentionTitle(ActiveIntention? intention) => intention == null
+      ? 'Aún no tienes una intención'
+      : intention.title ?? 'Texto de intención no disponible';
+
+  String _intentionMessage(ActiveIntention? intention) =>
+      HomeFormatters.labelOrEmpty(intention?.supportingMessage) == '—'
+          ? (intention == null
+                ? 'Puedes crear una cuando quieras'
+                : intention.title == null
+                ? 'Puedes revisarla o elegir otra intención'
+                : 'Tu intención te acompaña durante el día')
+          : intention!.supportingMessage!.trim();
+
+  TextStyle get _intentionLabelStyle => _style(
+    11,
+    FontWeight.w500,
+    color: _EunoraHomePageState._green,
+  );
+
+  TextStyle get _intentionTitleStyle => _style(14, FontWeight.w600);
+
+  TextStyle get _intentionMessageStyle => _style(
+    12,
+    FontWeight.w400,
+    color: _EunoraHomePageState._secondary,
+    height: 1.15,
+  );
+
+  // Measure in the original 360-wide canvas, at the current accessibility
+  // text scale, using the same styles and widths as the rendered card.
+  double _intentionCardHeight(BuildContext context, ActiveIntention? intention) {
+    double measure(String text, TextStyle style, {int? maxLines}) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        locale: Localizations.maybeLocaleOf(context),
+        maxLines: maxLines,
+        ellipsis: maxLines == null ? null : '…',
+      )..layout(maxWidth: 245);
+      final height = painter.height;
+      painter.dispose();
+      return height;
+    }
+
+    final requiredHeight = 32 + 6 +
+        measure('Tu intención actual', _intentionLabelStyle) +
+        measure(_intentionTitle(intention), _intentionTitleStyle) +
+        measure(_intentionMessage(intention), _intentionMessageStyle, maxLines: 2);
+    return requiredHeight > 96 ? requiredHeight.ceilToDouble() : 96.0;
+  }
+
+  Widget _intentionCard(ActiveIntention? intention) => Stack(
+    children: [
+      Positioned.fill(child: _card(radius: 18)),
+      _at(13, 17, 38, 38, _circle(const Color(0xFFDDF4EC), radius: 19)),
+      _at(
+        20,
+        25,
+        25,
+        25,
+        Transform.translate(
+          offset: const Offset(-0.5, -1.5),
+          child: Image.asset(
+            'assets/icons/features/compass.png',
+            fit: BoxFit.contain,
+            color: const Color(0xFF4A9A86),
+            colorBlendMode: BlendMode.srcIn,
+          ),
+        ),
+      ),
+      Positioned(
+        left: 61,
+        top: 15,
+        width: 245,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Tu intención actual', style: _intentionLabelStyle),
+            const SizedBox(height: 3),
+            Text(
+              _intentionTitle(intention),
+              key: const ValueKey('home_intention_title'),
+              softWrap: true,
+              overflow: TextOverflow.visible,
+              style: _intentionTitleStyle,
+            ),
+            const SizedBox(height: 3),
+            Text(
+              _intentionMessage(intention),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: _intentionMessageStyle,
+            ),
+          ],
+        ),
+      ),
+      Positioned.fill(
+        child: KeyedSubtree(
+          key: const ValueKey('home_current_intention'),
+          child: _hitTarget(_openIntention),
+        ),
+      ),
+    ],
+  );
 
   Widget _metric(
     double x,

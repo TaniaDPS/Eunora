@@ -6,6 +6,7 @@ import 'package:eunora/core/api/api_repositories.dart';
 import 'package:eunora/core/api/api_settings.dart';
 import 'package:eunora/core/api/local_content.dart';
 import 'package:eunora/features/intentions/domain/intention_repository.dart';
+import 'package:eunora/features/intentions/domain/intention_catalog.dart';
 import 'package:eunora/features/profile/pages/api_settings_page.dart';
 import 'package:eunora/features/profile/profile.dart'
     show EunoraProfileToggleRow;
@@ -45,6 +46,8 @@ class SettingsServer {
   Future<void> Function()? beforeConsentRead;
   bool failConsentWrite = false;
   Json? intention;
+  bool loseIntentionResponse = false;
+  int intentionActivations = 0;
   late final api = ApiClient(
     transport,
     AnonymousSessions(transport, MemoryCredentials()),
@@ -115,8 +118,18 @@ class SettingsServer {
         return intention == null ? json({}, 404) : json(intention);
       }
       if (path.endsWith('/guiding-intentions')) {
-        intention = jsonDecode(request.body) as Json;
-        writes.add(intention!);
+        final body = jsonDecode(request.body) as Json;
+        if (intention?['client_guiding_intention_id'] ==
+            body['client_guiding_intention_id']) {
+          return json(intention, 200);
+        }
+        intentionActivations++;
+        intention = {...body, 'id': 'intention-$intentionActivations'};
+        writes.add(body);
+        if (loseIntentionResponse) {
+          loseIntentionResponse = false;
+          throw http.ClientException('activation response lost');
+        }
         return json(intention, 201);
       }
       throw StateError('unexpected $path');
@@ -164,6 +177,97 @@ void main() {
       expect(jsonEncode(server.writes).contains('Texto privado'), isFalse);
     },
   );
+
+  test('all fifteen catalog statements have distinct reversible server keys', () {
+    final keys = <String>{};
+    for (final area in intentionAreas) {
+      for (final title in area.suggestions) {
+        final key = intentionPresetKey(area.id, title)!;
+        expect(key.length, lessThanOrEqualTo(64));
+        expect(key, matches(RegExp(r'^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$')));
+        expect(keys.add(key), isTrue);
+        expect(intentionPresetTitle(area.id, key), title);
+      }
+    }
+    expect(keys, hasLength(15));
+  });
+
+  test('onboarding persists exact preset and recovers a lost response', () async {
+    final server = SettingsServer()..loseIntentionResponse = true;
+    await server.api.sessions.connect();
+    const title = 'Estudiar con más calma y atención';
+    final draft = <String, dynamic>{
+      'frequency': 'calm',
+      'improvement_areas': ['focus'],
+      'time_zone': 'America/Santiago',
+      'guiding_intention': {
+        'category': 'enfoque',
+        'statement_key': intentionPresetKey('enfoque', title),
+        'client_id': '2b53575d-4066-4c05-a347-f1611bd42e41',
+      },
+    };
+    await server.settings.prepareOnboarding(draft);
+    final pending = (await server.settings.pendingOnboarding())!;
+    expect(pending['profile_id'], 'profile');
+    await expectLater(
+      server.settings.saveOnboarding(pending),
+      throwsA(isA<ApiException>()),
+    );
+    final restarted = ApiSettings(server.api);
+    expect(await restarted.pendingOnboarding(), pending);
+    await restarted.saveOnboarding((await restarted.pendingOnboarding())!);
+    expect(await restarted.pendingOnboarding(), isNull);
+    expect(server.intentionActivations, 1);
+    expect(server.intention!['statement_kind'], 'preset');
+    expect(server.intention!['suggestion_frequency'], 'calm');
+    expect(server.preferences['max_per_24_hours'], 1);
+    expect(server.consent.values, everyElement(isFalse));
+    expect(jsonEncode(server.writes).contains(title), isFalse);
+    // Known preset title is reconstructed without a device-local label.
+    SharedPreferences.setMockInitialValues({});
+    final selection = await ApiIntentionRepository(
+      server.api, LocalContent(server.api),
+    ).loadSelection();
+    expect(selection?.title, title);
+    expect(selection?.categoryId, 'enfoque');
+    expect(selection?.toActiveIntention().title, title);
+  });
+
+  test('a selected preset from Mi intención survives a fresh local cache', () async {
+    final server = SettingsServer();
+    final repository = ApiIntentionRepository(server.api, LocalContent(server.api));
+    const title = 'Tratarme con más paciencia';
+    await repository.saveSelection(
+      const IntentionSelection(categoryId: 'bienestar', title: title),
+    );
+    expect(server.intention!['statement_kind'], 'preset');
+    expect(server.intention!['statement_key'], intentionPresetKey('bienestar', title));
+    SharedPreferences.setMockInitialValues({});
+    final recovered = await ApiIntentionRepository(
+      server.api, LocalContent(server.api),
+    ).loadSelection();
+    expect(recovered?.title, title);
+  });
+
+  test('new onboarding rejects a draft from another profile', () async {
+    final server = SettingsServer();
+    await server.api.sessions.connect();
+    final draft = <String, dynamic>{
+      'profile_id': 'another-profile',
+      'frequency': 'calm',
+      'improvement_areas': ['focus'],
+      'time_zone': 'America/Santiago',
+      'guiding_intention': {
+        'category': 'enfoque',
+        'statement_key': intentionPresetKey('enfoque', intentionAreas[1].suggestions[0]),
+        'client_id': '2b53575d-4066-4c05-a347-f1611bd42e41',
+      },
+    };
+    await server.settings.prepareOnboarding(draft);
+    expect(await server.settings.pendingOnboarding(), isNull);
+    await expectLater(server.settings.saveOnboarding(draft), throwsA(isA<SessionRecoveryException>()));
+    expect(server.writes, isEmpty);
+  });
 
   test(
     'lost consent response is reconciled without granting another purpose',
@@ -315,10 +419,18 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final server = SettingsServer();
+      await server.api.sessions.connect();
       await server.settings.prepareOnboarding({
         'frequency': 'calm',
         'improvement_areas': ['rest'],
         'time_zone': 'America/Santiago',
+        'guiding_intention': {
+          'category': 'descanso',
+          'statement_key': intentionPresetKey(
+            'descanso', 'Dar espacio a mis momentos de descanso',
+          ),
+          'client_id': '2b53575d-4066-4c05-a347-f1611bd42e41',
+        },
       });
       await tester.pumpWidget(
         MaterialApp(
@@ -368,6 +480,8 @@ void main() {
       expect(find.text('Producto'), findsOneWidget);
       expect(server.consent.values, everyElement(isFalse));
       expect(server.preferences['max_per_24_hours'], 1);
+      expect(server.intentionActivations, 1);
+      expect(server.intention!['statement_kind'], 'preset');
       expect(tester.takeException(), isNull);
     },
   );

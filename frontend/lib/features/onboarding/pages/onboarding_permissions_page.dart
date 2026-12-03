@@ -7,7 +7,7 @@ import '../widgets/onboarding_progress.dart';
 
 enum EunoraPermissionType { appUsage, notifications, calendar }
 
-enum EunoraPermissionStatus { granted, pending, notConnected }
+enum EunoraPermissionStatus { granted, pending, notConnected, unavailable }
 
 typedef EunoraPermissionRequester = Future<EunoraPermissionStatus?> Function(
   EunoraPermissionType permission,
@@ -73,6 +73,8 @@ class _EunoraOnboardingPermissionsPageState
     WidgetsBinding.instance.addObserver(this);
     if (widget.loadStatuses != null) {
       _statuses[EunoraPermissionType.appUsage] = EunoraPermissionStatus.pending;
+      _statuses[EunoraPermissionType.notifications] =
+          EunoraPermissionStatus.pending;
       _readStatuses();
     }
   }
@@ -95,7 +97,12 @@ class _EunoraOnboardingPermissionsPageState
     try {
       final statuses = await loader();
       if (!mounted || revision != _statusRevision) return;
-      setState(() => _statuses.addAll(statuses));
+      setState(() {
+        _statuses[EunoraPermissionType.appUsage] =
+            statuses[EunoraPermissionType.appUsage] ?? EunoraPermissionStatus.pending;
+        _statuses[EunoraPermissionType.notifications] =
+            statuses[EunoraPermissionType.notifications] ?? EunoraPermissionStatus.pending;
+      });
     } catch (_) {
       if (!mounted || revision != _statusRevision) return;
       setState(() {
@@ -108,7 +115,10 @@ class _EunoraOnboardingPermissionsPageState
   }
 
   Future<void> _requestPermission(EunoraPermissionType permission) async {
-    if (_requestingPermission != null) return;
+    if (_requestingPermission != null ||
+        _statuses[permission] == EunoraPermissionStatus.unavailable) {
+      return;
+    }
 
     final currentStatus = _statuses[permission]!;
     final requester = widget.onPermissionRequested;
@@ -322,8 +332,8 @@ class _EunoraOnboardingPermissionsPageState
                           SizedBox(
                             width: 312,
                             child: Text(
-                              'Eunora puede pedir algunos permisos para acompañarte mejor.\n'
-                              'Puedes cambiarlos después.',
+                              'Estos permisos pertenecen a tu teléfono. Puedes continuar sin concederlos. '
+                              'Después elegirás qué datos compartir con Eunora.',
                               textAlign: TextAlign.center,
                               style: EunoraTypography.bodyStyle.copyWith(
                                 color: secondary,
@@ -337,7 +347,7 @@ class _EunoraOnboardingPermissionsPageState
                             background: const Color(0xFFF3F7FD),
                             border: const Color(0xFFA9C8F2),
                             title: 'Uso de apps',
-                            description: 'Compara tu tiempo en pantalla y tus momentos de foco.',
+                            description: 'Observa el uso de otras apps durante el enfoque.',
                             status: _statuses[EunoraPermissionType.appUsage]!,
                             iconBackground: const Color(0xFFE7F0FC),
                             iconColor: EunoraTokens.blue600,
@@ -513,6 +523,12 @@ _PermissionStatusStyle _permissionStatusStyle(EunoraPermissionStatus status) {
       color: Color(0xFFA8792F),
       iconPath: 'assets/icons/status/pending.png',
     ),
+    EunoraPermissionStatus.unavailable => const _PermissionStatusStyle(
+      label: 'No disponible',
+      background: Color(0xFFE9EDF2),
+      color: Color(0xFF5F708F),
+      iconPath: 'assets/icons/status/issue.png',
+    ),
     EunoraPermissionStatus.notConnected => const _PermissionStatusStyle(
       label: 'No conectado',
       background: Color(0xFFFFD6DE),
@@ -597,8 +613,11 @@ class _PermissionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final compact = height < 100;
     final statusStyle = _permissionStatusStyle(status);
+    final unavailable = status == EunoraPermissionStatus.unavailable;
     final actionLabel = status == EunoraPermissionStatus.granted
         ? 'Cambiar'
+        : unavailable
+        ? 'No aplica'
         : 'Permitir';
 
     return Semantics(
@@ -613,7 +632,7 @@ class _PermissionCard extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           key: Key('permission-card-${permission.name}'),
-          onTap: isBusy ? null : onPressed,
+          onTap: isBusy || unavailable ? null : onPressed,
           child: Container(
             constraints: BoxConstraints(minHeight: height),
             width: double.infinity,

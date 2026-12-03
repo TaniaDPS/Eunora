@@ -151,7 +151,7 @@ class _PermissionsCard extends StatelessWidget {
         _PermissionItem(
           title: 'Uso de apps',
           subtitle: apiMode
-              ? 'Permiso Android; consentimiento separado'
+              ? 'Acceso al uso durante el enfoque; autorización de datos aparte'
               : 'Tiempo en pantalla y patrones',
           value: usagePermission,
           onChanged: onUsageChanged,
@@ -163,13 +163,15 @@ class _PermissionsCard extends StatelessWidget {
           value: notificationsPermission,
           onChanged: onNotificationsChanged,
         ),
-        const Divider(height: 1, color: EunoraTokens.border),
-        _PermissionItem(
-          title: 'Calendario',
-          subtitle: apiMode ? 'Aún no disponible' : 'Solo para ajustar tu día',
-          value: calendarPermission,
-          onChanged: onCalendarChanged,
-        ),
+        if (!apiMode) ...[
+          const Divider(height: 1, color: EunoraTokens.border),
+          _PermissionItem(
+            title: 'Calendario',
+            subtitle: 'Solo para ajustar tu día',
+            value: calendarPermission,
+            onChanged: onCalendarChanged,
+          ),
+        ],
       ],
     ),
   );

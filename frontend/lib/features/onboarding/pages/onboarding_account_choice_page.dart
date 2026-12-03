@@ -73,7 +73,7 @@ class EunoraOnboardingAccountChoicePage extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         const Center(
-                          child: EunoraOnboardingProgress(currentStep: 5),
+                          child: EunoraOnboardingProgress(currentStep: 6),
                         ),
                         SizedBox(height: compact ? 14 : 19),
                         Text(

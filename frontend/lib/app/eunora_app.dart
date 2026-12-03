@@ -10,6 +10,7 @@ import '../core/usage/usage_capture_widgets.dart';
 import '../core/usage/android_usage_capture.dart';
 import '../features/auth/auth.dart';
 import '../features/onboarding/onboarding.dart';
+import '../features/intentions/domain/intention_catalog.dart';
 import 'app_dependencies.dart';
 import 'eunora_shell.dart';
 import 'api_onboarding_gate.dart';
@@ -36,6 +37,7 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
   int _sessionRevision = 0;
   FocusSystemNotice? _focusNotice;
   EunoraAccompanimentPreferences? _accompaniment;
+  String? _onboardingIntentionId;
 
   Widget _product() {
     final base = EunoraShell(dependencies: dependencies);
@@ -241,10 +243,15 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
     },
   );
 
-  void _finishOnboarding(
+  Future<void> _finishOnboarding(
     BuildContext context,
     EunoraOnboardingAccountResult result,
-  ) {
+  ) async {
+    final selection = _accompaniment?.selection;
+    if (dependencies.api == null && selection != null) {
+      await dependencies.intentionRepository.saveSelection(selection);
+      if (!context.mounted) return;
+    }
     final name = result.displayName?.trim();
     if ((dependencies.api == null ||
             result.mode == EunoraAccountMode.anonymous) &&
@@ -257,25 +264,44 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
           ? dependencies.api!.sessions.accountEmail != null
           : result.mode != EunoraAccountMode.anonymous,
     );
+    _accompaniment = null;
+    _onboardingIntentionId = null;
     Navigator.of(context).pushAndRemoveUntil(
       eunoraOnboardingRoute(builder: (_) => _product()),
       (route) => false,
     );
   }
 
-  Future<void> _prepareAccountOnboarding() =>
-      ApiSettings(dependencies.api!).prepareOnboarding({
-        'frequency': _accompaniment?.frequency.name ?? 'balanced',
-        'improvement_areas': [
-          switch (_accompaniment?.intention) {
-            EunoraCareIntention.appTime => 'social_media_relationship',
-            EunoraCareIntention.sleep => 'rest',
-            EunoraCareIntention.emotions => 'wellbeing',
-            _ => 'focus',
-          },
-        ],
-        'time_zone': AppConfig.timeZone,
-      });
+  Future<void> _prepareAccountOnboarding() async {
+    final choice = _accompaniment;
+    final selection = choice?.selection;
+    // A recovery sign-in may not have visited onboarding at all. Preserve
+    // its original preference defaults without inventing a personal intention.
+    final key = selection == null
+        ? null
+        : intentionPresetKey(selection.categoryId, selection.title);
+    if (selection != null && key == null) {
+      throw StateError('Elige una intención válida.');
+    }
+    await ApiSettings(dependencies.api!).prepareOnboarding({
+      'frequency': choice?.frequency.name ?? 'balanced',
+      'improvement_areas': [
+        switch (choice?.intention) {
+          EunoraCareIntention.appTime => 'social_media_relationship',
+          EunoraCareIntention.sleep => 'rest',
+          EunoraCareIntention.emotions => 'wellbeing',
+          _ => 'focus',
+        },
+      ],
+      'time_zone': AppConfig.timeZone,
+      if (selection != null)
+        'guiding_intention': {
+          'category': selection.categoryId,
+          'statement_key': key,
+          'client_id': _onboardingIntentionId ??= newClientId(),
+        },
+    });
+  }
 
   Future<void> _openSignIn(BuildContext context, {bool replace = false}) async {
     final api = dependencies.api;
@@ -311,20 +337,7 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
         onConnectWithName: dependencies.api == null
             ? null
             : (name) async {
-                final choice = _accompaniment;
-                await ApiSettings(dependencies.api!).prepareOnboarding({
-                  'frequency': choice?.frequency.name ?? 'balanced',
-                  'improvement_areas': [
-                    switch (choice?.intention) {
-                      EunoraCareIntention.appTime =>
-                        'social_media_relationship',
-                      EunoraCareIntention.sleep => 'rest',
-                      EunoraCareIntention.emotions => 'wellbeing',
-                      _ => 'focus',
-                    },
-                  ],
-                  'time_zone': AppConfig.timeZone,
-                });
+                await _prepareAccountOnboarding();
                 await dependencies.api!.sessions.connect();
                 dependencies.userStore.setDisplayName(name);
               },
@@ -397,9 +410,12 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
       eunoraOnboardingRoute<void>(
         builder: (pageContext) => EunoraOnboardingAccompanimentPage(
           showEmotionLogging: dependencies.api == null,
+          initialPreferences: _accompaniment,
+          onPreferencesChanged: (preferences) => _accompaniment = preferences,
           onBack: () => Navigator.of(pageContext).pop(),
           onFinished: (pageContext, preferences) {
             _accompaniment = preferences;
+            _onboardingIntentionId = newClientId();
             _openAccountChoice(pageContext);
           },
         ),
@@ -413,13 +429,15 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
       const AndroidUsageCapture().status(),
       const AndroidReminders().status(),
     ]);
+    EunoraPermissionStatus status(Object? value) => switch (value) {
+      'granted' => EunoraPermissionStatus.granted,
+      'unsupported' => EunoraPermissionStatus.unavailable,
+      'denied' => EunoraPermissionStatus.notConnected,
+      _ => EunoraPermissionStatus.pending,
+    };
     return {
-      EunoraPermissionType.appUsage: states[0]['permission'] == 'granted'
-          ? EunoraPermissionStatus.granted
-          : EunoraPermissionStatus.pending,
-      EunoraPermissionType.notifications: states[1]['permission'] == 'granted'
-          ? EunoraPermissionStatus.granted
-          : EunoraPermissionStatus.pending,
+      EunoraPermissionType.appUsage: status(states[0]['permission']),
+      EunoraPermissionType.notifications: status(states[1]['permission']),
     };
   }
 
@@ -449,7 +467,7 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
           onPermissionRequested: dependencies.api == null
               ? null
               : _requestDevicePermission,
-          showCalendar: dependencies.api == null,
+          showCalendar: false,
         ),
       ),
     );

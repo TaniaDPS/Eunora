@@ -148,6 +148,43 @@ void main() {
     return (h, server, settings, platform, upload);
   }
 
+  test('mixed categories are queued after five observed minutes', () async {
+    final (_, server, _, platform, upload) = await setup();
+    final start = server.time.subtract(const Duration(minutes: 5));
+    platform.windows = [
+      window(start),
+      window(start.add(const Duration(minutes: 1))),
+      window(start.add(const Duration(minutes: 2)), category: 'video'),
+      window(start.add(const Duration(minutes: 3)), category: 'communication'),
+      window(start.add(const Duration(minutes: 4))),
+    ];
+    platform.windows.last['categories'] = [
+      {'category': 'video', 'duration_ms': 30000, 'opening_count': 1},
+      {'category': 'communication', 'duration_ms': 30000, 'opening_count': 1},
+    ];
+    await upload.refresh();
+    expect(server.bodies, hasLength(1));
+    expect(upload.snapshot['pending'], 2);
+    for (var i = 0; i < 2; i++) {
+      server.time = server.time.add(UsageMetricUploader.spacing);
+      await upload.refresh();
+    }
+    final bodies = server.bodies.map((raw) => jsonDecode(raw) as Json).toList();
+    expect(
+      {
+        for (final b in bodies)
+          b['observed_category']: b['observed_duration_seconds'],
+      },
+      {'social': 120, 'video': 90, 'communication': 90},
+    );
+    expect(bodies.map((b) => b['window_start']).toSet(), hasLength(1));
+    expect(bodies.map((b) => b['window_end']).toSet(), hasLength(1));
+    expect(bodies.every((b) => b['coverage_complete'] == true), isTrue);
+    expect(upload.snapshot['pending'], 0);
+    await upload.refresh();
+    expect(server.bodies, hasLength(3));
+  });
+
   test('continuous deviation survives a subsecond start and reaches 300 real seconds', () async {
     final (_, server, _, platform, upload) = await setup();
     final first = platform.windows.first;

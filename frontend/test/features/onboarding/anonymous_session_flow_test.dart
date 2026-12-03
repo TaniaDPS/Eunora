@@ -144,8 +144,14 @@ void main() {
       await tester.ensureVisible(permissionNext);
       await tester.tap(permissionNext);
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Continuar'));
-      await tester.tap(find.text('Continuar'));
+      final statement = find.byKey(const Key('onboarding-statement-1'));
+      await tester.ensureVisible(statement);
+      await tester.tap(statement);
+      await tester.pumpAndSettle();
+      final next = find.byKey(const Key('accompaniment-continue-button'));
+      await tester.tap(next);
+      await tester.pumpAndSettle();
+      await tester.tap(next);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('account-choice-create')), findsOneWidget);
       expect(server.profiles, isEmpty);

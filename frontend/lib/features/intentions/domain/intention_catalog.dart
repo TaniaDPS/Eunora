@@ -66,3 +66,52 @@ IntentionArea? findIntentionArea(String id) {
   }
   return null;
 }
+
+/// Stable public identifiers for the existing catalog. Never reuse a key for
+/// a different statement. Older clients may still return custom_local rows.
+const intentionPresetKeys = <String, List<String>>{
+  'redes': [
+    'eunora.social_media.mindful_use.v1',
+    'eunora.social_media.care_for_time.v1',
+    'eunora.social_media.disconnect_to_rest.v1',
+  ],
+  'enfoque': [
+    'eunora.focus_study.one_thing.v1',
+    'eunora.focus_study.calm_attention.v1',
+    'eunora.focus_study.respect_focus_time.v1',
+  ],
+  'descanso': [
+    'eunora.rest.make_space.v1',
+    'eunora.rest.recover_energy.v1',
+    'eunora.rest.without_pressure.v1',
+  ],
+  'organizacion': [
+    'eunora.organization_goals.without_pressure.v1',
+    'eunora.organization_goals.step_by_step.v1',
+    'eunora.organization_goals.priorities.v1',
+  ],
+  'bienestar': [
+    'eunora.emotional_wellbeing.listen_to_feelings.v1',
+    'eunora.emotional_wellbeing.patience.v1',
+    'eunora.emotional_wellbeing.without_comparison.v1',
+  ],
+};
+
+const intentionApiAreas = <String, String>{
+  'redes': 'social_media',
+  'enfoque': 'focus_study',
+  'descanso': 'rest',
+  'organizacion': 'organization_goals',
+  'bienestar': 'emotional_wellbeing',
+};
+
+String? intentionPresetKey(String categoryId, String? title) {
+  final area = findIntentionArea(categoryId);
+  final index = area?.suggestions.indexOf(title ?? '') ?? -1;
+  return index < 0 ? null : intentionPresetKeys[categoryId]![index];
+}
+
+String? intentionPresetTitle(String categoryId, String? key) {
+  final index = intentionPresetKeys[categoryId]?.indexOf(key ?? '') ?? -1;
+  return index < 0 ? null : findIntentionArea(categoryId)!.suggestions[index];
+}

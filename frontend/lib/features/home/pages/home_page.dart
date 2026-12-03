@@ -471,9 +471,14 @@ class _EunoraHomePageState extends State<EunoraHomePage>
               builder: (context, constraints) {
                 final width = constraints.maxWidth;
                 final scale = width / 360;
-                final canvasHeight = activities.isEmpty
+                final intentionHeight = _intentionCardHeight(
+                  context,
+                  dashboard.currentIntention,
+                );
+                final canvasHeight = (activities.isEmpty
                     ? 549.0
-                    : 445.0 + activities.length * 54.0 + 22.0;
+                    : 445.0 + activities.length * 54.0 + 22.0) +
+                    intentionHeight - 96;
 
                 return Stack(
                   fit: StackFit.expand,
@@ -505,7 +510,11 @@ class _EunoraHomePageState extends State<EunoraHomePage>
                                     child: SizedBox(
                                       width: 360,
                                       height: canvasHeight,
-                                      child: _homeCanvas(dashboard, activities),
+                                      child: _homeCanvas(
+                                        dashboard,
+                                        activities,
+                                        intentionHeight,
+                                      ),
                                     ),
                                   ),
                                 ),
