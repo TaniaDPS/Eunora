@@ -1,9 +1,11 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/theme/eunora_typography.dart';
 import '../domain/auth_account_models.dart';
 import '../widgets/auth_account_widgets.dart';
+import 'email_code_page.dart';
 
 class EunoraOnboardingCreateAccountPage extends StatefulWidget {
   const EunoraOnboardingCreateAccountPage({
@@ -14,10 +16,14 @@ class EunoraOnboardingCreateAccountPage extends StatefulWidget {
     required this.onAnonymous,
     this.onGoogleSignIn,
     this.onRegister,
+    this.emailSessions,
+    this.beforeEmailVerification,
     this.initialDisplayName,
   });
 
   final String? initialDisplayName;
+  final AnonymousSessions? emailSessions;
+  final Future<void> Function()? beforeEmailVerification;
   final VoidCallback? onBack;
   final ValueChanged<EunoraOnboardingAccountResult> onFinished;
   final VoidCallback onSignIn;
@@ -40,14 +46,28 @@ class _EunoraOnboardingCreateAccountPageState
   final _passwordController = TextEditingController();
   final _confirmController = TextEditingController();
 
+  late final TapGestureRecognizer _privacyLink = TapGestureRecognizer()
+    ..onTap = () {
+      if (!_busy) showEunoraPrivacyInformation(context);
+    };
+  late final TapGestureRecognizer _termsLink = TapGestureRecognizer()
+    ..onTap = () {
+      if (!_busy) showEunoraTermsInformation(context);
+    };
+
   bool _acceptedTerms = false;
   bool _busy = false;
   bool _showPassword = false;
   bool _showConfirmation = false;
   String? _error;
 
+  bool get _showGoogle =>
+      widget.onGoogleSignIn != null || widget.onRegister == null;
+
   @override
   void dispose() {
+    _privacyLink.dispose();
+    _termsLink.dispose();
     _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
@@ -78,7 +98,7 @@ class _EunoraOnboardingCreateAccountPageState
     } else if (password != confirmation) {
       validationError = 'Las contraseñas no coinciden.';
     } else if (!_acceptedTerms) {
-      validationError = 'Acepta la política de privacidad para continuar.';
+      validationError = 'Acepta la política de privacidad y los términos de uso para continuar.';
     }
 
     if (validationError != null) {
@@ -91,6 +111,29 @@ class _EunoraOnboardingCreateAccountPageState
       _error = null;
     });
     try {
+      final sessions = widget.emailSessions;
+      if (sessions != null) {
+        await widget.beforeEmailVerification?.call();
+        final status = await sessions.emailVerificationStatus();
+        if (!mounted) return;
+        if (status.enabled) {
+          final owner = sessions.profileId!;
+          final verified = await Navigator.of(context).push<bool>(
+            MaterialPageRoute<bool>(
+              builder: (_) => EunoraEmailCodePage(
+                sessions: sessions,
+                email: email,
+                expectedProfileId: owner,
+              ),
+            ),
+          );
+          if (!mounted) return;
+          if (verified != true) {
+            setState(() => _busy = false);
+            return;
+          }
+        }
+      }
       await widget.onRegister?.call(name, email, password);
     } catch (error) {
       if (mounted) {
@@ -158,26 +201,6 @@ class _EunoraOnboardingCreateAccountPageState
     }
   }
 
-  void _showLegalInformation() {
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Privacidad y términos'),
-        content: Text(
-          widget.onRegister != null
-              ? 'El apodo del perfil anónimo se queda en este dispositivo. Al crear una cuenta, Eunora guarda tu nombre y tu correo para identificarte y vincular este perfil. Esto no activa otras opciones por sí solo. Los títulos y notas privados permanecen en este dispositivo.'
-              : 'Esta pantalla deja preparado el consentimiento para la integración real. Por ahora la creación de cuenta se simula localmente.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Entendido'),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return EunoraAccountBackdrop(
@@ -229,71 +252,73 @@ class _EunoraOnboardingCreateAccountPageState
                     ),
                   ),
                   SizedBox(height: compact ? 22 : 34),
-                  SizedBox(
-                    height: 50,
-                    child: OutlinedButton(
-                      key: const Key('create-google'),
-                      onPressed: _busy ? null : _finishWithGoogle,
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        foregroundColor: EunoraAccountColors.title,
-                        side: const BorderSide(
-                          color: EunoraAccountColors.border,
-                        ),
-                        backgroundColor: Colors.white.withValues(alpha: 0.92),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        textStyle: EunoraTypography.bodyStyle.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: Image.asset(
-                              'assets/icons/external/google.png',
-                              width: 24,
-                              height: 24,
-                              filterQuality: FilterQuality.high,
-                            ),
+                  if (_showGoogle) ...[
+                    SizedBox(
+                      height: 50,
+                      child: OutlinedButton(
+                        key: const Key('create-google'),
+                        onPressed: _busy ? null : _finishWithGoogle,
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          foregroundColor: EunoraAccountColors.title,
+                          side: const BorderSide(
+                            color: EunoraAccountColors.border,
                           ),
-                          const Center(child: Text('Continuar con Google')),
-                        ],
+                          backgroundColor: Colors.white.withValues(alpha: 0.92),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          textStyle: EunoraTypography.bodyStyle.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: Image.asset(
+                                'assets/icons/external/google.png',
+                                width: 24,
+                                height: 24,
+                                filterQuality: FilterQuality.high,
+                              ),
+                            ),
+                            const Center(child: Text('Continuar con Google')),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 18),
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Divider(color: EunoraAccountColors.border),
-                      ),
-                      Expanded(
-                        flex: 5,
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: constraints.maxWidth < 340 ? 6 : 12,
-                          ),
-                          child: Text(
-                            constraints.maxWidth < 340
-                                ? 'o usa tu correo'
-                                : 'o crea tu cuenta con tu correo',
-                            textAlign: TextAlign.center,
-                            style: EunoraTypography.captionStyle.copyWith(
-                              color: EunoraAccountColors.secondary,
+                    const SizedBox(height: 18),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Divider(color: EunoraAccountColors.border),
+                        ),
+                        Expanded(
+                          flex: 5,
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: constraints.maxWidth < 340 ? 6 : 12,
+                            ),
+                            child: Text(
+                              constraints.maxWidth < 340
+                                  ? 'o usa tu correo'
+                                  : 'o crea tu cuenta con tu correo',
+                              textAlign: TextAlign.center,
+                              style: EunoraTypography.captionStyle.copyWith(
+                                color: EunoraAccountColors.secondary,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      const Expanded(
-                        child: Divider(color: EunoraAccountColors.border),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
+                        const Expanded(
+                          child: Divider(color: EunoraAccountColors.border),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                  ],
                   EunoraAccountField(
                     fieldKey: const Key('create-name'),
                     controller: _nameController,
@@ -349,78 +374,84 @@ class _EunoraOnboardingCreateAccountPageState
                     ),
                   ),
                   const SizedBox(height: 14),
-                  InkWell(
-                    key: const Key('create-consent'),
-                    onTap: _busy
-                        ? null
-                        : () =>
-                              setState(() => _acceptedTerms = !_acceptedTerms),
-                    borderRadius: BorderRadius.circular(8),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 3),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          AnimatedContainer(
-                            duration: const Duration(milliseconds: 150),
-                            width: 20,
-                            height: 20,
-                            decoration: BoxDecoration(
-                              color: _acceptedTerms
-                                  ? EunoraAccountColors.tealButton
-                                  : Colors.white.withValues(alpha: 0.9),
-                              border: Border.all(
-                                color: _acceptedTerms
-                                    ? EunoraAccountColors.tealButton
-                                    : EunoraAccountColors.border,
-                              ),
-                              borderRadius: BorderRadius.circular(5),
-                            ),
-                            child: _acceptedTerms
-                                ? const Icon(
-                                    Icons.check_rounded,
-                                    size: 15,
-                                    color: Colors.white,
-                                  )
-                                : null,
-                          ),
-                          const SizedBox(width: 9),
-                          Expanded(
-                            child: GestureDetector(
-                              onLongPress: _showLegalInformation,
-                              child: Text.rich(
-                                TextSpan(
-                                  text: 'Acepto la ',
-                                  children: [
-                                    TextSpan(
-                                      text: 'política de privacidad',
-                                      style: EunoraTypography.bodyStyle
-                                          .copyWith(
-                                            color: EunoraAccountColors.purple,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                    ),
-                                    TextSpan(text: ' y los '),
-                                    TextSpan(
-                                      text: 'términos de uso',
-                                      style: EunoraTypography.bodyStyle
-                                          .copyWith(
-                                            color: EunoraAccountColors.purple,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                    ),
-                                    TextSpan(text: '.'),
-                                  ],
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Semantics(
+                        checked: _acceptedTerms,
+                        label: 'Acepto la política de privacidad y los términos de uso',
+                        child: InkWell(
+                          key: const Key('create-consent'),
+                          onTap: _busy
+                              ? null
+                              : () => setState(
+                                  () => _acceptedTerms = !_acceptedTerms,
                                 ),
-                                style: EunoraTypography.captionStyle.copyWith(
-                                  color: EunoraAccountColors.secondary,
+                          borderRadius: BorderRadius.circular(8),
+                          child: SizedBox(
+                            width: 44,
+                            height: 44,
+                            child: Center(
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 150),
+                                width: 20,
+                                height: 20,
+                                decoration: BoxDecoration(
+                                  color: _acceptedTerms
+                                      ? EunoraAccountColors.tealButton
+                                      : Colors.white.withValues(alpha: 0.9),
+                                  border: Border.all(
+                                    color: _acceptedTerms
+                                        ? EunoraAccountColors.tealButton
+                                        : EunoraAccountColors.border,
+                                  ),
+                                  borderRadius: BorderRadius.circular(5),
                                 ),
+                                child: _acceptedTerms
+                                    ? const Icon(
+                                        Icons.check_rounded,
+                                        size: 15,
+                                        color: Colors.white,
+                                      )
+                                    : null,
                               ),
                             ),
                           ),
-                        ],
+                        ),
                       ),
-                    ),
+                      Expanded(
+                        child: Text.rich(
+                          TextSpan(
+                            text: 'Acepto la ',
+                            children: [
+                              TextSpan(
+                                text: 'política de privacidad',
+                                recognizer: _busy ? null : _privacyLink,
+                                style: EunoraTypography.captionStyle.copyWith(
+                                  color: EunoraAccountColors.teal,
+                                  fontWeight: FontWeight.w600,
+                                  decoration: TextDecoration.underline,
+                                ),
+                              ),
+                              const TextSpan(text: ' y los '),
+                              TextSpan(
+                                text: 'términos de uso',
+                                recognizer: _busy ? null : _termsLink,
+                                style: EunoraTypography.captionStyle.copyWith(
+                                  color: EunoraAccountColors.teal,
+                                  fontWeight: FontWeight.w600,
+                                  decoration: TextDecoration.underline,
+                                ),
+                              ),
+                              const TextSpan(text: '.'),
+                            ],
+                          ),
+                          style: EunoraTypography.captionStyle.copyWith(
+                            color: EunoraAccountColors.secondary,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   if (_error != null) ...[
                     const SizedBox(height: 8),

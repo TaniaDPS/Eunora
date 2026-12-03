@@ -4,7 +4,7 @@ Generado desde `app.main.app.openapi()`. No editar manualmente.
 Regenerar: `python -m scripts.export_api_inventory`.
 Comprobar sin escribir: `python -m scripts.export_api_inventory --check`.
 
-Operaciones: **93**. Autenticación requerida: **88**. Públicas: **4**. Autenticación opcional: **1**.
+Operaciones: **99**. Autenticación requerida: **91**. Públicas: **7**. Autenticación opcional: **1**.
 
 Solo incluye operaciones publicadas en OpenAPI. `/metrics` es una ruta operativa
 adicional con autenticación propia, excluida del esquema; documentación y rutas
@@ -26,9 +26,15 @@ Este inventario no acredita integración Android ni porcentaje de la aplicación
 | POST | `/api/v1/agenda/replanning/preview` | Requerida | 200, 401, 404, 409, 422, 429, 503 | `preview_api_v1_agenda_replanning_preview_post` |
 | GET | `/api/v1/agenda/unscheduled` | Requerida | 200, 401, 422 | `unscheduled_api_v1_agenda_unscheduled_get` |
 | GET | `/api/v1/analytics/report` | Requerida | 200, 401, 422 | `read_report_api_v1_analytics_report_get` |
+| POST | `/api/v1/auth/email-verification/confirm` | Requerida | 200, 401, 409, 422, 429, 503 | `email_verification_confirm_api_v1_auth_email_verification_confirm_post` |
+| POST | `/api/v1/auth/email-verification/request` | Requerida | 202, 401, 409, 422, 429, 503 | `email_verification_request_api_v1_auth_email_verification_request_post` |
+| GET | `/api/v1/auth/email-verification/status` | Requerida | 200, 401, 409, 422, 429, 503 | `email_verification_status_api_v1_auth_email_verification_status_get` |
 | POST | `/api/v1/auth/google` | Opcional | 200, 401, 409, 422, 429, 503 | `google_api_v1_auth_google_post` |
 | POST | `/api/v1/auth/login` | Pública | 200, 401, 409, 422, 429, 503 | `login_api_v1_auth_login_post` |
 | GET | `/api/v1/auth/me` | Requerida | 200, 401, 404, 429, 503 | `me_api_v1_auth_me_get` |
+| POST | `/api/v1/auth/password-reset/confirm` | Pública | 200, 401, 409, 422, 429, 503 | `password_reset_confirm_api_v1_auth_password_reset_confirm_post` |
+| POST | `/api/v1/auth/password-reset/request` | Pública | 202, 401, 409, 422, 429, 503 | `password_reset_request_api_v1_auth_password_reset_request_post` |
+| POST | `/api/v1/auth/password-reset/verify` | Pública | 200, 401, 409, 422, 429, 503 | `password_reset_verify_api_v1_auth_password_reset_verify_post` |
 | POST | `/api/v1/auth/register` | Requerida | 201, 401, 409, 422, 429, 503 | `register_api_v1_auth_register_post` |
 | GET | `/api/v1/catalog/labels` | Requerida | 200, 401 | `labels_api_v1_catalog_labels_get` |
 | GET | `/api/v1/exercise-executions` | Requerida | 200, 401, 422 | `history_api_v1_exercise_executions_get` |

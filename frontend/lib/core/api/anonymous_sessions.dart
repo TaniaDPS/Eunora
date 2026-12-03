@@ -283,6 +283,90 @@ class AnonymousSessions extends ChangeNotifier {
         return profile['display_name'] as String;
       });
 
+  /// The older backend has no status endpoint. Preserve its registration flow.
+  Future<({bool enabled, bool verified, bool viaGoogle})>
+  emailVerificationStatus() => _serial(() async {
+    final token = await _checkedConnect();
+    try {
+      final result = await transport.send(
+        'GET',
+        'auth/email-verification/status',
+        token: token,
+      ) as Json;
+      if (result['enabled'] is! bool || result['verified'] is! bool) {
+        throw const ApiException(null, 'No pudimos comprobar el correo.');
+      }
+      return (
+        enabled: result['enabled'] as bool,
+        verified: result['verified'] as bool,
+        viaGoogle: result['via_google'] == true,
+      );
+    } on ApiException catch (error) {
+      if (error.status == 404) {
+        return (enabled: false, verified: false, viaGoogle: false);
+      }
+      rethrow;
+    }
+  });
+
+  // Do not use ApiClient.request here: a wrong code also returns HTTP 401,
+  // which must not invalidate the authenticated session.
+  Future<void> verifyEmailCode(
+    String email, {
+    required String expectedProfileId,
+    String? code,
+  }) => _serial(() async {
+    final token = await _checkedConnect();
+    if (_profileId != expectedProfileId) {
+      throw const SessionRecoveryException(
+        'El perfil cambió. Vuelve a iniciar este proceso.',
+      );
+    }
+    await transport.send(
+      'POST',
+      code == null
+          ? 'auth/email-verification/request'
+          : 'auth/email-verification/confirm',
+      token: token,
+      body: {'email': email, 'code': ?code},
+    );
+  });
+
+  Future<bool> requestPasswordReset(String email) async {
+    final result = await transport.send(
+      'POST',
+      'auth/password-reset/request',
+      body: {'email': email},
+    );
+    return result is Map &&
+        result['message'] == 'Enviamos un código a tu correo.';
+  }
+
+  Future<String> verifyPasswordReset(String email, String code) async {
+    final result = await transport.send(
+      'POST',
+      'auth/password-reset/verify',
+      body: {'email': email, 'code': code},
+    ) as Json;
+    final token = result['reset_token'];
+    if (token is! String || token.length != 43) {
+      throw const ApiException(null, 'No pudimos verificar el código.');
+    }
+    return token;
+  }
+
+  Future<void> confirmPasswordReset(
+    String email,
+    String resetToken,
+    String password,
+  ) async {
+    await transport.send(
+      'POST',
+      'auth/password-reset/confirm',
+      body: {'email': email, 'reset_token': resetToken, 'password': password},
+    );
+  }
+
   Future<void> registerAccount(
     String email,
     String password, {
@@ -459,7 +543,7 @@ class AnonymousSessions extends ChangeNotifier {
           _clearLoginCandidate(restored);
           await store.write(jsonEncode(restored));
         }
-        if (error.status == 401) {
+        if (error.status == 401 && error.code == null) {
           throw const ApiException(401, 'Correo o contraseña incorrectos.');
         }
         rethrow;

@@ -50,9 +50,28 @@ class Settings(BaseSettings):
     database_port: int = Field(default=5432, ge=1, le=65_535)
     db_echo: bool = False
     db_sslmode: Literal["disable", "verify-full"] = "disable"
-    expected_db_revision: str = "20261130_0025"
+    expected_db_revision: str = "20261203_0026"
 
     google_client_id: str = ""
+    email_auth_enabled: bool = False
+    auth_detailed_errors: bool = False
+    gmail_sender_email: str = ""
+    gmail_client_id: str = ""
+    gmail_client_secret: SecretStr = SecretStr("")
+    gmail_refresh_token: SecretStr = SecretStr("")
+    email_code_secret: SecretStr = SecretStr("")
+
+    @model_validator(mode="after")
+    def email_auth_configuration(self) -> Self:
+        if self.email_auth_enabled and (
+            not self.gmail_sender_email.strip()
+            or not self.gmail_client_id.strip()
+            or not self.gmail_client_secret.get_secret_value().strip()
+            or not self.gmail_refresh_token.get_secret_value().strip()
+            or not _safe_production_secret(self.email_code_secret.get_secret_value(), 32)
+        ):
+            raise ValueError("EMAIL_AUTH_ENABLED requires Gmail credentials and EMAIL_CODE_SECRET")
+        return self
 
     public_base_url: HttpUrl | None = None
     forwarded_allow_ips: str = ""

@@ -1,4 +1,4 @@
-from app.models.accounts import Account
+from app.models.accounts import Account, AccountVerificationCode
 from app.models.agenda import AgendaItem
 from app.models.agenda_planning import AgendaReplanApplication
 from app.models.entities import (
@@ -26,6 +26,7 @@ from app.models.wellbeing import WellbeingCheckIn
 
 __all__ = [
     "Account",
+    "AccountVerificationCode",
     "MessageCreationReceipt",
     "ProgressEvent",
     "WellbeingCheckIn",

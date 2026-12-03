@@ -239,4 +239,4 @@ def test_empty_installation_and_reupgrade_match_models(migration_database):
     command.upgrade(migration_database.config, "head")
     command.check(migration_database.config)
     with migration_database.engine.connect() as db:
-        assert db.scalar(sa.text("SELECT version_num FROM alembic_version")) == "20261130_0025"
+        assert db.scalar(sa.text("SELECT version_num FROM alembic_version")) == "20261203_0026"

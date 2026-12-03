@@ -4,6 +4,7 @@ import '../../../core/api/api_client.dart';
 import '../../../core/theme/eunora_typography.dart';
 import '../domain/auth_account_models.dart';
 import '../widgets/auth_account_widgets.dart';
+import 'email_code_page.dart';
 
 class EunoraOnboardingSignInPage extends StatefulWidget {
   const EunoraOnboardingSignInPage({
@@ -12,6 +13,7 @@ class EunoraOnboardingSignInPage extends StatefulWidget {
     required this.onFinished,
     this.onGoogleSignIn,
     this.onLogin,
+    this.emailSessions,
     this.onCreateAccount,
   });
 
@@ -20,6 +22,7 @@ class EunoraOnboardingSignInPage extends StatefulWidget {
   final EunoraGoogleSignInHandler? onGoogleSignIn;
   final Future<void> Function(String email, String password)? onLogin;
   final VoidCallback? onCreateAccount;
+  final AnonymousSessions? emailSessions;
 
   @override
   State<EunoraOnboardingSignInPage> createState() =>
@@ -33,6 +36,9 @@ class _EunoraOnboardingSignInPageState
   bool _obscurePassword = true;
   bool _busy = false;
   String? _error;
+
+  bool get _showGoogle =>
+      widget.onGoogleSignIn != null || widget.onLogin == null;
 
   @override
   void dispose() {
@@ -79,6 +85,37 @@ class _EunoraOnboardingSignInPageState
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _recoverPassword() async {
+    final sessions = widget.emailSessions;
+    if (sessions == null) {
+      await showEunoraAccountInformation(
+        context,
+        title: 'Recuperar contraseña',
+        paragraphs: const [
+          'La recuperación de contraseña no está disponible en este modo. No se enviará ningún correo.',
+          'Si creaste tu cuenta con Google, utiliza ese mismo método.',
+        ],
+      );
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    final recovered = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => EunoraEmailCodePage(
+          sessions: sessions,
+          email: _emailController.text.trim(),
+          resetPassword: true,
+        ),
+      ),
+    );
+    if (!mounted || recovered != true) return;
+    _passwordController.clear();
+    setState(() => _error = null);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Contraseña actualizada. Inicia sesión.')),
+    );
   }
 
   Future<void> _submitEmail() async {
@@ -176,71 +213,73 @@ class _EunoraOnboardingSignInPageState
                     ),
                   ),
                   SizedBox(height: compact ? 25 : 42),
-                  SizedBox(
-                    height: 50,
-                    child: OutlinedButton(
-                      key: const Key('sign-in-google'),
-                      onPressed: _busy ? null : _finishWithGoogle,
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        foregroundColor: EunoraAccountColors.title,
-                        side: const BorderSide(
-                          color: EunoraAccountColors.border,
-                        ),
-                        backgroundColor: Colors.white.withValues(alpha: 0.92),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        textStyle: EunoraTypography.bodyStyle.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: Image.asset(
-                              'assets/icons/external/google.png',
-                              width: 24,
-                              height: 24,
-                              filterQuality: FilterQuality.high,
-                            ),
+                  if (_showGoogle) ...[
+                    SizedBox(
+                      height: 50,
+                      child: OutlinedButton(
+                        key: const Key('sign-in-google'),
+                        onPressed: _busy ? null : _finishWithGoogle,
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          foregroundColor: EunoraAccountColors.title,
+                          side: const BorderSide(
+                            color: EunoraAccountColors.border,
                           ),
-                          const Center(child: Text('Continuar con Google')),
-                        ],
+                          backgroundColor: Colors.white.withValues(alpha: 0.92),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          textStyle: EunoraTypography.bodyStyle.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: Image.asset(
+                                'assets/icons/external/google.png',
+                                width: 24,
+                                height: 24,
+                                filterQuality: FilterQuality.high,
+                              ),
+                            ),
+                            const Center(child: Text('Continuar con Google')),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 18),
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Divider(color: EunoraAccountColors.border),
-                      ),
-                      Expanded(
-                        flex: 5,
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: constraints.maxWidth < 340 ? 6 : 12,
-                          ),
-                          child: Text(
-                            constraints.maxWidth < 340
-                                ? 'o usa tu correo'
-                                : 'o ingresa con tu correo',
-                            textAlign: TextAlign.center,
-                            style: EunoraTypography.captionStyle.copyWith(
-                              color: EunoraAccountColors.secondary,
+                    const SizedBox(height: 18),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Divider(color: EunoraAccountColors.border),
+                        ),
+                        Expanded(
+                          flex: 5,
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: constraints.maxWidth < 340 ? 6 : 12,
+                            ),
+                            child: Text(
+                              constraints.maxWidth < 340
+                                  ? 'o usa tu correo'
+                                  : 'o ingresa con tu correo',
+                              textAlign: TextAlign.center,
+                              style: EunoraTypography.captionStyle.copyWith(
+                                color: EunoraAccountColors.secondary,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      const Expanded(
-                        child: Divider(color: EunoraAccountColors.border),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
+                        const Expanded(
+                          child: Divider(color: EunoraAccountColors.border),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                  ],
                   EunoraAccountField(
                     fieldKey: const Key('sign-in-email-field'),
                     controller: _emailController,
@@ -267,6 +306,19 @@ class _EunoraOnboardingSignInPageState
                           : () => setState(
                               () => _obscurePassword = !_obscurePassword,
                             ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      key: const Key('sign-in-password-recovery'),
+                      onPressed: _busy ? null : _recoverPassword,
+                      style: TextButton.styleFrom(
+                        foregroundColor: EunoraAccountColors.teal,
+                        textStyle: EunoraTypography.secondaryStyle,
+                      ),
+                      child: const Text('¿Olvidaste tu contraseña?'),
                     ),
                   ),
                   if (_error != null) ...[

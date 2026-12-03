@@ -361,7 +361,10 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
       builder: (pageContext) => EunoraOnboardingSignInPage(
         onBack: () => Navigator.of(pageContext).pop(),
         onLogin: api?.sessions.loginAccount,
-        onGoogleSignIn: api == null ? null : () => _googleOnboarding(),
+        emailSessions: api?.sessions,
+        onGoogleSignIn: api == null || !GoogleAccountService.isAvailable
+            ? null
+            : () => _googleOnboarding(),
         onCreateAccount: () => _openCreateAccount(pageContext, replace: true),
         onFinished: (result) => _finishOnboarding(pageContext, result),
       ),
@@ -381,8 +384,9 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
             : (name) async {
                 final sessions = dependencies.api!.sessions;
                 final attempt = await sessions.stageNewProfileOnboarding();
-                if (attempt != null)
+                if (attempt != null) {
                   await _prepareAccountOnboarding(attempt: attempt);
+                }
                 await sessions.connect();
                 dependencies.userStore.setDisplayName(name);
               },
@@ -405,7 +409,7 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
             ? null
             : dependencies.userStore.savedDisplayName,
         onBack: () => Navigator.of(pageContext).pop(),
-        onGoogleSignIn: api == null
+        onGoogleSignIn: api == null || !GoogleAccountService.isAvailable
             ? null
             : () => _googleOnboarding(
                 linkCurrentProfile: true,
@@ -413,12 +417,22 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
                     ? null
                     : dependencies.userStore.savedDisplayName,
               ),
+        emailSessions: api?.sessions,
+        beforeEmailVerification: api == null
+            ? null
+            : () async {
+                final attempt = await api.sessions.stageNewProfileOnboarding();
+                if (attempt != null) {
+                  await _prepareAccountOnboarding(attempt: attempt);
+                }
+              },
         onRegister: api == null
             ? null
             : (name, email, password) async {
                 final attempt = await api.sessions.stageNewProfileOnboarding();
-                if (attempt != null)
+                if (attempt != null) {
                   await _prepareAccountOnboarding(attempt: attempt);
+                }
                 await api.sessions.registerAccount(
                   email,
                   password,

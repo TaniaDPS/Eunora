@@ -30,7 +30,7 @@ from tests.test_agenda import DAY, PATH, agenda_payload, planning_payload, seed_
 from tests.test_goals import goal_payload, task_payload
 
 pytestmark = pytest.mark.integration
-HEAD = "20261130_0025"
+HEAD = "20261203_0026"
 OLD_HEAD = "20261030_0010"
 
 

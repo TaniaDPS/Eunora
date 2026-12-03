@@ -56,6 +56,7 @@ void main() {
       find.byKey(const Key('create-confirm-password')),
       'eunora123',
     );
+    await tester.ensureVisible(find.byKey(const Key('create-consent')));
     await tester.tap(find.byKey(const Key('create-consent')));
     await tester.ensureVisible(find.byKey(const Key('create-submit')));
     await tester.tap(find.byKey(const Key('create-submit')));
@@ -83,6 +84,7 @@ void main() {
       find.byKey(const Key('sign-in-password-field')),
       'eunora123',
     );
+    await tester.ensureVisible(find.byKey(const Key('sign-in-submit')));
     await tester.tap(find.byKey(const Key('sign-in-submit')));
     await tester.pumpAndSettle();
 
