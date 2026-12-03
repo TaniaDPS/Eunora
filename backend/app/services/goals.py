@@ -4,11 +4,11 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import case, func, select
+from sqlalchemy import case, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError, ConflictError, NotFoundError
-from app.models import Goal, GoalTask
+from app.models import Goal, GoalTask, Habit, PersonalMessage
 from app.models.progress_events import ProgressEvent
 from app.schemas.goals import (
     GoalConfig,
@@ -166,8 +166,17 @@ async def update_goal(
 
 async def archive_goal(db: AsyncSession, profile_id: UUID, goal_id: UUID) -> None:
     goal = await owned_goal(db, profile_id, goal_id, lock=True)
+    now = datetime.now(UTC)
     if goal.archived_at is None:
-        goal.archived_at = datetime.now(UTC)
+        goal.archived_at = now
+    # Repeat the cleanup for goals archived before their dependents were unlinked.
+    for model in (Habit, PersonalMessage):
+        await db.execute(
+            update(model)
+            .where(model.profile_id == profile_id, model.goal_id == goal_id)
+            .values(goal_id=None, updated_at=now)
+            .execution_options(synchronize_session="fetch")
+        )
     await db.commit()
 
 

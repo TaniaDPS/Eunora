@@ -427,13 +427,15 @@ async def test_habit_relation_ownership_detach_history_and_legacy_fingerprint(h)
             )
         ]
         assert responses[0].status_code == 404
-    await h.client.delete(f"{PATH}/{gid}", headers=h.owner.headers)
+    archived = await h.client.delete(f"{PATH}/{gid}", headers=h.owner.headers)
+    assert archived.status_code == 204 and not archived.content
+    assert (await h.client.get(url, headers=h.owner.headers)).json()["goal_id"] is None
     assert (await h.client.patch(url, headers=h.owner.headers, json={"is_active": False})).json()[
         "goal_id"
-    ] == gid
-    assert (
-        await h.client.post("/api/v1/habits", headers=h.owner.headers, json=linked_body)
-    ).status_code == 200
+    ] is None
+    replay = await h.client.post("/api/v1/habits", headers=h.owner.headers, json=linked_body)
+    assert replay.status_code == 200 and replay.json()["id"] == created.json()["id"]
+    assert replay.json()["goal_id"] is None
     assert (
         await h.client.post(
             "/api/v1/habits", headers=h.owner.headers, json=habit_payload(goal_id=gid)

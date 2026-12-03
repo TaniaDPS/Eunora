@@ -79,10 +79,11 @@ custom_local desde preset requiere enviar también `label_key:null`.
 
 Los objetivos completados permiten tareas y cambios posteriores; terminar todas
 las tareas nunca completa ni reabre automáticamente un objetivo. Archivar conserva
-el estado, las tareas y los hábitos. Un objetivo archivado bloquea PATCH y nuevas
-tareas/relaciones; sus tareas también quedan congeladas. Una tarea archivada bloquea
-PATCH. Repetir DELETE de un recurso ya archivado devuelve 204, sin otro cambio.
-No hay desarchivo en esta entrega.
+el estado, las subtareas y los eventos de progreso. Las actividades de agenda
+vinculadas a sus subtareas conservan su relación y quedan fuera de los listados
+operativos. Un objetivo archivado bloquea PATCH y nuevas tareas o relaciones.
+Sus tareas se conservan para consulta histórica y quedan congeladas. Una tarea
+archivada bloquea PATCH. No hay desarchivo en esta entrega.
 
 ## Progreso e idempotencia
 
@@ -103,28 +104,40 @@ el recurso actual con el mismo ID, incluidos cambios posteriores, archivo y prog
 actual; no revierte PATCH ni crea tareas nuevas. Replay exacto ya existente sigue
 permitido si el objetivo se archivó. Una solicitud nueva sobre un archivado da 409.
 
-Las escrituras adquieren primero el lock de perfil y después objetivo y tarea,
-cuando corresponda. Hábitos comparten el mismo lock de perfil antes de validar la
-relación. Esto serializa creación, completar/reabrir, archivo y asociación por
-propietario. Unicidades y FK refuerzan las garantías; el manejador existente convierte
-IntegrityError en 409 genérico, sin SQL interno.
+Las escrituras adquieren primero el lock de perfil y después los recursos
+correspondientes. Hábitos y mensajes personales usan el mismo lock antes de
+validar la relación. Esto serializa creación, completar/reabrir, archivo y
+asociación por propietario. Unicidades y FK refuerzan las garantías. El manejador
+existente convierte IntegrityError en 409 genérico, sin SQL interno.
 
-## Relación opcional con hábitos
+## Archivado y relaciones opcionales
 
 POST y PATCH de `/api/v1/habits` aceptan `goal_id: UUID|null`; se devuelve también en
 detalle, listados y resumen de hábitos. Omitirlo al actualizar conserva el vínculo;
 enviar null lo elimina. Para un objetivo ajeno o inexistente, idéntico 404.
 
-Solo un objetivo propio no archivado permite una asociación nueva. Tras archivarlo,
-el vínculo existente puede conservarse o quitarse; enviar el mismo UUID ya vinculado
-o modificar otra propiedad del hábito no crea una relación nueva. No se borran
-hábitos ni realizaciones. Un hábito archivado sigue siendo inmutable conforme BE-S23.
+Solo un objetivo propio no archivado permite una asociación nueva. El DELETE
+del objetivo pone `goal_id` en null en todos sus hábitos y mensajes personales
+propios, incluso inactivos y hábitos previamente archivados. Cada recurso
+desvinculado actualiza su `updated_at`. Los estados, realizaciones, contenido,
+disparadores e intenciones de los mensajes se conservan. El archivado y las dos
+actualizaciones por conjunto comparten una transacción. Los filtros coinciden
+con los índices por perfil y objetivo de las dependencias.
+
+Repetir DELETE devuelve 204 y conserva el primer `archived_at`. Si quedan
+relaciones de un archivado realizado antes de BE-4, la misma solicitud las
+desvincula en ese momento. Los objetivos históricos sin otro DELETE conservan
+sus relaciones pendientes hasta que el propietario vuelva a solicitar el
+archivado. No hay conciliación masiva ni escritura al consultar el objetivo.
 
 Compatibilidad: goal_id omitido/null se excluye del payload canónico del fingerprint
 de hábitos, manteniendo exactamente BE-S23. Un UUID no nulo forma parte del payload
-original; cambiarlo en PATCH no modifica el fingerprint. Replay se comprueba antes
-de validar si el objetivo original ahora está archivado. Los hábitos no contribuyen
-al porcentaje de tareas y no existe acoplamiento de sus estados de finalización.
+original; cambiarlo en PATCH no modifica el fingerprint. Para hábitos y mensajes,
+un replay exacto devuelve el recurso con su vínculo actual antes de validar si el
+objetivo original ahora está archivado. El recibo de creación del mensaje se
+conserva, incluso si más adelante se elimina el mensaje por su propia ruta.
+Los hábitos no contribuyen al porcentaje de tareas y no existe acoplamiento
+de sus estados de finalización.
 
 ## Migración, verificación y límites
 
