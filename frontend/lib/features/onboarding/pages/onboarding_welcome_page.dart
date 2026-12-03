@@ -37,7 +37,11 @@ class EunoraOnboardingWelcomePage extends StatelessWidget {
           SafeArea(
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final compact = constraints.maxHeight < 680;
+                final compact = constraints.maxHeight < 820;
+                final artworkSize = math.min(
+                  280.0,
+                  math.max(120.0, constraints.maxHeight - 420),
+                );
                 final horizontalPadding = math
                     .min(32.0, math.max(16.0, constraints.maxWidth * 0.067))
                     .toDouble();
@@ -46,76 +50,105 @@ class EunoraOnboardingWelcomePage extends StatelessWidget {
                   padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
                   child: Column(
                     children: [
-                      SizedBox(height: compact ? 18 : 42),
-                      const EunoraOnboardingProgress(currentStep: 1),
-                      SizedBox(height: compact ? 12 : 20),
-                      Text(
-                        'PRIMERA VEZ EN EUNORA',
-                        textAlign: TextAlign.center,
-                        style: EunoraTypography.captionStyle.copyWith(
-                          color: _purple,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 0.1,
-                        ),
-                      ),
-                      SizedBox(height: compact ? 16 : 20),
                       Expanded(
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: 280,
-                              maxHeight: compact ? 245 : 280,
-                            ),
-                            child: const AspectRatio(
-                              aspectRatio: 1,
-                              child: _OnboardingArtwork(),
-                            ),
-                          ),
+                        child: LayoutBuilder(
+                          builder: (context, bodyConstraints) =>
+                              SingleChildScrollView(
+                                key: const Key('welcome-scroll'),
+                                physics: const ClampingScrollPhysics(),
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    minHeight: bodyConstraints.maxHeight,
+                                  ),
+                                  child: Column(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceEvenly,
+                                    children: [
+                                      SizedBox(height: compact ? 8 : 20),
+                                      const EunoraOnboardingProgress(
+                                        currentStep: 1,
+                                      ),
+                                      SizedBox(height: compact ? 12 : 20),
+                                      Text(
+                                        'PRIMERA VEZ EN EUNORA',
+                                        textAlign: TextAlign.center,
+                                        style: EunoraTypography.captionStyle
+                                            .copyWith(
+                                              color: _purple,
+                                              fontWeight: FontWeight.w600,
+                                              letterSpacing: 0.1,
+                                            ),
+                                      ),
+                                      SizedBox(height: compact ? 16 : 20),
+                                      Center(
+                                        child: SizedBox.square(
+                                          dimension: math.min(
+                                            artworkSize,
+                                            constraints.maxWidth -
+                                                2 * horizontalPadding,
+                                          ),
+                                          child: const _OnboardingArtwork(),
+                                        ),
+                                      ),
+                                      SizedBox(height: compact ? 4 : 6),
+                                      SizedBox(
+                                        width: 306,
+                                        child: Text(
+                                          'Vuelve a lo que importa para ti.',
+                                          textAlign: TextAlign.center,
+                                          style: EunoraTypography.pageTitleStyle
+                                              .copyWith(
+                                                color: _titleColor,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
+                                      ),
+                                      SizedBox(height: compact ? 10 : 16),
+                                      SizedBox(
+                                        width: 262,
+                                        child: Text(
+                                          'Eunora te ayuda a observar tu día, entender lo que necesitas y elegir con más intención',
+                                          textAlign: TextAlign.center,
+                                          style: EunoraTypography
+                                              .sectionTitleStyle
+                                              .copyWith(
+                                                color: _secondaryColor,
+                                                fontWeight: FontWeight.w400,
+                                              ),
+                                        ),
+                                      ),
+                                      SizedBox(height: compact ? 10 : 16),
+                                      Container(
+                                        width: 38,
+                                        height: 2,
+                                        decoration: BoxDecoration(
+                                          color: _secondaryColor.withValues(
+                                            alpha: 0.45,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            2,
+                                          ),
+                                        ),
+                                      ),
+                                      SizedBox(height: compact ? 10 : 14),
+                                      Text(
+                                        'Sin juicios. A tu ritmo.',
+                                        textAlign: TextAlign.center,
+                                        style: EunoraTypography
+                                            .sectionTitleStyle
+                                            .copyWith(
+                                              color: _secondaryColor,
+                                              fontWeight: FontWeight.w400,
+                                            ),
+                                      ),
+                                      const SizedBox(height: 8),
+                                    ],
+                                  ),
+                                ),
+                              ),
                         ),
                       ),
-                      SizedBox(height: compact ? 4 : 6),
-                      SizedBox(
-                        width: 306,
-                        child: Text(
-                          'Vuelve a lo que importa para ti.',
-                          textAlign: TextAlign.center,
-                          style: EunoraTypography.pageTitleStyle.copyWith(
-                            color: _titleColor,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      SizedBox(height: compact ? 10 : 16),
-                      SizedBox(
-                        width: 262,
-                        child: Text(
-                          'Eunora te ayuda a observar tu día, entender lo que necesitas y elegir con más intención',
-                          textAlign: TextAlign.center,
-                          style: EunoraTypography.sectionTitleStyle.copyWith(
-                            color: _secondaryColor,
-                            fontWeight: FontWeight.w400,
-                          ),
-                        ),
-                      ),
-                      SizedBox(height: compact ? 10 : 16),
-                      Container(
-                        width: 38,
-                        height: 2,
-                        decoration: BoxDecoration(
-                          color: _secondaryColor.withValues(alpha: 0.45),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                      SizedBox(height: compact ? 10 : 14),
-                      Text(
-                        'Sin juicios. A tu ritmo.',
-                        textAlign: TextAlign.center,
-                        style: EunoraTypography.sectionTitleStyle.copyWith(
-                          color: _secondaryColor,
-                          fontWeight: FontWeight.w400,
-                        ),
-                      ),
-                      SizedBox(height: compact ? 80 : 108),
+                      const SizedBox(height: 8),
                       SizedBox(
                         width: double.infinity,
                         height: 48,
@@ -133,7 +166,7 @@ class EunoraOnboardingWelcomePage extends StatelessWidget {
                           child: const Text('Comenzar'),
                         ),
                       ),
-                      SizedBox(height: compact ? 38 : 50),
+                      SizedBox(height: compact ? 12 : 20),
                     ],
                   ),
                 );

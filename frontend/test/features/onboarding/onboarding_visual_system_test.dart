@@ -1,5 +1,6 @@
 import 'package:eunora/features/onboarding/onboarding.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -100,5 +101,111 @@ void main() {
       ),
     );
     expect(background.fit, BoxFit.cover);
+  });
+  testWidgets('permisos combinados caben con la fuente real y botón fijo', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final loader = FontLoader('Inter')
+        ..addFont(rootBundle.load('assets/fonts/Inter.ttf'));
+      await loader.load();
+    });
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EunoraOnboardingPermissionsPage(
+          showCalendar: false,
+          showDataChoices: true,
+          loadStatuses: () async => {
+            EunoraPermissionType.appUsage: EunoraPermissionStatus.granted,
+            EunoraPermissionType.notifications: EunoraPermissionStatus.granted,
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final scroll = find.byKey(const Key('permissions-scroll'));
+    final footer = find.byKey(const Key('permissions-continue-button'));
+    final position = tester
+        .state<ScrollableState>(
+          find.descendant(of: scroll, matching: find.byType(Scrollable)),
+        )
+        .position;
+    expect(position.maxScrollExtent, 0);
+    final training = find.byKey(const Key('consent-model_training'));
+    expect(
+      tester.getRect(training).bottom,
+      lessThanOrEqualTo(tester.getRect(scroll).bottom),
+    );
+    expect(
+      tester.getRect(scroll).bottom,
+      lessThan(tester.getTopLeft(footer).dy),
+    );
+    expect(footer.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('el pie no se mueve ni cubre contenido con letra ampliada', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final pages = <(Widget, String, Finder)>[
+      (
+        const EunoraOnboardingWelcomePage(),
+        'welcome-scroll',
+        find.text('Comenzar'),
+      ),
+      (
+        const EunoraOnboardingFeaturesPage(),
+        'features-scroll',
+        find.byKey(const Key('features-continue-button')),
+      ),
+      (
+        const EunoraOnboardingPermissionsPage(
+          showCalendar: false,
+          showDataChoices: true,
+        ),
+        'permissions-scroll',
+        find.byKey(const Key('permissions-continue-button')),
+      ),
+      (
+        const EunoraOnboardingAccompanimentPage(showEmotionLogging: false),
+        'accompaniment-scroll',
+        find.byKey(const Key('accompaniment-continue-button')),
+      ),
+      (
+        EunoraOnboardingAccountChoicePage(
+          onCreateAccount: () {},
+          onSignIn: () {},
+          onContinueWithoutAccount: () {},
+        ),
+        'account-choice-scroll',
+        find.byKey(const Key('account-choice-anonymous')),
+      ),
+    ];
+    for (final (page, scrollKey, footer) in pages) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(320, 640),
+              textScaler: TextScaler.linear(1.3),
+            ),
+            child: page,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final scroll = find.byKey(Key(scrollKey));
+      final before = tester.getTopLeft(footer);
+      expect(tester.getRect(scroll).bottom, lessThanOrEqualTo(before.dy));
+      await tester.drag(scroll, const Offset(0, -500));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(footer), before);
+      expect(footer.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull, reason: scrollKey);
+    }
   });
 }

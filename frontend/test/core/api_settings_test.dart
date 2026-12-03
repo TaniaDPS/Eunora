@@ -6,6 +6,7 @@ import 'package:eunora/core/api/api_repositories.dart';
 import 'package:eunora/core/api/api_settings.dart';
 import 'package:eunora/core/api/local_content.dart';
 import 'package:eunora/features/intentions/domain/intention_repository.dart';
+import 'package:eunora/features/intentions/domain/intention_catalog.dart';
 import 'package:eunora/features/profile/pages/api_settings_page.dart';
 import 'package:eunora/features/profile/profile.dart'
     show EunoraProfileToggleRow;
@@ -34,17 +35,23 @@ class SettingsServer {
     'model_training': false,
   };
   final actions = <String, String>{};
+  final consentEvents = <String, Json>{};
   final stale = <String>{};
   final writes = <Json>[];
   List<String> areas = [];
   String version = 'consent-v1';
   bool loseConsentResponse = false;
   bool failPreferences = false;
+  bool versionedPreferences = false;
+  int areaWrites = 0;
+  String? preferenceIfMatch;
   bool offline = false;
   int? preferencesReadStatus;
   Future<void> Function()? beforeConsentRead;
   bool failConsentWrite = false;
   Json? intention;
+  bool loseIntentionResponse = false;
+  int intentionActivations = 0;
   late final api = ApiClient(
     transport,
     AnonymousSessions(transport, MemoryCredentials()),
@@ -82,6 +89,11 @@ class SettingsServer {
           throw http.ClientException('consent POST offline');
         }
         final body = jsonDecode(request.body) as Json;
+        final clientId = body['client_event_id'] as String?;
+        if (clientId != null && consentEvents.containsKey(clientId)) {
+          return json(consentEvents[clientId]);
+        }
+        if (clientId != null) consentEvents[clientId] = body;
         writes.add(body);
         final type = body['consent_type'] as String;
         actions[type] = body['action'] as String;
@@ -97,7 +109,15 @@ class SettingsServer {
         if (request.method == 'GET' && preferencesReadStatus != null) {
           return json({}, preferencesReadStatus!);
         }
+        if (versionedPreferences) {
+          preferences['updated_at'] = '2026-12-03T12:00:00Z';
+        }
         if (request.method == 'PATCH') {
+          preferenceIfMatch = request.headers['if-match'];
+          if (versionedPreferences &&
+              preferenceIfMatch != '"2026-12-03T12:00:00Z"') {
+            return json({}, 409);
+          }
           if (failPreferences) return json({}, 503);
           final body = jsonDecode(request.body) as Json;
           writes.add(body);
@@ -106,6 +126,8 @@ class SettingsServer {
         return json(preferences);
       }
       if (path.endsWith('/improvement-areas')) {
+        if (request.method == 'GET') return json({}, 405);
+        areaWrites++;
         areas = List<String>.from(
           (jsonDecode(request.body) as Json)['improvement_areas'] as List,
         );
@@ -115,8 +137,18 @@ class SettingsServer {
         return intention == null ? json({}, 404) : json(intention);
       }
       if (path.endsWith('/guiding-intentions')) {
-        intention = jsonDecode(request.body) as Json;
-        writes.add(intention!);
+        final body = jsonDecode(request.body) as Json;
+        if (intention?['client_guiding_intention_id'] ==
+            body['client_guiding_intention_id']) {
+          return json(intention, 200);
+        }
+        intentionActivations++;
+        intention = {...body, 'id': 'intention-$intentionActivations'};
+        writes.add(body);
+        if (loseIntentionResponse) {
+          loseIntentionResponse = false;
+          throw http.ClientException('activation response lost');
+        }
         return json(intention, 201);
       }
       throw StateError('unexpected $path');
@@ -126,6 +158,168 @@ class SettingsServer {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  Json dataDraft({String? owner, String? attempt, bool usage = true}) => {
+    'profile_id': ?owner,
+    'onboarding_attempt': ?attempt,
+    'frequency': 'calm',
+    'improvement_areas': ['focus'],
+    'time_zone': 'America/Santiago',
+    'consent_choices': {
+      for (final entry in ApiSettings.onboardingConsentVersions.entries)
+        entry.key: {
+          'granted': entry.key == 'usage_metrics_processing' && usage,
+          'notice_version': entry.value,
+          if (entry.key == 'usage_metrics_processing' && usage)
+            'client_event_id': '2b53575d-4066-4c05-a347-f1611bd42e41',
+        },
+    },
+  };
+
+  test('new-profile draft attaches only to its staged session', () async {
+    final server = SettingsServer();
+    final attempt = await server.api.sessions.stageNewProfileOnboarding();
+    expect(attempt, isNotNull);
+    await server.settings.prepareOnboarding(dataDraft(attempt: attempt));
+    expect(await server.settings.pendingOnboarding(), isNull);
+    await server.api.sessions.connect();
+    final pending = (await server.settings.pendingOnboarding())!;
+    expect(pending['profile_id'], 'profile');
+    await server.settings.finishPreparedOnboarding(pending);
+    expect(await server.settings.pendingOnboarding(), isNull);
+    expect(server.consent['usage_metrics_processing'], isTrue);
+    expect(server.consent['model_training'], isFalse);
+  });
+
+  test(
+    'automatic onboarding loads preference version before durable write',
+    () async {
+      final server = SettingsServer()..versionedPreferences = true;
+      final queue = DurableOperations(server.api);
+      addTearDown(queue.dispose);
+      await server.api.sessions.connect();
+      await server.settings.prepareOnboarding(dataDraft(owner: 'profile'));
+      await server.settings.finishPreparedOnboarding(
+        (await server.settings.pendingOnboarding())!,
+      );
+      expect(await server.settings.pendingOnboarding(), isNull);
+      expect(server.preferenceIfMatch, '"2026-12-03T12:00:00Z"');
+      expect(server.areaWrites, 1);
+      expect(server.consent['usage_metrics_processing'], isTrue);
+    },
+  );
+
+  test(
+    'recover old ONB02 blocked checkpoint without repeating confirmed writes',
+    () async {
+      final server = SettingsServer()..versionedPreferences = true;
+      final queue = DurableOperations(server.api);
+      addTearDown(queue.dispose);
+      await server.api.sessions.connect();
+      final draft = {
+        ...dataDraft(owner: 'profile', usage: false),
+        'consents_confirmed': true,
+      };
+      await server.settings.prepareOnboarding(draft);
+      // Simulate the previous flow: queued before ever reading preferences.
+      await expectLater(
+        server.settings.saveOnboarding(draft),
+        throwsA(isA<ApiException>()),
+      );
+      expect(server.areaWrites, 1);
+      expect(server.preferenceIfMatch, isNull);
+      expect(queue.entries.single['state'], 'blocked');
+      await server.settings.finishPreparedOnboarding(
+        (await server.settings.pendingOnboarding())!,
+      );
+      expect(await server.settings.pendingOnboarding(), isNull);
+      expect(server.areaWrites, 1);
+      expect(server.preferenceIfMatch, '"2026-12-03T12:00:00Z"');
+      expect(server.consent.values, everyElement(isFalse));
+    },
+  );
+
+  test('unbound or foreign consent draft is never granted', () async {
+    final server = SettingsServer();
+    await server.api.sessions.connect();
+    await expectLater(
+      server.settings.prepareOnboarding(dataDraft(owner: 'other')),
+      throwsA(isA<SessionRecoveryException>()),
+    );
+    await expectLater(
+      server.settings.finishPreparedOnboarding(dataDraft(owner: 'other')),
+      throwsA(isA<SessionRecoveryException>()),
+    );
+    expect(server.writes, isEmpty);
+  });
+
+  test('stale notice cannot be granted from a first-use draft', () async {
+    final server = SettingsServer()..version = 'consent-v2';
+    await server.api.sessions.connect();
+    await server.settings.prepareOnboarding(dataDraft(owner: 'profile'));
+    await expectLater(
+      server.settings.finishPreparedOnboarding(
+        (await server.settings.pendingOnboarding())!,
+      ),
+      throwsA(isA<OnboardingNoticeChanged>()),
+    );
+    expect(server.writes, isEmpty);
+    expect(server.consent.values, everyElement(isFalse));
+  });
+
+  test(
+    'lost grant response followed by revocation cannot restore the old grant',
+    () async {
+      final server = SettingsServer()..loseConsentResponse = true;
+      await server.api.sessions.connect();
+      await server.settings.prepareOnboarding(dataDraft(owner: 'profile'));
+      await expectLater(
+        server.settings.finishPreparedOnboarding(
+          (await server.settings.pendingOnboarding())!,
+        ),
+        throwsA(isA<ApiException>()),
+      );
+      await server.settings.setConsent(
+        'usage_metrics_processing',
+        false,
+        noticeVersion: 'consent-v1',
+      );
+      await server.settings.finishPreparedOnboarding(
+        (await server.settings.pendingOnboarding())!,
+      );
+      expect(server.consent['usage_metrics_processing'], isFalse);
+      expect(server.consentEvents, hasLength(1));
+      expect(
+        server.writes.where((row) => row['action'] == 'granted'),
+        hasLength(1),
+      );
+    },
+  );
+
+  testWidgets(
+    'prepared choices complete automatically without second consent screen',
+    (tester) async {
+      final server = SettingsServer();
+      await server.api.sessions.connect();
+      await server.settings.prepareOnboarding(
+        dataDraft(owner: 'profile', usage: false),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ApiOnboardingGate(
+            settings: server.settings,
+            child: const Scaffold(body: Text('Producto')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Producto'), findsOneWidget);
+      expect(find.text('Tus elecciones'), findsNothing);
+      expect(server.consent.values, everyElement(isFalse));
+      expect(await server.settings.pendingOnboarding(), isNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   test(
     'onboarding survives a partial failure and a new repository instance',
@@ -164,6 +358,120 @@ void main() {
       expect(jsonEncode(server.writes).contains('Texto privado'), isFalse);
     },
   );
+
+  test(
+    'all fifteen catalog statements have distinct reversible server keys',
+    () {
+      final keys = <String>{};
+      for (final area in intentionAreas) {
+        for (final title in area.suggestions) {
+          final key = intentionPresetKey(area.id, title)!;
+          expect(key.length, lessThanOrEqualTo(64));
+          expect(key, matches(RegExp(r'^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$')));
+          expect(keys.add(key), isTrue);
+          expect(intentionPresetTitle(area.id, key), title);
+        }
+      }
+      expect(keys, hasLength(15));
+    },
+  );
+
+  test(
+    'onboarding persists exact preset and recovers a lost response',
+    () async {
+      final server = SettingsServer()..loseIntentionResponse = true;
+      await server.api.sessions.connect();
+      const title = 'Estudiar con más calma y atención';
+      final draft = <String, dynamic>{
+        'frequency': 'calm',
+        'improvement_areas': ['focus'],
+        'time_zone': 'America/Santiago',
+        'guiding_intention': {
+          'category': 'enfoque',
+          'statement_key': intentionPresetKey('enfoque', title),
+          'client_id': '2b53575d-4066-4c05-a347-f1611bd42e41',
+        },
+      };
+      await server.settings.prepareOnboarding(draft);
+      final pending = (await server.settings.pendingOnboarding())!;
+      expect(pending['profile_id'], 'profile');
+      await expectLater(
+        server.settings.saveOnboarding(pending),
+        throwsA(isA<ApiException>()),
+      );
+      final restarted = ApiSettings(server.api);
+      expect(await restarted.pendingOnboarding(), pending);
+      await restarted.saveOnboarding((await restarted.pendingOnboarding())!);
+      expect(await restarted.pendingOnboarding(), isNull);
+      expect(server.intentionActivations, 1);
+      expect(server.intention!['statement_kind'], 'preset');
+      expect(server.intention!['suggestion_frequency'], 'calm');
+      expect(server.preferences['max_per_24_hours'], 1);
+      expect(server.consent.values, everyElement(isFalse));
+      expect(jsonEncode(server.writes).contains(title), isFalse);
+      // Known preset title is reconstructed without a device-local label.
+      SharedPreferences.setMockInitialValues({});
+      final selection = await ApiIntentionRepository(
+        server.api,
+        LocalContent(server.api),
+      ).loadSelection();
+      expect(selection?.title, title);
+      expect(selection?.categoryId, 'enfoque');
+      expect(selection?.toActiveIntention().title, title);
+    },
+  );
+
+  test(
+    'a selected preset from Mi intención survives a fresh local cache',
+    () async {
+      final server = SettingsServer();
+      final repository = ApiIntentionRepository(
+        server.api,
+        LocalContent(server.api),
+      );
+      const title = 'Tratarme con más paciencia';
+      await repository.saveSelection(
+        const IntentionSelection(categoryId: 'bienestar', title: title),
+      );
+      expect(server.intention!['statement_kind'], 'preset');
+      expect(
+        server.intention!['statement_key'],
+        intentionPresetKey('bienestar', title),
+      );
+      SharedPreferences.setMockInitialValues({});
+      final recovered = await ApiIntentionRepository(
+        server.api,
+        LocalContent(server.api),
+      ).loadSelection();
+      expect(recovered?.title, title);
+    },
+  );
+
+  test('new onboarding rejects a draft from another profile', () async {
+    final server = SettingsServer();
+    await server.api.sessions.connect();
+    final draft = <String, dynamic>{
+      'profile_id': 'another-profile',
+      'frequency': 'calm',
+      'improvement_areas': ['focus'],
+      'time_zone': 'America/Santiago',
+      'guiding_intention': {
+        'category': 'enfoque',
+        'statement_key': intentionPresetKey(
+          'enfoque',
+          intentionAreas[1].suggestions[0],
+        ),
+        'client_id': '2b53575d-4066-4c05-a347-f1611bd42e41',
+      },
+    };
+    await server.settings.prepareOnboarding(draft);
+    expect(await server.settings.pendingOnboarding(), isNull);
+    await expectLater(
+      server.settings.saveOnboarding(draft),
+      throwsA(isA<SessionRecoveryException>()),
+    );
+    expect(server.writes, isEmpty);
+  });
 
   test(
     'lost consent response is reconciled without granting another purpose',
@@ -315,10 +623,19 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final server = SettingsServer();
+      await server.api.sessions.connect();
       await server.settings.prepareOnboarding({
         'frequency': 'calm',
         'improvement_areas': ['rest'],
         'time_zone': 'America/Santiago',
+        'guiding_intention': {
+          'category': 'descanso',
+          'statement_key': intentionPresetKey(
+            'descanso',
+            'Dar espacio a mis momentos de descanso',
+          ),
+          'client_id': '2b53575d-4066-4c05-a347-f1611bd42e41',
+        },
       });
       await tester.pumpWidget(
         MaterialApp(
@@ -368,6 +685,8 @@ void main() {
       expect(find.text('Producto'), findsOneWidget);
       expect(server.consent.values, everyElement(isFalse));
       expect(server.preferences['max_per_24_hours'], 1);
+      expect(server.intentionActivations, 1);
+      expect(server.intention!['statement_kind'], 'preset');
       expect(tester.takeException(), isNull);
     },
   );

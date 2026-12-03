@@ -3,10 +3,16 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/eunora_tokens.dart';
 import '../../../core/theme/eunora_typography.dart';
 import '../domain/analytics_report.dart';
+import '../../../core/usage/usage_capture_controller.dart';
 
 class RealAnalyticsPanel extends StatefulWidget {
-  const RealAnalyticsPanel({super.key, required this.repository});
+  const RealAnalyticsPanel({
+    super.key,
+    required this.repository,
+    this.usageCapture,
+  });
   final AnalyticsHistoryRepository repository;
+  final UsageCaptureController? usageCapture;
   @override
   State<RealAnalyticsPanel> createState() => _RealAnalyticsPanelState();
 }
@@ -37,13 +43,17 @@ class _RealAnalyticsPanelState extends State<RealAnalyticsPanel> {
     if (oldWidget.repository != widget.repository) _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool refreshCapture = false}) async {
     final request = ++_request;
     setState(() {
       _loading = true;
       _failed = false;
     });
     try {
+      if (refreshCapture) {
+        await widget.usageCapture?.refresh();
+        if (!mounted || request != _request) return;
+      }
       final report = await widget.repository.loadReport(
         period: _period == 'custom' ? 'week' : _period,
         start: _period == 'custom' ? _range?.start : null,
@@ -144,6 +154,75 @@ class _RealAnalyticsPanelState extends State<RealAnalyticsPanel> {
           ),
         ),
       );
+
+  // The report is server data; capture diagnostics are live and must not be
+  // mistaken for a zero-duration report or a complete day of phone usage.
+  Widget _captureStatus(UsageCaptureController controller) => AnimatedBuilder(
+    animation: controller,
+    builder: (context, _) {
+      final state = controller.snapshot;
+      final upload = controller.uploader?.snapshot;
+      final message = switch (state['permission']) {
+        'denied' => 'Falta el permiso de uso de aplicaciones de Android.',
+        'unsupported' => 'La captura de uso está disponible en Android.',
+        'locked' => 'Desbloquea el teléfono para comprobar el acceso de uso.',
+        'granted' => switch (state['state']) {
+          'consent_required' => 'Falta autorizar el procesamiento de estadísticas en Privacidad y permisos.',
+          'paused' =>
+            'La captura está pausada. Puedes reanudarla desde Perfil.',
+          'capturing' =>
+            state['running'] == true
+                ? 'Captura activa durante el bloque de enfoque.'
+                : 'La captura todavía no está confirmada.',
+          'no_active_focus' => 'No hay un bloque de enfoque activo. Fuera del enfoque no se registra uso.',
+          'starting' => 'Iniciando la captura durante el enfoque…',
+          'confirmation_required' =>
+            'La captura espera una autorización vigente.',
+          _ => 'La captura no está confirmada. Revisa su estado en Perfil.',
+        },
+        _ => 'Aún no se ha confirmado el permiso de uso del teléfono.',
+      };
+      final pending = upload?['pending'] as int? ?? 0;
+      final uploadState = upload?['state'];
+      return _section('Estado actual de la captura', [
+        Text(message, key: const ValueKey('analytics_capture_status')),
+        if (pending > 0 && state['permission'] == 'granted')
+          const Text(
+            'Hay registros pendientes de envío. Aún no aparecen en las estadísticas.',
+          ),
+        if (const [
+          'conflict',
+          'invalid_data',
+          'storage_error',
+        ].contains(uploadState))
+          const Text(
+            'No se pudo completar el envío. Revisa la captura en Perfil.',
+          ),
+        const Text(
+          'Puedes gestionar los permisos desde Perfil → Privacidad y permisos.',
+        ),
+      ]);
+    },
+  );
+
+  // Refresh only through the existing policy/queue; never force a POST or
+  // bypass consent, context, backoff or coverage checks.
+  Future<void> _refreshReport() => _load(refreshCapture: true);
+
+  Widget _updatedAt(AnalyticsReportData report) {
+    final raw = report.data['generated_at'];
+    final updated = raw is String ? DateTime.tryParse(raw)?.toLocal() : null;
+    final localizations = MaterialLocalizations.of(context);
+    final label = updated == null
+        ? 'Sin fecha de actualización confirmada'
+        : 'Última actualización: ${localizations.formatShortDate(updated)} · '
+              '${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(updated))}';
+    return Text(
+      label,
+      key: const ValueKey('analytics_updated_at'),
+      style: EunoraTypography.captionStyle,
+    );
+  }
 
   Widget _summary(Map<String, dynamic> data) => Padding(
     padding: const EdgeInsets.only(top: 12),
@@ -495,6 +574,7 @@ class _RealAnalyticsPanelState extends State<RealAnalyticsPanel> {
               ),
           ],
         ),
+        if (widget.usageCapture case final capture?) _captureStatus(capture),
         if (_loading)
           const Padding(
             padding: EdgeInsets.all(24),
@@ -513,11 +593,16 @@ class _RealAnalyticsPanelState extends State<RealAnalyticsPanel> {
           Align(
             alignment: Alignment.centerRight,
             child: TextButton.icon(
-              onPressed: _load,
+              onPressed: _refreshReport,
               icon: const Icon(Icons.refresh),
               label: const Text('Actualizar'),
             ),
           ),
+          _updatedAt(report),
+          if (data['usage_seconds'] == null)
+            const Text(
+              'No hay uso observado confirmado para este período. No significa que hayas usado el teléfono cero minutos.',
+            ),
           _summary(data),
           _chart(report),
           _trends(report),

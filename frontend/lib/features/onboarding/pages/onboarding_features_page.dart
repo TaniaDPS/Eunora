@@ -31,152 +31,148 @@ class EunoraOnboardingFeaturesPage extends StatelessWidget {
           SafeArea(
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final compact = constraints.maxHeight < 700;
+                final compact = constraints.maxHeight < 820;
                 final pad = constraints.maxWidth < 360 ? 18.0 : 24.0;
-                final cardHeight = compact ? 82.0 : 100.0;
-                final gap = compact ? 14.0 : 20.0;
-                final iconSize = compact ? 46.0 : 56.0;
+                final cardHeight = compact ? 74.0 : 90.0;
+                final gap = compact ? 8.0 : 14.0;
+                final iconSize = compact ? 38.0 : 42.0;
 
-                final footerBottom = compact ? 38.0 : 50.0;
-                final contentBottomPadding = footerBottom + 48 + 20;
+                final footerBottom = compact ? 12.0 : 20.0;
 
-                return Stack(
+                return Column(
                   children: [
-                    SingleChildScrollView(
-                      physics: const ClampingScrollPhysics(),
-                      padding: EdgeInsets.fromLTRB(
-                        pad,
-                        0,
-                        pad,
-                        contentBottomPadding,
-                      ),
-                      child: Column(
-                        children: [
-                          SizedBox(height: compact ? 4 : 10),
-                          SizedBox(
-                            height: 22,
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: Transform.translate(
-                                    offset: const Offset(-10, 0),
-                                    child: IconButton(
-                                      onPressed: onBack,
-                                      padding: EdgeInsets.zero,
-                                      constraints: const BoxConstraints(
-                                        minWidth: 22,
-                                        minHeight: 22,
-                                      ),
-                                      icon: Image.asset(
-                                        'assets/icons/actions/back.png',
-                                        width: 22,
-                                        height: 22,
-                                        fit: BoxFit.contain,
+                    Expanded(
+                      child: SingleChildScrollView(
+                        key: const Key('features-scroll'),
+                        physics: const ClampingScrollPhysics(),
+                        padding: EdgeInsets.fromLTRB(pad, 0, pad, 8),
+                        child: Column(
+                          children: [
+                            SizedBox(height: compact ? 4 : 10),
+                            SizedBox(
+                              height: 22,
+                              child: Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: Transform.translate(
+                                      offset: const Offset(-10, 0),
+                                      child: IconButton(
+                                        onPressed: onBack,
+                                        padding: EdgeInsets.zero,
+                                        constraints: const BoxConstraints(
+                                          minWidth: 22,
+                                          minHeight: 22,
+                                        ),
+                                        icon: Image.asset(
+                                          'assets/icons/actions/back.png',
+                                          width: 22,
+                                          height: 22,
+                                          fit: BoxFit.contain,
+                                        ),
                                       ),
                                     ),
                                   ),
+                                  Text(
+                                    'Eunora',
+                                    style: EunoraTypography.cardTitleStyle
+                                        .copyWith(
+                                          color: purple,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            SizedBox(height: compact ? 10 : 16),
+                            const EunoraOnboardingProgress(currentStep: 2),
+                            SizedBox(height: compact ? 14 : 24),
+                            Text(
+                              'Así puede acompañarte',
+                              textAlign: TextAlign.center,
+                              style: EunoraTypography.pageTitleStyle.copyWith(
+                                color: EunoraOnboardingFeaturesPage.titleColor,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            SizedBox(height: compact ? 12 : 14),
+                            Center(
+                              child: SizedBox(
+                                width: 312,
+                                child: Text(
+                                  'Pequeños cambios pueden ayudarte a recuperar tu tiempo, foco y bienestar.',
+                                  textAlign: TextAlign.center,
+                                  style: EunoraTypography.bodyStyle.copyWith(
+                                    color:
+                                        EunoraOnboardingFeaturesPage.secondary,
+                                  ),
                                 ),
-                                Text(
-                                  'Eunora',
-                                  style: EunoraTypography.cardTitleStyle
-                                      .copyWith(
-                                        color: purple,
-                                        fontWeight: FontWeight.w700,
-                                      ),
+                              ),
+                            ),
+                            SizedBox(height: compact ? 12 : 18),
+                            Column(
+                              children: [
+                                _FeatureCard(
+                                  height: cardHeight,
+                                  iconSize: iconSize,
+                                  backgroundColor: const Color(0xFFF3F7FD),
+                                  borderColor: const Color(0xFFA9C8F2),
+                                  iconBackgroundColor: const Color(0xFFE6F0FD),
+                                  iconPath: 'assets/icons/navigation/graph.png',
+                                  iconScale: 0.62,
+                                  iconColor: EunoraTokens.blue600,
+                                  title: 'Entiende tu tiempo',
+                                  description: 'Observa el uso de apps durante tus momentos de enfoque.',
+                                ),
+                                SizedBox(height: gap),
+                                _FeatureCard(
+                                  height: cardHeight,
+                                  iconSize: iconSize,
+                                  backgroundColor: const Color(0xFFF0FBF8),
+                                  borderColor: const Color(0xFF9ADAC8),
+                                  iconBackgroundColor: const Color(0xFFE3F7F0),
+                                  iconPath: 'assets/icons/features/goal.png',
+                                  iconScale: 0.62,
+                                  iconColor: EunoraTokens.teal600,
+                                  title: 'Avanza con intención',
+                                  description: 'Crea objetivos, tareas e intenciones personales.',
+                                ),
+                                SizedBox(height: gap),
+                                _FeatureCard(
+                                  height: cardHeight,
+                                  iconSize: iconSize,
+                                  backgroundColor: const Color(0xFFFFF7FC),
+                                  borderColor: const Color(0xFFF1B7D8),
+                                  iconBackgroundColor: const Color(0xFFFDE8F3),
+                                  iconPath: 'assets/icons/emotions/emotion.png',
+                                  iconColor: EunoraTokens.pink600,
+                                  iconScale: 0.62,
+                                  title: 'Cuida tu bienestar',
+                                  description: 'Registra emociones, hábitos e intervenciones para descubrir patrones.',
+                                ),
+                                SizedBox(height: gap),
+                                _FeatureCard(
+                                  height: cardHeight,
+                                  iconSize: iconSize,
+                                  backgroundColor: const Color(0xFFF7F5FF),
+                                  borderColor: const Color(0xFFC8BFFF),
+                                  iconBackgroundColor: const Color(0xFFEEE8FF),
+                                  iconPath:
+                                      'assets/icons/decorative/sparkles.png',
+                                  iconColor: EunoraTokens.purple600,
+                                  iconScale: 0.62,
+                                  title: 'Tú decides qué se registra',
+                                  description: 'Tú eliges los permisos del teléfono y qué datos compartir.',
                                 ),
                               ],
                             ),
-                          ),
-                          SizedBox(height: compact ? 10 : 16),
-                          const EunoraOnboardingProgress(currentStep: 2),
-                          SizedBox(height: compact ? 34 : 48),
-                          Text(
-                            'Así puede acompañarte',
-                            textAlign: TextAlign.center,
-                            style: EunoraTypography.pageTitleStyle.copyWith(
-                              color: EunoraOnboardingFeaturesPage.titleColor,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          SizedBox(height: compact ? 12 : 14),
-                          Center(
-                            child: SizedBox(
-                              width: 312,
-                              child: Text(
-                                'Pequeños cambios pueden ayudarte a recuperar tu tiempo, foco y bienestar.',
-                                textAlign: TextAlign.center,
-                                style: EunoraTypography.bodyStyle.copyWith(
-                                  color: EunoraOnboardingFeaturesPage.secondary,
-                                ),
-                              ),
-                            ),
-                          ),
-                          SizedBox(height: compact ? 16 : 20),
-                          Column(
-                            children: [
-                              _FeatureCard(
-                                height: cardHeight,
-                                iconSize: iconSize,
-                                backgroundColor: const Color(0xFFF3F7FD),
-                                borderColor: const Color(0xFFA9C8F2),
-                                iconBackgroundColor: const Color(0xFFE6F0FD),
-                                iconPath: 'assets/icons/navigation/graph.png',
-                                iconScale: 0.62,
-                                iconColor: EunoraTokens.blue600,
-                                title: 'Entiende tu tiempo',
-                                description: 'Compara tiempo en pantalla recreativa con tus momentos de enfoque.',
-                              ),
-                              SizedBox(height: gap),
-                              _FeatureCard(
-                                height: cardHeight,
-                                iconSize: iconSize,
-                                backgroundColor: const Color(0xFFF0FBF8),
-                                borderColor: const Color(0xFF9ADAC8),
-                                iconBackgroundColor: const Color(0xFFE3F7F0),
-                                iconPath: 'assets/icons/features/goal.png',
-                                iconScale: 0.62,
-                                iconColor: EunoraTokens.teal600,
-                                title: 'Avanza con intención',
-                                description: 'Crea objetivos, tareas e intenciones personales.',
-                              ),
-                              SizedBox(height: gap),
-                              _FeatureCard(
-                                height: cardHeight,
-                                iconSize: iconSize,
-                                backgroundColor: const Color(0xFFFFF7FC),
-                                borderColor: const Color(0xFFF1B7D8),
-                                iconBackgroundColor: const Color(0xFFFDE8F3),
-                                iconPath: 'assets/icons/emotions/emotion.png',
-                                iconColor: EunoraTokens.pink600,
-                                iconScale: 0.62,
-                                title: 'Cuida tu bienestar',
-                                description: 'Registra emociones, hábitos e intervenciones para descubrir patrones.',
-                              ),
-                              SizedBox(height: gap),
-                              _FeatureCard(
-                                height: cardHeight,
-                                iconSize: iconSize,
-                                backgroundColor: const Color(0xFFF7F5FF),
-                                borderColor: const Color(0xFFC8BFFF),
-                                iconBackgroundColor: const Color(0xFFEEE8FF),
-                                iconPath:
-                                    'assets/icons/decorative/sparkles.png',
-                                iconColor: EunoraTokens.purple600,
-                                iconScale: 0.62,
-                                title: 'Tú decides qué se registra',
-                                description: 'Apps como Eunora o Calculadora pueden quedar fuera del tiempo de distracción.',
-                              ),
-                            ],
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
-                    Positioned(
-                      left: pad,
-                      right: pad,
-                      bottom: footerBottom,
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(pad, 8, pad, footerBottom),
                       child: SizedBox(
                         key: const Key('features-continue-button'),
                         width: double.infinity,
@@ -239,7 +235,7 @@ class _FeatureCard extends StatelessWidget {
       width: double.infinity,
       padding: EdgeInsets.symmetric(
         horizontal: 9,
-        vertical: height < 90 ? 12 : 20,
+        vertical: height < 90 ? 8 : 12,
       ),
       decoration: BoxDecoration(
         color: backgroundColor,
@@ -276,8 +272,6 @@ class _FeatureCard extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: EunoraTypography.bodyStyle.copyWith(
                     color: EunoraOnboardingFeaturesPage.titleColor,
                     fontWeight: FontWeight.w600,
@@ -286,12 +280,7 @@ class _FeatureCard extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   description,
-                  maxLines: height < 90 ? 2 : 3,
-                  overflow: TextOverflow.ellipsis,
                   style: EunoraTypography.secondaryStyle.copyWith(
-                    fontSize: height < 90
-                        ? EunoraTypography.caption
-                        : EunoraTypography.secondary,
                     color: EunoraOnboardingFeaturesPage.secondary,
                   ),
                 ),

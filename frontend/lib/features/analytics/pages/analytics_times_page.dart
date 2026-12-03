@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/eunora_typography.dart';
 import '../domain/analytics_report.dart';
+import '../../../core/usage/usage_capture_controller.dart';
 import '../widgets/real_analytics_panel.dart';
 
 import '../../../shared/widgets/eunora_bottom_nav.dart';
@@ -25,12 +26,14 @@ class EunoraAnalyticsTimesPage extends StatefulWidget {
     required this.onTabSelected,
     this.onSelectSection,
     this.historyRepository,
+    this.usageCapture,
     this.progressRepository,
     this.wellbeingRepository,
   });
 
   final ValueChanged<String>? onSelectSection;
   final AnalyticsHistoryRepository? historyRepository;
+  final UsageCaptureController? usageCapture;
   final ProgressRepository? progressRepository;
   final WellbeingRepository? wellbeingRepository;
   final bool isDemo;

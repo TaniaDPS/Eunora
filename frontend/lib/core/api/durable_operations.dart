@@ -211,6 +211,65 @@ class DurableOperations extends ChangeNotifier {
     return jsonEncode(ordered(value));
   }
 
+  /// First-use recovery only: seed the preference version before queuing the
+  /// onboarding write, or repair the old ONB02 checkpoint that never sent it.
+  /// Never replace an existing version or retry an attempted conditional write.
+  Future<void> prepareFirstUsePreferences(Json draft) => _serial(() async {
+    final owner = await _profile();
+    if (draft['profile_id'] != owner || draft['consents_confirmed'] != true) {
+      throw const SessionRecoveryException('El perfil cambió.');
+    }
+    final journal = await _read(owner);
+    if (journal['stopped'] == true) {
+      throw const SessionRecoveryException('Los envíos están detenidos.');
+    }
+    const path = 'profiles/me/intervention-preferences';
+    final entry = (journal['entries'] as List)
+        .cast<Json>()
+        .where(
+          (row) =>
+              row['kind'] == 'settings.onboarding' &&
+              !['confirmed', 'cancelled'].contains(row['state']) &&
+              canonical(row['payload']) == canonical(draft),
+        )
+        .firstOrNull;
+    if (entry != null) {
+      final step = (entry['requests'] as List)
+          .cast<Json>()
+          .where((row) => row['method'] == 'PATCH' && row['path'] == path)
+          .firstOrNull;
+      final baseline = entry['baseline_versions'] as Json;
+      if (entry['state'] != 'blocked' ||
+          entry['http_status'] != 409 ||
+          step == null ||
+          step['attempted'] != false ||
+          step['if_match'] != null ||
+          baseline[path] != null ||
+          (entry['owned_versions'] as Json?)?[path] != null) {
+        return;
+      }
+      final current = await api._requestNetwork(
+        'GET',
+        path,
+        expectedProfileId: owner,
+      ) as Json;
+      final version = current['updated_at'];
+      if (version is! String) return;
+      await _sameOwner(owner);
+      if ((await _read(owner))['stopped'] == true) {
+        throw const SessionRecoveryException('Los envíos están detenidos.');
+      }
+      baseline[path] = version;
+      entry['state'] = 'pending';
+      entry['retry_at'] = 0;
+      entry.remove('http_status');
+      await _save(owner, journal);
+      return;
+    }
+    // The regular queue snapshots the version remembered by this read.
+    await api._requestNetwork('GET', path, expectedProfileId: owner);
+  });
+
   Future<void> run(
     String kind,
     Json payload, {

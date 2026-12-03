@@ -6,6 +6,7 @@ import '../../../core/theme/eunora_typography.dart';
 import '../../../shared/widgets/eunora_bottom_nav.dart';
 import '../domain/analytics_repository.dart';
 import '../domain/analytics_report.dart';
+import '../../../core/usage/usage_capture_controller.dart';
 import '../domain/analytics_summary.dart';
 import 'analytics_times_page.dart';
 import '../../goals/pages/analytics_progress_page.dart';
@@ -35,6 +36,7 @@ class EunoraAnalyticsPage extends StatefulWidget {
     this.messagesInterventionsRepository,
     this.wellbeingRepository,
     this.moodEnergyStore,
+    this.usageCapture,
   });
 
   final AnalyticsRepository repository;
@@ -46,6 +48,7 @@ class EunoraAnalyticsPage extends StatefulWidget {
   final MessagesInterventionsRepository? messagesInterventionsRepository;
   final WellbeingRepository? wellbeingRepository;
   final MoodEnergyStore? moodEnergyStore;
+  final UsageCaptureController? usageCapture;
 
   @override
   State<EunoraAnalyticsPage> createState() => _EunoraAnalyticsPageState();
@@ -101,6 +104,7 @@ class _EunoraAnalyticsPageState extends State<EunoraAnalyticsPage> {
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => EunoraAnalyticsTimesPage(
+          usageCapture: widget.usageCapture,
           progressRepository: _progressRepository,
           wellbeingRepository: _wellbeingRepository,
           historyRepository: widget.repository is AnalyticsHistoryRepository

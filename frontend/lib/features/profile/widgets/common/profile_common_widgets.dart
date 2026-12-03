@@ -123,10 +123,15 @@ class _AssetIcon extends StatelessWidget {
 }
 
 class _CardText extends StatelessWidget {
-  const _CardText({required this.title, required this.subtitle});
+  const _CardText({
+    required this.title,
+    required this.subtitle,
+    this.allowWrap = false,
+  });
 
   final String title;
   final String subtitle;
+  final bool allowWrap;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -134,8 +139,8 @@ class _CardText extends StatelessWidget {
     children: [
       Text(
         title,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
+        maxLines: allowWrap ? null : 2,
+        overflow: allowWrap ? TextOverflow.visible : TextOverflow.ellipsis,
         style: EunoraTypography.bodyStyle.copyWith(
           color: EunoraTokens.ink,
 
@@ -145,8 +150,8 @@ class _CardText extends StatelessWidget {
       const SizedBox(height: 3),
       Text(
         subtitle,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
+        maxLines: allowWrap ? null : 2,
+        overflow: allowWrap ? TextOverflow.visible : TextOverflow.ellipsis,
         style: EunoraTypography.captionStyle.copyWith(
           color: EunoraTokens.muted,
         ),
@@ -160,19 +165,24 @@ class EunoraProfileCard extends StatelessWidget {
     super.key,
     required this.child,
     this.color = Colors.white,
+    this.compact = false,
   });
 
   final Widget child;
   final Color color;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
+    padding: EdgeInsets.only(bottom: compact ? 0 : 8),
     child: Material(
       color: Colors.transparent,
       child: Ink(
         width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 8 : 12,
+          vertical: compact ? 3 : 9,
+        ),
         decoration: BoxDecoration(
           color: color,
           border: Border.all(color: EunoraTokens.border),

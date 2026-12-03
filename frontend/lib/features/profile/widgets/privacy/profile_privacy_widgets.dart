@@ -111,12 +111,16 @@ class _PermissionsCard extends StatelessWidget {
     required this.onNotificationsChanged,
     required this.onCalendarChanged,
     this.apiMode = false,
+    this.usageStatus,
+    this.notificationsStatus,
   });
 
   final bool usagePermission;
   final bool notificationsPermission;
   final bool calendarPermission;
   final bool apiMode;
+  final String? usageStatus;
+  final String? notificationsStatus;
 
   final ValueChanged<bool>? onUsageChanged;
   final ValueChanged<bool>? onNotificationsChanged;
@@ -135,7 +139,7 @@ class _PermissionsCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Permisos del dispositivo',
+          apiMode ? 'Permisos del teléfono' : 'Permisos del dispositivo',
           style: EunoraTypography.pageTitleStyle.copyWith(
             color: EunoraTokens.ink,
           ),
@@ -151,9 +155,10 @@ class _PermissionsCard extends StatelessWidget {
         _PermissionItem(
           title: 'Uso de apps',
           subtitle: apiMode
-              ? 'Permiso Android; consentimiento separado'
+              ? 'Acceso al uso durante el enfoque; autorización de datos aparte'
               : 'Tiempo en pantalla y patrones',
           value: usagePermission,
+          nativeStatus: usageStatus,
           onChanged: onUsageChanged,
         ),
         const Divider(height: 1, color: EunoraTokens.border),
@@ -161,15 +166,18 @@ class _PermissionsCard extends StatelessWidget {
           title: 'Notificaciones',
           subtitle: 'Pausas y recordatorios suaves',
           value: notificationsPermission,
+          nativeStatus: notificationsStatus,
           onChanged: onNotificationsChanged,
         ),
-        const Divider(height: 1, color: EunoraTokens.border),
-        _PermissionItem(
-          title: 'Calendario',
-          subtitle: apiMode ? 'Aún no disponible' : 'Solo para ajustar tu día',
-          value: calendarPermission,
-          onChanged: onCalendarChanged,
-        ),
+        if (!apiMode) ...[
+          const Divider(height: 1, color: EunoraTokens.border),
+          _PermissionItem(
+            title: 'Calendario',
+            subtitle: 'Solo para ajustar tu día',
+            value: calendarPermission,
+            onChanged: onCalendarChanged,
+          ),
+        ],
       ],
     ),
   );
@@ -181,16 +189,19 @@ class _PermissionItem extends StatelessWidget {
     required this.subtitle,
     required this.value,
     required this.onChanged,
+    this.nativeStatus,
   });
 
   final String title;
   final String subtitle;
   final bool value;
+  final String? nativeStatus;
   final ValueChanged<bool>? onChanged;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: 72,
+  Widget build(BuildContext context) => Container(
+    constraints: const BoxConstraints(minHeight: 72),
+    padding: const EdgeInsets.symmetric(vertical: 8),
     child: Row(
       children: [
         Expanded(
@@ -207,24 +218,40 @@ class _PermissionItem extends StatelessWidget {
               const SizedBox(height: 3),
               Text(
                 subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: EunoraTypography.secondaryStyle.copyWith(
                   color: EunoraTokens.muted,
                 ),
               ),
+              if (nativeStatus != null)
+                Text(
+                  switch (nativeStatus) {
+                    'granted' => 'Concedido',
+                    'denied' => 'No concedido',
+                    'unsupported' => 'No disponible',
+                    'checking' => 'Comprobando…',
+                    _ => 'No pudimos comprobarlo',
+                  },
+                  style: EunoraTypography.captionStyle.copyWith(
+                    color: nativeStatus == 'granted'
+                        ? EunoraTokens.brandTeal
+                        : EunoraTokens.muted,
+                  ),
+                ),
             ],
           ),
         ),
         const SizedBox(width: 12),
-        Switch(
-          value: value,
-          onChanged: onChanged,
-          activeThumbColor: EunoraTokens.brandTeal,
-          activeTrackColor: EunoraTokens.teal200,
-          inactiveThumbColor: EunoraTokens.neutral500,
-          inactiveTrackColor: EunoraTokens.neutral200,
-        ),
+        if (nativeStatus == null ||
+            nativeStatus == 'granted' ||
+            nativeStatus == 'denied')
+          Switch(
+            value: value,
+            onChanged: onChanged,
+            activeThumbColor: EunoraTokens.brandTeal,
+            activeTrackColor: EunoraTokens.teal200,
+            inactiveThumbColor: EunoraTokens.neutral500,
+            inactiveTrackColor: EunoraTokens.neutral200,
+          ),
       ],
     ),
   );

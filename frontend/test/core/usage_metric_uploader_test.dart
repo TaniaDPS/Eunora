@@ -61,7 +61,7 @@ class MetricSettings extends ApiSettings {
   bool current = true;
   Completer<void>? gate;
   @override
-  Future<List<Json>> consents() async {
+  Future<List<Json>> consents({String? expectedProfileId}) async {
     await gate?.future;
     return [
       {
@@ -147,6 +147,43 @@ void main() {
     addTearDown(upload.dispose);
     return (h, server, settings, platform, upload);
   }
+
+  test('mixed categories are queued after five observed minutes', () async {
+    final (_, server, _, platform, upload) = await setup();
+    final start = server.time.subtract(const Duration(minutes: 5));
+    platform.windows = [
+      window(start),
+      window(start.add(const Duration(minutes: 1))),
+      window(start.add(const Duration(minutes: 2)), category: 'video'),
+      window(start.add(const Duration(minutes: 3)), category: 'communication'),
+      window(start.add(const Duration(minutes: 4))),
+    ];
+    platform.windows.last['categories'] = [
+      {'category': 'video', 'duration_ms': 30000, 'opening_count': 1},
+      {'category': 'communication', 'duration_ms': 30000, 'opening_count': 1},
+    ];
+    await upload.refresh();
+    expect(server.bodies, hasLength(1));
+    expect(upload.snapshot['pending'], 2);
+    for (var i = 0; i < 2; i++) {
+      server.time = server.time.add(UsageMetricUploader.spacing);
+      await upload.refresh();
+    }
+    final bodies = server.bodies.map((raw) => jsonDecode(raw) as Json).toList();
+    expect(
+      {
+        for (final b in bodies)
+          b['observed_category']: b['observed_duration_seconds'],
+      },
+      {'social': 120, 'video': 90, 'communication': 90},
+    );
+    expect(bodies.map((b) => b['window_start']).toSet(), hasLength(1));
+    expect(bodies.map((b) => b['window_end']).toSet(), hasLength(1));
+    expect(bodies.every((b) => b['coverage_complete'] == true), isTrue);
+    expect(upload.snapshot['pending'], 0);
+    await upload.refresh();
+    expect(server.bodies, hasLength(3));
+  });
 
   test('continuous deviation survives a subsecond start and reaches 300 real seconds', () async {
     final (_, server, _, platform, upload) = await setup();
@@ -289,37 +326,64 @@ void main() {
     );
   }
 
-  test(
-    'quota spacing applies to different categories and windows after restart',
-    () async {
-      final (h, server, settings, platform, upload) = await setup();
-      platform.windows[1]['categories'][0]['category'] = 'video';
-      platform.windows.add(window(server.time));
-      server.time = server.time.add(const Duration(minutes: 1));
-      await upload.refresh();
-      expect(upload.snapshot['pending'], 1);
-      final restarted = UsageMetricUploader(
-        settings: settings,
-        focus: h.sessions,
-        platform: platform,
-        now: () => server.time,
-      );
-      addTearDown(restarted.dispose);
-      await restarted.refresh();
-      expect(server.bodies, hasLength(1));
-      server.time = server.time.add(UsageMetricUploader.spacing);
-      await restarted.refresh();
-      expect(server.bodies, hasLength(2));
-      final a = jsonDecode(server.bodies[0]) as Json;
-      final b = jsonDecode(server.bodies[1]) as Json;
-      expect(a['window_start'], b['window_start']);
-      expect(a['window_end'], b['window_end']);
-      expect(
-        a['observed_duration_seconds'] + b['observed_duration_seconds'],
-        360,
-      );
-    },
-  );
+  test('quota spacing applies to different categories and windows after restart', () async {
+    final (h, server, settings, platform, upload) = await setup();
+    platform.windows[1]['categories'][0]['category'] = 'video';
+    platform.windows.add(window(server.time));
+    server.time = server.time.add(const Duration(minutes: 1));
+    await upload.refresh();
+    expect(upload.snapshot['pending'], 1);
+    final restarted = UsageMetricUploader(
+      settings: settings,
+      focus: h.sessions,
+      platform: platform,
+      now: () => server.time,
+    );
+    addTearDown(restarted.dispose);
+    await restarted.refresh();
+    expect(server.bodies, hasLength(1));
+    server.time = server.time.add(UsageMetricUploader.spacing);
+    await restarted.refresh();
+    expect(server.bodies, hasLength(2));
+    final a = jsonDecode(server.bodies[0]) as Json;
+    final b = jsonDecode(server.bodies[1]) as Json;
+    expect(a['window_start'], b['window_start']);
+    expect(a['window_end'], b['window_end']);
+    expect(
+      a['observed_duration_seconds'] + b['observed_duration_seconds'],
+      300,
+    );
+    expect(
+      {
+        a['observed_category']: a['observed_duration_seconds'],
+        b['observed_category']: b['observed_duration_seconds'],
+      },
+      {'social': 240, 'video': 60},
+    );
+    expect(
+      a['window_end'],
+      DateTime.fromMillisecondsSinceEpoch(
+        platform.windows[4]['window_end_ms'] as int,
+        isUtc: true,
+      ).toIso8601String(),
+    );
+    // The sixth minute is not lost: it remains ungrouped while focus is active.
+    await restarted.refresh();
+    expect(server.bodies, hasLength(2));
+    await h.sessions.event('pause');
+    server.time = server.time.add(UsageMetricUploader.spacing);
+    await restarted.refresh();
+    expect(server.bodies, hasLength(3));
+    final tail = jsonDecode(server.bodies.last) as Json;
+    expect(tail['window_start'], a['window_end']);
+    expect(tail['observed_duration_seconds'], 60);
+    expect(tail['observed_category'], 'social');
+    expect(tail['client_metric_id'], isNot(a['client_metric_id']));
+    expect(tail['client_metric_id'], isNot(b['client_metric_id']));
+    expect(restarted.snapshot['pending'], 0);
+    await restarted.refresh();
+    expect(server.bodies, hasLength(3));
+  });
 
   test('permission, manual pause, pending focus and outdated consent block sending', () async {
     final (h, server, settings, platform, upload) = await setup();

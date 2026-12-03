@@ -120,6 +120,41 @@ class AnonymousSessions extends ChangeNotifier {
     return restored;
   }
 
+  /// Stage an explicit new-profile submission before the first network call.
+  /// The opaque marker is not a credential and cannot authorize requests.
+  Future<String?> stageNewProfileOnboarding() => _serial(() async {
+    final saved = await _read();
+    if (saved?['profile_id'] != null ||
+        saved?['account_candidate'] != null ||
+        saved?['account_change'] != null ||
+        saved?['revoked'] == true ||
+        saved?['revocation_pending'] == true ||
+        _deletionBlocked) {
+      return null;
+    }
+    final attempt = saved?['onboarding_attempt'] as String? ?? newClientId();
+    await store.write(
+      jsonEncode({
+        'token': saved?['token'] ?? newSessionToken(),
+        'notice_version': saved?['notice_version'] ?? noticeVersion,
+        'onboarding_attempt': attempt,
+      }),
+    );
+    return attempt;
+  });
+
+  Future<String?> localOnboardingAttempt() async {
+    final saved = await _read();
+    if (saved?['account_candidate'] != null ||
+        saved?['account_change'] != null ||
+        saved?['revoked'] == true ||
+        saved?['revocation_pending'] == true ||
+        _deletionBlocked) {
+      return null;
+    }
+    return saved?['onboarding_attempt'] as String?;
+  }
+
   Future<String> connect() => _serial(_checkedConnect);
 
   Future<String> _checkedConnect() async {
@@ -152,6 +187,9 @@ class AnonymousSessions extends ChangeNotifier {
         'profile_id': profileId,
         'notice_version': noticeVersion,
         'account_email': ?email,
+        if (previous?['token'] == token &&
+            previous?['onboarding_attempt'] is String)
+          'onboarding_attempt': previous!['onboarding_attempt'],
       }),
     );
     _token = token;

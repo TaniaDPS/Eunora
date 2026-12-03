@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Indicador compartido de las cinco etapas principales del onboarding.
+/// Indicador compartido de las seis etapas principales del onboarding.
 ///
 /// Al abrir una etapa, la cápsula activa parte en el paso anterior y avanza
 /// suavemente al actual. Así el progreso se entiende sin que toda la pantalla
@@ -9,7 +9,7 @@ class EunoraOnboardingProgress extends StatefulWidget {
   const EunoraOnboardingProgress({
     super.key,
     required this.currentStep,
-    this.totalSteps = 5,
+    this.totalSteps = 6,
   }) : assert(currentStep > 0 && currentStep <= totalSteps);
 
   final int currentStep;

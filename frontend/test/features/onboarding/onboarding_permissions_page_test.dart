@@ -1,10 +1,108 @@
 import 'dart:async';
 
 import 'package:eunora/features/onboarding/onboarding.dart';
+import 'package:eunora/features/profile/profile.dart'
+    show EunoraProfileToggleRow;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets(
+    'phone permission and first-use data choices remain independent',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      Map<String, bool> choices = {};
+      var finished = false;
+      var granted = true;
+      Widget page({Map<String, bool> initial = const {}}) => MaterialApp(
+        home: EunoraOnboardingPermissionsPage(
+          showCalendar: false,
+          showDataChoices: true,
+          initialDataChoices: initial,
+          onDataChoicesChanged: (value) => choices = value,
+          loadStatuses: () async => {
+            EunoraPermissionType.appUsage: granted
+                ? EunoraPermissionStatus.granted
+                : EunoraPermissionStatus.notConnected,
+            EunoraPermissionType.notifications:
+                EunoraPermissionStatus.notConnected,
+          },
+          onPermissionRequested: (_, _) async => null,
+          onFinished: (_) => finished = true,
+        ),
+      );
+      await tester.pumpWidget(page());
+      await tester.pumpAndSettle();
+      expect(find.text('Concedido'), findsOneWidget);
+      for (final type in [
+        'usage_metrics_processing',
+        'wellbeing_history',
+        'model_training',
+      ]) {
+        final row = find.byKey(Key('consent-$type'));
+        expect(tester.widget<EunoraProfileToggleRow>(row).value, isFalse);
+      }
+      final usage = find.byKey(const Key('consent-usage_metrics_processing'));
+      final usageSwitch = find.descendant(
+        of: usage,
+        matching: find.byType(Switch),
+      );
+      await tester.ensureVisible(usageSwitch);
+      await tester.tap(usageSwitch);
+      await tester.pumpAndSettle();
+      expect(choices['usage_metrics_processing'], isTrue);
+      expect(choices['model_training'], isFalse);
+      granted = false;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('Concedido'), findsNothing);
+      expect(tester.widget<EunoraProfileToggleRow>(usage).value, isTrue);
+      await tester.tap(find.byKey(const Key('permissions-continue-button')));
+      expect(finished, isTrue);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(page(initial: choices));
+      await tester.pumpAndSettle();
+      expect(tester.widget<EunoraProfileToggleRow>(usage).value, isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('unsupported permissions cannot simulate a grant', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(360, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var requests = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EunoraOnboardingPermissionsPage(
+          showCalendar: false,
+          loadStatuses: () async => {
+            EunoraPermissionType.appUsage: EunoraPermissionStatus.unavailable,
+            EunoraPermissionType.notifications:
+                EunoraPermissionStatus.unavailable,
+          },
+          onPermissionRequested: (_, _) async {
+            requests++;
+            return EunoraPermissionStatus.granted;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('No disponible'), findsNWidgets(2));
+    await tester.tap(find.byKey(const Key('permission-card-appUsage')));
+    await tester.pumpAndSettle();
+    expect(requests, 0);
+    expect(find.text('Concedido'), findsNothing);
+    expect(
+      find.byKey(const Key('permissions-continue-button')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('real permission cards fit at 320px with enlarged text', (
     tester,
   ) async {

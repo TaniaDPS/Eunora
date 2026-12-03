@@ -537,12 +537,15 @@ class UsageMetricUploader extends ChangeNotifier {
               (observed[name] ?? 0) + (category['duration_ms'] as int);
         }
       }
-      // A minute containing a transition can leave 299999ms in a 5min group.
-      // Keep at most one more native minute; never round up observed time.
+      // BE-2 can accumulate different categories within a focus session.
+      // Preserve the extra minute for incomplete single-category thresholds,
+      // but do not wait for one category to reach five minutes when the total
+      // observed time already reaches that duration. Never round up.
+      final observedTotal = observed.values.fold<int>(0, (a, b) => a + b);
       if (elapsed >= groupDuration.inMilliseconds &&
           (group.first['unobserved_ms'] != 0 ||
               observed.isEmpty ||
-              observed.values.any((ms) => ms >= groupDuration.inMilliseconds) ||
+              observedTotal >= groupDuration.inMilliseconds ||
               elapsed >= groupDuration.inMilliseconds + 60000)) {
         _freeze(group);
         group = [];
@@ -550,7 +553,8 @@ class UsageMetricUploader extends ChangeNotifier {
     }
     if (group.isNotEmpty &&
         (group.first['focus_session_id'] != focus.usageCaptureSessionId ||
-            focus.usageCaptureWorkEnd == null)) {
+            focus.usageCaptureWorkEnd == null ||
+            focus.usageWorkBoundaries.contains(group.last['window_end_ms']))) {
       _freeze(group);
     }
   }

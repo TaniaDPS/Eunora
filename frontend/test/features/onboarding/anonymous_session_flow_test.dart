@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:eunora/app/app_dependencies.dart';
 import 'package:eunora/app/eunora_app.dart';
+import 'package:eunora/app/eunora_shell.dart';
+import 'package:eunora/core/api/api_settings.dart';
 import 'package:eunora/core/api/api_client.dart';
 import 'package:eunora/features/auth/auth.dart';
 import 'package:eunora/features/home/data/demo/demo_home_repository.dart';
@@ -128,6 +130,41 @@ void main() {
     (tester) async {
       viewport(tester);
       final server = SessionServer();
+      final writes = <String>[];
+      Json? savedIntention;
+      server.onAuthenticatedRequest = (request) async {
+        final path = request.url.path;
+        http.Response reply(Object? data, [int status = 200]) =>
+            http.Response(jsonEncode(data), status);
+        if (request.method == 'GET' && path.endsWith('/privacy/consents')) {
+          return reply([
+            for (final entry in ApiSettings.onboardingConsentVersions.entries)
+              {
+                'consent_type': entry.key,
+                'is_active': false,
+                'is_current': false,
+                'required_notice_version': entry.value,
+              },
+          ]);
+        }
+        if (request.method == 'PUT' && path.endsWith('/improvement-areas')) {
+          writes.add('areas');
+          return reply(jsonDecode(request.body));
+        }
+        if (request.method == 'PATCH' &&
+            path.endsWith('/intervention-preferences')) {
+          writes.add('preferences');
+          return reply(jsonDecode(request.body));
+        }
+        if (request.method == 'POST' && path.endsWith('/guiding-intentions')) {
+          writes.add('intention');
+          savedIntention = jsonDecode(request.body) as Json;
+          return reply({...savedIntention!, 'id': newClientId()}, 201);
+        }
+        throw StateError(
+          'Unexpected onboarding route: ${request.method} $path',
+        );
+      };
       final store = MemoryCredentials();
       await tester.pumpWidget(
         EunoraApp(dependencies: dependencies(server.transport, store)),
@@ -144,8 +181,14 @@ void main() {
       await tester.ensureVisible(permissionNext);
       await tester.tap(permissionNext);
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Continuar'));
-      await tester.tap(find.text('Continuar'));
+      final statement = find.byKey(const Key('onboarding-statement-1'));
+      await tester.ensureVisible(statement);
+      await tester.tap(statement);
+      await tester.pumpAndSettle();
+      final next = find.byKey(const Key('accompaniment-continue-button'));
+      await tester.tap(next);
+      await tester.pumpAndSettle();
+      await tester.tap(next);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('account-choice-create')), findsOneWidget);
       expect(server.profiles, isEmpty);
@@ -197,6 +240,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(server.profiles, hasLength(1));
       expect(find.byKey(const Key('anonymous-submit')), findsNothing);
+      expect(find.byType(EunoraShell), findsOneWidget);
+      expect(writes, ['areas', 'preferences', 'intention']);
+      expect(savedIntention?['statement_kind'], 'preset');
+      expect(savedIntention?['statement_key'], isNotEmpty);
+      expect(find.text('Reintentar'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

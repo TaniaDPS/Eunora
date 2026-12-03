@@ -10,6 +10,7 @@ import '../core/usage/usage_capture_widgets.dart';
 import '../core/usage/android_usage_capture.dart';
 import '../features/auth/auth.dart';
 import '../features/onboarding/onboarding.dart';
+import '../features/intentions/domain/intention_catalog.dart';
 import 'app_dependencies.dart';
 import 'eunora_shell.dart';
 import 'api_onboarding_gate.dart';
@@ -36,6 +37,15 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
   int _sessionRevision = 0;
   FocusSystemNotice? _focusNotice;
   EunoraAccompanimentPreferences? _accompaniment;
+  String? _onboardingIntentionId;
+  Map<String, bool> _dataChoices = {};
+  bool _notificationsPermissionRequested = false;
+
+  void _resetOnboardingChoices() {
+    _dataChoices = {};
+    _accompaniment = null;
+    _onboardingIntentionId = null;
+  }
 
   Widget _product() {
     final base = EunoraShell(dependencies: dependencies);
@@ -122,6 +132,7 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
     try {
       final restored = await dependencies.api!.sessions.restore();
       if (!restored) {
+        _resetOnboardingChoices();
         dependencies.userStore.resetForFreshSession();
       } else {
         try {
@@ -178,6 +189,7 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
     try {
       await dependencies.api!.sessions.startNew();
       await ApiSettings(dependencies.api!).completeOnboarding();
+      _resetOnboardingChoices();
       if (mounted) _sessionChanged();
     } catch (_) {
       if (mounted) _retry();
@@ -241,10 +253,15 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
     },
   );
 
-  void _finishOnboarding(
+  Future<void> _finishOnboarding(
     BuildContext context,
     EunoraOnboardingAccountResult result,
-  ) {
+  ) async {
+    final selection = _accompaniment?.selection;
+    if (dependencies.api == null && selection != null) {
+      await dependencies.intentionRepository.saveSelection(selection);
+      if (!context.mounted) return;
+    }
     final name = result.displayName?.trim();
     if ((dependencies.api == null ||
             result.mode == EunoraAccountMode.anonymous) &&
@@ -257,25 +274,81 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
           ? dependencies.api!.sessions.accountEmail != null
           : result.mode != EunoraAccountMode.anonymous,
     );
+    _resetOnboardingChoices();
     Navigator.of(context).pushAndRemoveUntil(
       eunoraOnboardingRoute(builder: (_) => _product()),
       (route) => false,
     );
   }
 
-  Future<void> _prepareAccountOnboarding() =>
-      ApiSettings(dependencies.api!).prepareOnboarding({
-        'frequency': _accompaniment?.frequency.name ?? 'balanced',
-        'improvement_areas': [
-          switch (_accompaniment?.intention) {
-            EunoraCareIntention.appTime => 'social_media_relationship',
-            EunoraCareIntention.sleep => 'rest',
-            EunoraCareIntention.emotions => 'wellbeing',
-            _ => 'focus',
+  Future<void> _prepareAccountOnboarding({String? attempt}) async {
+    final api = dependencies.api!;
+    final owner = await api.sessions.localProfileId();
+    if (owner == null && attempt == null) {
+      throw const SessionRecoveryException('No pudimos confirmar el perfil.');
+    }
+    final choice = _accompaniment;
+    // Recovery sign-in or a linked profile without a first-use journey must
+    // keep the server's existing choices.
+    if (choice == null) return;
+    final selection = choice.selection;
+    final key = selection == null
+        ? null
+        : intentionPresetKey(selection.categoryId, selection.title);
+    if (selection != null && key == null) {
+      throw StateError('Elige una intención válida.');
+    }
+    await ApiSettings(api).prepareOnboarding({
+      'profile_id': ?owner,
+      'onboarding_attempt': ?attempt,
+      'consent_choices': {
+        for (final entry in ApiSettings.onboardingConsentVersions.entries)
+          entry.key: {
+            'granted': _dataChoices[entry.key] == true,
+            'notice_version': entry.value,
+            if (_dataChoices[entry.key] == true)
+              'client_event_id': newClientId(),
           },
-        ],
-        'time_zone': AppConfig.timeZone,
-      });
+      },
+      'frequency': choice.frequency.name,
+      'improvement_areas': [
+        switch (choice.intention) {
+          EunoraCareIntention.appTime => 'social_media_relationship',
+          EunoraCareIntention.sleep => 'rest',
+          EunoraCareIntention.emotions => 'wellbeing',
+          _ => 'focus',
+        },
+      ],
+      'time_zone': AppConfig.timeZone,
+      if (selection != null)
+        'guiding_intention': {
+          'category': selection.categoryId,
+          'statement_key': key,
+          'client_id': _onboardingIntentionId ??= newClientId(),
+        },
+    });
+  }
+
+  Future<EunoraOnboardingAccountResult?> _googleOnboarding({
+    bool linkCurrentProfile = false,
+    String? localNickname,
+  }) async {
+    final sessions = dependencies.api!.sessions;
+    final previous = await sessions.localProfileId();
+    return GoogleAccountService.signIn(
+      sessions,
+      linkCurrentProfile: linkCurrentProfile,
+      localNickname: localNickname,
+      onCreated: () async {
+        if (await sessions.localProfileId() != previous) {
+          await _prepareAccountOnboarding();
+          // Google confirms the credential before invoking onCreated. Re-read
+          // the gate after the draft is durable, even if restoration began earlier.
+          if (mounted) _sessionChanged();
+        }
+      },
+    );
+  }
 
   Future<void> _openSignIn(BuildContext context, {bool replace = false}) async {
     final api = dependencies.api;
@@ -288,12 +361,7 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
       builder: (pageContext) => EunoraOnboardingSignInPage(
         onBack: () => Navigator.of(pageContext).pop(),
         onLogin: api?.sessions.loginAccount,
-        onGoogleSignIn: api == null
-            ? null
-            : () => GoogleAccountService.signIn(
-                api.sessions,
-                onCreated: _prepareAccountOnboarding,
-              ),
+        onGoogleSignIn: api == null ? null : () => _googleOnboarding(),
         onCreateAccount: () => _openCreateAccount(pageContext, replace: true),
         onFinished: (result) => _finishOnboarding(pageContext, result),
       ),
@@ -311,21 +379,11 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
         onConnectWithName: dependencies.api == null
             ? null
             : (name) async {
-                final choice = _accompaniment;
-                await ApiSettings(dependencies.api!).prepareOnboarding({
-                  'frequency': choice?.frequency.name ?? 'balanced',
-                  'improvement_areas': [
-                    switch (choice?.intention) {
-                      EunoraCareIntention.appTime =>
-                        'social_media_relationship',
-                      EunoraCareIntention.sleep => 'rest',
-                      EunoraCareIntention.emotions => 'wellbeing',
-                      _ => 'focus',
-                    },
-                  ],
-                  'time_zone': AppConfig.timeZone,
-                });
-                await dependencies.api!.sessions.connect();
+                final sessions = dependencies.api!.sessions;
+                final attempt = await sessions.stageNewProfileOnboarding();
+                if (attempt != null)
+                  await _prepareAccountOnboarding(attempt: attempt);
+                await sessions.connect();
                 dependencies.userStore.setDisplayName(name);
               },
         onBack: () => Navigator.of(pageContext).pop(),
@@ -349,18 +407,18 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
         onBack: () => Navigator.of(pageContext).pop(),
         onGoogleSignIn: api == null
             ? null
-            : () => GoogleAccountService.signIn(
-                api.sessions,
+            : () => _googleOnboarding(
                 linkCurrentProfile: true,
                 localNickname: dependencies.userStore.hasAccount
                     ? null
                     : dependencies.userStore.savedDisplayName,
-                onCreated: _prepareAccountOnboarding,
               ),
         onRegister: api == null
             ? null
             : (name, email, password) async {
-                await _prepareAccountOnboarding();
+                final attempt = await api.sessions.stageNewProfileOnboarding();
+                if (attempt != null)
+                  await _prepareAccountOnboarding(attempt: attempt);
                 await api.sessions.registerAccount(
                   email,
                   password,
@@ -397,9 +455,12 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
       eunoraOnboardingRoute<void>(
         builder: (pageContext) => EunoraOnboardingAccompanimentPage(
           showEmotionLogging: dependencies.api == null,
+          initialPreferences: _accompaniment,
+          onPreferencesChanged: (preferences) => _accompaniment = preferences,
           onBack: () => Navigator.of(pageContext).pop(),
           onFinished: (pageContext, preferences) {
             _accompaniment = preferences;
+            _onboardingIntentionId = newClientId();
             _openAccountChoice(pageContext);
           },
         ),
@@ -410,16 +471,22 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
   Future<Map<EunoraPermissionType, EunoraPermissionStatus>>
   _devicePermissions() async {
     final states = await Future.wait([
-      const AndroidUsageCapture().status(),
-      const AndroidReminders().status(),
+      const AndroidUsageCapture().status().catchError(
+        (Object _) => <String, dynamic>{},
+      ),
+      const AndroidReminders().status().catchError(
+        (Object _) => <String, dynamic>{},
+      ),
     ]);
+    EunoraPermissionStatus status(Object? value) => switch (value) {
+      'granted' => EunoraPermissionStatus.granted,
+      'unsupported' => EunoraPermissionStatus.unavailable,
+      'denied' => EunoraPermissionStatus.notConnected,
+      _ => EunoraPermissionStatus.pending,
+    };
     return {
-      EunoraPermissionType.appUsage: states[0]['permission'] == 'granted'
-          ? EunoraPermissionStatus.granted
-          : EunoraPermissionStatus.pending,
-      EunoraPermissionType.notifications: states[1]['permission'] == 'granted'
-          ? EunoraPermissionStatus.granted
-          : EunoraPermissionStatus.pending,
+      EunoraPermissionType.appUsage: status(states[0]['permission']),
+      EunoraPermissionType.notifications: status(states[1]['permission']),
     };
   }
 
@@ -430,9 +497,11 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
     if (permission == EunoraPermissionType.appUsage) {
       await const AndroidUsageCapture().openSettings();
     } else if (permission == EunoraPermissionType.notifications) {
-      if (status == EunoraPermissionStatus.granted) {
+      if (status == EunoraPermissionStatus.granted ||
+          _notificationsPermissionRequested) {
         await const AndroidReminders().openSettings();
       } else {
+        _notificationsPermissionRequested = true;
         await const AndroidReminders().requestPermission();
       }
     }
@@ -449,7 +518,10 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
           onPermissionRequested: dependencies.api == null
               ? null
               : _requestDevicePermission,
-          showCalendar: dependencies.api == null,
+          showCalendar: false,
+          showDataChoices: dependencies.api != null,
+          initialDataChoices: _dataChoices,
+          onDataChoicesChanged: (choices) => _dataChoices = choices,
         ),
       ),
     );

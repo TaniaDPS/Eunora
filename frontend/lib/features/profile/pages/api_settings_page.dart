@@ -213,8 +213,8 @@ class _EunoraApiSettingsPageState extends State<EunoraApiSettingsPage> {
     children: [
       const EunoraProfileInfoCard(
         iconPath: 'assets/icons/features/security.png',
-        title: 'Tú tienes el control',
-        text: 'El aviso de privacidad de tu sesión no concede estos permisos. Son independientes y opcionales; puedes continuar sin activarlos.',
+        title: 'Tus decisiones sobre datos',
+        text: 'Los permisos del teléfono no autorizan a Eunora a procesar tus datos. Estas elecciones son independientes, opcionales y pertenecen a tu perfil. Puedes continuar sin activarlas.',
         color: EunoraTokens.purple50,
         borderColor: EunoraTokens.purple300,
       ),
@@ -269,7 +269,7 @@ class _EunoraApiSettingsPageState extends State<EunoraApiSettingsPage> {
         const SizedBox(height: 12),
         const EunoraProfileInfoCard(
           iconPath: 'assets/icons/features/notification.png',
-          text: 'Puedes gestionar los avisos en Notificaciones. El calendario externo aún no está disponible.',
+          text: 'Puedes gestionar el permiso de avisos en Notificaciones.',
         ),
       ],
     ],
