@@ -15,3 +15,8 @@ build/
 .vscode/
 /monitoring/secrets/
 .venv312/
+*.joblib
+*.pickle
+*.pkl
+dataset.jsonl
+provenance.private.json

@@ -53,6 +53,12 @@ class Pseudonymizer:
             self.secret.get_secret_value().encode("utf-8"), message, hashlib.sha256
         ).hexdigest()
 
+    def evidence_key(self, metric_id: UUID) -> str:
+        message = f"eunora-acceptance-evidence-v1\0{metric_id}".encode()
+        return hmac.new(
+            self.secret.get_secret_value().encode("utf-8"), message, hashlib.sha256
+        ).hexdigest()
+
 
 @dataclass(frozen=True, slots=True)
 class CandidateRow:
