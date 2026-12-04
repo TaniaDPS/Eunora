@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.enums import ConsentAction, ConsentType, FeedbackRating, InterventionStatus
 from app.ml.acceptance import SourceRegistry, acceptance_label
+from app.ml.dataset import FeatureRecord, validate_feature_snapshot
 from app.models import ConsentEvent, InterventionFeedback, InterventionResponseEvent
 from app.services.acceptance_dataset import AcceptanceExclusion, iter_acceptance_rows
 from tests.acceptance_support import PSEUDO, acceptance_entities, registry_for
@@ -126,6 +127,52 @@ async def test_invalid_evidence_is_excluded(fixture, field, value, reason):
     setattr(fixture.metric, field, value)
     (result,) = await extract(fixture)
     assert result.row is None and result.exclusion == reason
+
+
+@pytest.mark.parametrize(
+    "duration,persisted_duration,snapshot_duration,eligible",
+    [
+        (1200, 1200, 1200, True),
+        (1200.000001, 1200, 1200, True),
+        (1200.75, 1200, 1200, True),
+        (1200.999999, 1200, 1200, True),
+        (1201, 1200, 1200, False),
+        (1199.999999, 1200, 1200, False),
+        (1200.75, 1201, 1201, False),
+        (1200.75, 1200, 1201, False),
+        (1200.75, 1201, 1200, False),
+        (0, 1200, 1200, False),
+        (-0.25, 1200, 1200, False),
+        (-1200, 1200, 1200, False),
+    ],
+)
+async def test_window_duration_matches_producer_without_tolerance(
+    fixture, duration, persisted_duration, snapshot_duration, eligible
+):
+    e = fixture
+    e.metric.window_start = e.metric.window_end - timedelta(seconds=duration)
+    e.metric.window_duration_seconds = persisted_duration
+    snapshot = dict(e.metric.feature_snapshot)
+    snapshot["window_duration_seconds"] = snapshot_duration
+    snapshot["observed_window_ratio"] = snapshot["observed_duration_seconds"] / snapshot_duration
+    # Inconsistent cases still have a structurally valid snapshot: they must
+    # fail agreement with capture columns/times, not an unrelated feature check.
+    assert isinstance(validate_feature_snapshot(snapshot), FeatureRecord)
+    e.metric.feature_snapshot = snapshot
+    (result,) = await extract(e)
+    if eligible:
+        assert result.row is not None
+        assert result.row.features.window_duration_seconds == 1200
+    else:
+        assert result.row is None and result.exclusion == AcceptanceExclusion.SNAPSHOT
+
+
+async def test_window_end_after_capture_remains_invalid(fixture):
+    e = fixture
+    e.metric.window_end += timedelta(microseconds=1)
+    e.metric.window_start = e.metric.window_end - timedelta(seconds=1200.75)
+    (result,) = await extract(e)
+    assert result.row is None and result.exclusion == AcceptanceExclusion.SNAPSHOT
 
 
 @pytest.mark.parametrize("kind", [ConsentType.USAGE_METRICS_PROCESSING, ConsentType.MODEL_TRAINING])

@@ -90,8 +90,11 @@ async def _eligible_features(
         or metric.planned_duration_seconds != features.planned_duration_seconds
         or metric.opening_count
         != (None if features.opening_count_missing else features.opening_count)
-        or (utc(metric.window_end) - utc(metric.window_start)).total_seconds()
+        # Match metrics.record_metric_and_detect: truncate positive fractional
+        # seconds, without a tolerance or rounding the persisted feature value.
+        or int((utc(metric.window_end) - utc(metric.window_start)).total_seconds())
         != features.window_duration_seconds
+        or utc(metric.window_start) >= utc(metric.window_end)
         or utc(metric.window_end) > utc(metric.created_at)
     ):
         return AcceptanceExclusion.SNAPSHOT

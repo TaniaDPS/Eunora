@@ -44,7 +44,7 @@ runtime de artefactos v1. No cambia el comportamiento operativo de BE-1/BE-2/BE-
 | Taxonomía | `categories-provisional-v1` |
 | Artefacto candidato | `eunora-acceptance-rf-artifact-v1` |
 | Procedencia | `eunora-source-registry-v1` |
-| Revisión de privacidad | `eunora-offline-privacy-review-v1` |
+| Revisión de privacidad | `eunora-offline-privacy-review-v2` |
 
 El nombre histórico de features identifica las mismas 16 variables, no el objetivo.
 El dataset nuevo no contiene `is_divergent`. El runtime histórico rechaza su
@@ -132,7 +132,8 @@ eliminaciones, y emitir una autorización privada ligada al dataset:
 
 ```json
 {
-  "version": "eunora-offline-privacy-review-v1",
+  "version": "eunora-offline-privacy-review-v2",
+  "manifest_sha256": "<hash del manifiesto exacto revisado>",
   "dataset_sha256": "<hash del dataset>",
   "source_registry_sha256": "<hash del registro de procedencia>",
   "consent_notice_versions": {
@@ -147,8 +148,14 @@ eliminaciones, y emitir una autorización privada ligada al dataset:
 ```
 
 Usar versiones realmente aplicables. Lista vacía solo si la revisión efectiva no
-encuentra restricciones. Se exige hash confiable, concordancia de dataset/registro/
-versiones, vigencia temporal y ausencia de sujetos afectados. La autorización debe
+encuentra restricciones. Se exige hash confiable, concordancia del manifiesto exacto,
+dataset/registro/versiones, vigencia temporal y ausencia de sujetos afectados.
+El manifiesto vincula el hash de `provenance.private.json`, por lo que la autorización
+también protege sus asociaciones privadas. Otro manifiesto, aunque tenga las mismas
+filas y registro fuente, necesita una nueva revisión; una rotación de claves no
+autoriza reinterpretar asociaciones previas. Las revisiones v1 o sin
+`manifest_sha256` se rechazan y deben reemitirse como v2, sin fallback.
+La autorización debe
 cubrir la corrida y se comprueba también al publicar. Los hashes autentican bytes
 de fuente confiable, no la veracidad de la atestación. El proceso offline no descubre
 revocaciones posteriores mientras entrena; emitir y retirar autorizaciones sigue
@@ -266,7 +273,8 @@ No aplica migraciones. `alembic heads` verifica estáticamente `20261130_0025`;
 no se ejecuta upgrade/downgrade/check contra una base persistente. Resultados
 concretos de la entrega, archivos y SHA final se registran en el PR.
 
-Resultados de esta entrega (las corridas se solapan; no deben sumarse):
+Resultados de la implementación inicial, hasta el commit auditado `05efacb`
+(las corridas se solapan; no deben sumarse):
 
 | Comprobación | Resultado real |
 | --- | --- |
@@ -300,3 +308,49 @@ Estado: pipeline implementado; modelos ajustados solo con fixtures en pruebas;
 ningún modelo validado con datos reales; ningún nuevo modelo operativo.
 Random Forest **no fue activado en Railway**. Sin despliegues, acceso a PostgreSQL
 de Railway, cambios de CI, migraciones ni impacto en frontend o APIs actuales.
+
+## Corrección focalizada del PR #7 — revisión P2
+
+Sobre `05efacb64cb0ff5080f0a950fc2d0fe235927cbf`, sin otra rama ni otro PR:
+
+- El extractor compara la duración usando exactamente la truncación del productor:
+  `int((window_end - window_start).total_seconds())`. Una ventana positiva de
+  1200,75 segundos concuerda con columna y snapshot de 1200. No hay tolerancias,
+  redondeos ni cambios en `metrics.py`. Se mantienen los controles de integridad,
+  ratios, contexto y captura; se rechazan discrepancias reales, límites iguales
+  o invertidos y fin posterior a captura.
+- Se confirmó que autorizar solo hashes de filas y registro fuente permitía
+  reutilizar una revisión con otro manifiesto de iguales filas pero asociaciones
+  privadas diferentes. La revisión v2 exige `manifest_sha256` y lo contrasta con
+  los bytes exactos verificados del manifiesto; su `provenance_sha256` vincula
+  transitivamente el sidecar. Las revisiones v1 o sin vínculo se rechazan. Ni una
+  rotación de claves ni otro hash de manifiesto confiable permiten reutilizar
+  una revisión anterior: el bundle nuevo debe revisarse expresamente.
+
+Las pruebas temporales incluyen segundos enteros, fracciones de un microsegundo
+y cercanas al siguiente segundo, desacuerdos entre timestamps/columna/snapshot
+y ventanas inválidas. Dos casos PostgreSQL recorren la API real de sesión,
+consentimiento, intención, métricas y respuesta humana simulada; verifican lo
+persistido desde una nueva sesión DB y luego ejecutan el extractor. No construyen
+manualmente métricas ni snapshots. También comprueban rechazo HTTP 422 de ventanas
+iguales/invertidas. Todo usa datos sintéticos y un schema privado desechable.
+
+La regresión de privacidad conserva las mismas filas y registro fuente, cambia
+asociaciones del sidecar, actualiza su hash en otro manifiesto y demuestra que
+la revisión original se rechaza. El bundle alternativo pasa los demás controles
+solo después de una nueva revisión vinculada a su manifiesto. Las pruebas negativas
+previas mantienen su vínculo actualizado para seguir verificando sus causas
+originales, no quedar ocultas por el control nuevo.
+
+Comprobaciones ejecutadas solo para esta corrección:
+
+| Comprobación | Resultado |
+| --- | --- |
+| `pytest tests/test_acceptance_dataset.py tests/test_acceptance_training.py -q --tb=short` | 71 passed, 7.09 s |
+| PostgreSQL 16: `tests/integration/test_acceptance_pipeline.py` | 20 passed, 3.88 s |
+| Ruff | Sin errores |
+| Ruff format | 247 archivos conformes |
+| Mypy app y CLIs | 123 archivos sin errores |
+
+No se repitieron las 885 pruebas previas. Sin migraciones, cambios de CI,
+frontend/BE-1/BE-2/BE-4, acceso a Railway, activación de RF ni implementación BE-7.

@@ -1,21 +1,31 @@
 """PostgreSQL 16 disposable schema only. No Alembic upgrades or external DBs."""
 
-from datetime import timedelta
-from uuid import uuid4
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
 
+import httpx
 import pytest
 from sqlalchemy import delete, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.schema import CreateSchema, DropSchema
 
 from app.db.base import Base
+from app.db.session import get_db
 from app.domain.enums import ConsentAction, ConsentType, FeedbackRating, InterventionStatus
-from app.ml.acceptance import SourceRegistry
-from app.models import AnonymousProfile, ConsentEvent, InterventionFeedback
+from app.main import app
+from app.ml.acceptance import SourceEntry, SourceRegistry
+from app.models import AnonymousProfile, ConsentEvent, InterventionFeedback, UsageMetric
 from app.services.acceptance_dataset import AcceptanceExclusion, iter_acceptance_rows
 from tests.acceptance_support import PSEUDO, acceptance_entities, registry_for
 from tests.dataset_support import AS_OF, CAPTURED
 from tests.integration.conftest import _integration_url
+from tests.integration.test_anonymous_flow import (
+    authorization,
+    create_intention,
+    create_session,
+    metric_payload,
+    set_consent,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -184,3 +194,95 @@ async def test_postgres_eligibility_failures(evidence, change, reason):
     await db.commit()
     (result,) = await extract(e, db, **options)
     assert result.row is None and result.exclusion == reason
+
+
+@pytest.mark.parametrize("microseconds", [0, 750000])
+async def test_api_persistence_and_extraction_share_duration_semantics(
+    acceptance_engine, monkeypatch, microseconds
+):
+    factory = async_sessionmaker(acceptance_engine, expire_on_commit=False)
+
+    async def override_get_db():
+        async with factory() as db:
+            yield db
+
+    # Use the existing API and production services against our disposable schema;
+    # no manually constructed metric/snapshot/intervention/response records.
+    monkeypatch.setitem(app.dependency_overrides, get_db, override_get_db)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        owner_id, token = await create_session(client)
+        try:
+            for kind in ("usage_metrics_processing", "model_training"):
+                assert (await set_consent(client, token, kind, "granted")).status_code == 201
+            intention = await create_intention(client, token)
+            end = datetime.now(UTC) - timedelta(seconds=2)
+            duration = timedelta(seconds=1200, microseconds=microseconds)
+            payload = metric_payload(intention_id=str(intention["id"]))
+            payload.update(
+                window_start=(end - duration).isoformat(),
+                window_end=end.isoformat(),
+                coverage_complete=True,
+            )
+            response = await client.post(
+                "/api/v1/usage-metrics", headers=authorization(token), json=payload
+            )
+            assert response.status_code == 201
+            body = response.json()
+            assert body["intervention"] is not None
+            answered = await client.post(
+                f"/api/v1/interventions/{body['intervention']['id']}/responses",
+                headers=authorization(token),
+                json={"client_response_id": str(uuid4()), "action": "accepted"},
+            )
+            assert answered.status_code == 200
+            # A fresh DB session verifies actual PostgreSQL persistence rather
+            # than retaining the producer's in-memory snapshot.
+            async with factory() as db:
+                metric = await db.get(UsageMetric, UUID(body["metric"]["id"]))
+                assert (metric.window_end - metric.window_start) == duration
+                assert metric.window_duration_seconds == 1200
+                assert metric.feature_snapshot["window_duration_seconds"] == 1200
+                registry = SourceRegistry(
+                    version="eunora-source-registry-v1",
+                    entries=(
+                        SourceEntry(
+                            metric_id=metric.id,
+                            payload_fingerprint=metric.payload_fingerprint,
+                            origin="synthetic",
+                            review_reference="synthetic-api-persistence",
+                        ),
+                    ),
+                )
+                results = [
+                    item
+                    async for item in iter_acceptance_rows(
+                        db,
+                        PSEUDO,
+                        as_of=datetime.now(UTC),
+                        registry=registry,
+                        data_origin="synthetic",
+                    )
+                ]
+                (result,) = results
+                assert result.row is not None
+                assert result.row.intervention_accepted == 1
+                assert result.row.features.window_duration_seconds == metric.window_duration_seconds
+            # The API still rejects equal/reversed bounds before persistence.
+            for invalid_start in (end, end + timedelta(microseconds=1)):
+                invalid = {
+                    **payload,
+                    "client_metric_id": str(uuid4()),
+                    "window_start": invalid_start.isoformat(),
+                }
+                rejected = await client.post(
+                    "/api/v1/usage-metrics", headers=authorization(token), json=invalid
+                )
+                assert rejected.status_code == 422
+        finally:
+            async with factory() as db:
+                await db.execute(
+                    delete(AnonymousProfile).where(AnonymousProfile.id == UUID(owner_id))
+                )
+                await db.commit()

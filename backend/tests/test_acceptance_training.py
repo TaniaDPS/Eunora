@@ -47,7 +47,8 @@ async def bundle(tmp_path):
     write(
         review,
         {
-            "version": "eunora-offline-privacy-review-v1",
+            "version": "eunora-offline-privacy-review-v2",
+            "manifest_sha256": sha(path / "manifest.json"),
             "dataset_sha256": manifest["dataset_sha256"],
             "source_registry_sha256": "a" * 64,
             "consent_notice_versions": notice_versions(),
@@ -172,6 +173,8 @@ async def test_trusted_bundle_training_and_runtime_rejection(bundle, tmp_path, m
         "notice",
         "stale_review",
         "expired_review",
+        "missing_manifest_binding",
+        "legacy_privacy_review",
         "row_version",
         "extra_feature",
         "invalid_feature",
@@ -204,6 +207,10 @@ async def test_manifest_integrity_and_authorization_rejection(bundle, tmp_path, 
         review["reviewed_at"] = "2000-01-01T00:00:00Z"
     elif change == "expired_review":
         review["expires_at"] = "2000-01-01T00:00:00Z"
+    elif change == "missing_manifest_binding":
+        review.pop("manifest_sha256")
+    elif change == "legacy_privacy_review":
+        review["version"] = "eunora-offline-privacy-review-v1"
     else:
         rows = [json.loads(line) for line in (path / "dataset.jsonl").read_bytes().splitlines()]
         if change == "row_version":
@@ -219,6 +226,10 @@ async def test_manifest_integrity_and_authorization_rejection(bundle, tmp_path, 
         )
         manifest["dataset_sha256"] = review["dataset_sha256"] = sha(path / "dataset.jsonl")
     write(manifest_path, manifest)
+    if change != "missing_manifest_binding":
+        # Keep unrelated rejection cases bound to the manifest under test so
+        # they continue exercising their original checks, beyond the new pin.
+        review["manifest_sha256"] = sha(manifest_path)
     write(review_path, review)
     with pytest.raises((CandidateDataError, TrainingDataError)):
         train_bundle(path, tmp_path / "rejected", config=CONFIG, **kwargs(bundle))
@@ -243,7 +254,8 @@ async def test_incomplete_export_cannot_bypass_trainer(tmp_path, monkeypatch):
     write(
         review,
         {
-            "version": "eunora-offline-privacy-review-v1",
+            "version": "eunora-offline-privacy-review-v2",
+            "manifest_sha256": sha(path / "manifest.json"),
             "authorized": True,
             "dataset_sha256": manifest["dataset_sha256"],
             "source_registry_sha256": "a" * 64,
@@ -281,3 +293,38 @@ async def test_loader_requires_trusted_manifest_hash(bundle):
     options["manifest_sha256"] = "0" * 64
     with pytest.raises(CandidateDataError):
         load_acceptance_bundle(bundle[0], **options)
+
+
+@pytest.mark.parametrize("change", ["reassociate_groups", "replace_subject_digest"])
+async def test_privacy_review_cannot_be_reused_with_different_private_provenance(bundle, change):
+    path, review_path = bundle
+    original_dataset_hash = sha(path / "dataset.jsonl")
+    original_review_hash = sha(review_path)
+    original_options = kwargs(bundle)
+    # Establish that the original review authorizes its exact bundle.
+    assert load_acceptance_bundle(path, **original_options)[0]
+    sidecar_path = path / "provenance.private.json"
+    provenance = json.loads(sidecar_path.read_bytes())
+    subjects = provenance["subjects"]
+    first, second = list(subjects)[:2]
+    if change == "reassociate_groups":
+        subjects[first], subjects[second] = subjects[second], subjects[first]
+    else:
+        subjects[hashlib.sha256(b"synthetic-rekeyed-subject").hexdigest()] = subjects.pop(first)
+    write(sidecar_path, provenance)
+    manifest_path = path / "manifest.json"
+    manifest = json.loads(manifest_path.read_bytes())
+    manifest["provenance_sha256"] = sha(sidecar_path)
+    write(manifest_path, manifest)
+    # Even with a trusted hash for another internally consistent manifest,
+    # identical dataset bytes and the same source registry cannot reuse review.
+    assert sha(path / "dataset.jsonl") == original_dataset_hash
+    assert sha(review_path) == original_review_hash
+    with pytest.raises(CandidateDataError, match="does not authorize this manifest"):
+        load_acceptance_bundle(path, **kwargs(bundle))
+    # The alternate bundle passes every other validation once explicitly
+    # reviewed; this isolates the missing binding rather than file corruption.
+    review = json.loads(review_path.read_bytes())
+    review["manifest_sha256"] = sha(manifest_path)
+    write(review_path, review)
+    assert load_acceptance_bundle(path, **kwargs(bundle))[0]

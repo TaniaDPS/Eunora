@@ -84,7 +84,8 @@ class PrivacyReview(BaseModel):
     """
 
     model_config = ConfigDict(extra="forbid", strict=True, hide_input_in_errors=True)
-    version: Literal["eunora-offline-privacy-review-v1"]
+    version: Literal["eunora-offline-privacy-review-v2"]
+    manifest_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
     dataset_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
     source_registry_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
     consent_notice_versions: dict[str, str]
@@ -173,6 +174,10 @@ def load_acceptance_bundle(
         raise CandidateDataError(
             "Missing or invalid bundle authorization and integrity metadata."
         ) from None
+    # The exact manifest binds the private sidecar hash as well as rows and
+    # metadata. A new trusted manifest still requires a new privacy review.
+    if not hmac.compare_digest(review.manifest_sha256, manifest_sha256):
+        raise CandidateDataError("Privacy review does not authorize this manifest.")
     provenance = read_json(provenance_bytes)
     if (
         not isinstance(provenance, dict)
