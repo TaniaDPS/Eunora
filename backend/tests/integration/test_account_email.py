@@ -6,8 +6,9 @@ from unittest.mock import Mock
 from uuid import UUID, uuid4
 
 import pytest
+import pytest_asyncio
 from pydantic import SecretStr
-from sqlalchemy import func, select, text
+from sqlalchemy import delete, func, select, text
 
 from app.api.rate_limits import _subject_digest, enforce_rate_limit
 from app.core import gmail_mail
@@ -277,12 +278,25 @@ async def quota_count(session_factory, scope, subject):
         return bucket.requests if bucket else 0
 
 
-async def test_only_eligible_issuance_consumes_global_quota(client, session_factory, email_auth):
+@pytest_asyncio.fixture
+async def google_test_email(client, session_factory):
+    owner, _, email = await seed_account(client, session_factory, google=True)
+    try:
+        yield email
+    finally:
+        # Remove only this test account before the session-wide Alembic downgrade.
+        async with session_factory() as db:
+            await db.execute(delete(Account).where(Account.profile_id == owner))
+            await db.commit()
+
+
+async def test_only_eligible_issuance_consumes_global_quota(
+    client, session_factory, email_auth, google_test_email
+):
     _, _, unverified = await seed_account(client, session_factory, verified=False)
-    _, _, google = await seed_account(client, session_factory, google=True)
     owner, token, email = await seed_account(client, session_factory)
     path = "/password-reset/request"
-    for candidate in (address(), unverified, google):
+    for candidate in (address(), unverified, google_test_email):
         response = await post(client, path, {"email": candidate})
         assert response.status_code == 202
         assert "Si tu cuenta" in response.json()["message"]
