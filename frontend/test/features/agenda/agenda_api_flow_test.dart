@@ -1,6 +1,7 @@
 import 'package:eunora/core/api/local_content.dart';
 import 'package:eunora/features/agenda/agenda.dart';
 import 'package:eunora/features/agenda/pages/agenda_server_replan_page.dart';
+import 'package:eunora/features/habits/pages/agregar_habito_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -98,16 +99,22 @@ void main() {
       expect(store.items.single.kind, AgendaActivityKind.work);
       await tap(tester, find.text('Sin horario'));
       final plannedId = server.agenda.keys.single;
+      expect(find.textContaining('Objetivo: Mi objetivo'), findsOneWidget);
+      expect(find.textContaining('America/Santiago'), findsNothing);
       await tap(tester, find.byKey(ValueKey('agenda_complete_$plannedId')));
       final goal = await store.goals.loadGoal(serverId(1));
       expect(goal!.steps.single.completed, isTrue);
       expect(goal.isCompleted, isFalse);
       await tap(tester, find.byKey(ValueKey('agenda_complete_$plannedId')));
       await tap(tester, find.byKey(ValueKey('agenda_plan_$plannedId')));
-      await tap(tester, find.text('Quitar de la agenda'));
-      await tap(tester, find.byKey(ValueKey('agenda_plan_task:${task['id']}')));
+      expect(find.byType(EunoraAgendaEditorPage), findsOneWidget);
+      expect(find.text('Editar actividad'), findsOneWidget);
+      await tap(tester, find.byKey(const ValueKey('agenda_choose_time')));
+      await tap(tester, find.text('Aceptar'));
       await tap(tester, find.text('Guardar cambios'));
-      expect(server.agenda, hasLength(2));
+      expect(server.agenda, hasLength(1));
+      expect(server.agenda[plannedId]!['start_time'], '09:00:00');
+      expect(server.agenda[plannedId]!['goal_task_id'], task['id']);
       expect(
         server.agenda.values.where((row) => row['archived_at'] == null),
         hasLength(1),
@@ -115,6 +122,148 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  for (final scheduled in [true, false]) {
+    testWidgets(
+      'API elimina una actividad ${scheduled ? "con" : "sin"} horario tras confirmar',
+      (tester) async {
+        final server = AgendaServer();
+        final row = server.activity(
+          1,
+          date: localDate(DateTime.now()),
+          start: scheduled ? '09:00:00' : null,
+          end: scheduled ? '09:30:00' : null,
+        );
+        final id = row['id'] as String;
+        server.agenda[id] = row;
+        final store = agendaStore(server);
+        await store.local.write(
+          'agenda',
+          row['client_agenda_item_id'] as String,
+          {'title': 'Actividad para eliminar'},
+        );
+        await open(tester, EunoraAgendaPage(store: store));
+        if (!scheduled) {
+          await tap(tester, find.text('Sin horario'));
+          await tap(tester, find.byKey(ValueKey('agenda_plan_$id')));
+          final date = find.byKey(const ValueKey('agenda_plan_date'));
+          final time = find.byKey(const ValueKey('agenda_choose_time'));
+          await tester.ensureVisible(date);
+          await tester.pumpAndSettle();
+          final rowWidth = tester.getSize(time).width;
+          expect(tester.getSize(date).width, greaterThan(rowWidth * 1.8));
+        } else {
+          final edit = find.byKey(ValueKey('agenda_edit_$id'));
+          final button = tester.widget<IconButton>(edit);
+          expect(button.tooltip, 'Editar actividad');
+          expect((button.icon as Icon).icon, Icons.edit_outlined);
+          await tap(tester, edit);
+        }
+        final back = tester.widget<IconButton>(
+          find.byKey(const ValueKey('agenda_back')),
+        );
+        expect(
+          ((back.icon as Image).image as AssetImage).assetName,
+          'assets/icons/actions/back.png',
+        );
+        expect(find.text('Guardar cambios'), findsOneWidget);
+        final delete = find.byKey(const ValueKey('agenda_edit_delete'));
+        final icon = find.descendant(of: delete, matching: find.byType(Image));
+        expect(
+          (tester.widget<Image>(icon).image as AssetImage).assetName,
+          'assets/icons/actions/trash.png',
+        );
+        await tap(tester, delete);
+        await tap(tester, find.text('Cancelar'));
+        expect(row['archived_at'], isNull);
+        expect(find.byType(EunoraAgendaEditorPage), findsOneWidget);
+        await tap(tester, delete);
+        await tap(tester, find.text('Eliminar'));
+        expect(row['archived_at'], isNotNull);
+        expect(find.byType(EunoraAgendaEditorPage), findsNothing);
+        expect(store.items.where((item) => item.id == id), isEmpty);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final scheduled in [true, false]) {
+    testWidgets(
+      'Agenda abre Editar hábito para un hábito ${scheduled ? "con" : "sin"} horario',
+      (tester) async {
+        final server = AgendaServer();
+        final row = server.habit(
+          1,
+          frequency: 'times_per_week',
+          time: scheduled ? '10:00:00' : null,
+        );
+        final habitId = row['id'] as String;
+        server.habits[habitId] = row;
+        server.goals[serverId(1)] = {
+          'id': serverId(1),
+          'client_goal_id': serverId(2),
+          'completed_at': null,
+          'archived_at': null,
+        };
+        server.completions[serverId(900)] = {
+          'id': serverId(900),
+          'habit_id': habitId,
+          'completed_on': localDate(DateTime.now()),
+          'archived_at': null,
+        };
+        final store = agendaStore(server);
+        await store.local.write('goals', serverId(2), {
+          'title': 'Mi objetivo',
+          'category': 'wellbeing',
+        });
+        await store.local.write('habits', row['client_habit_id'] as String, {
+          'title': 'Caminar',
+          'category': 'Bienestar',
+          'agenda_linked': true,
+        });
+        await open(tester, EunoraAgendaPage(store: store));
+        final id = store.items.single.id;
+        if (scheduled) {
+          final edit = find.byKey(ValueKey('agenda_edit_$id'));
+          expect(tester.widget<IconButton>(edit).tooltip, 'Editar hábito');
+          await tap(tester, edit);
+        } else {
+          await tap(tester, find.text('Sin horario'));
+          await tap(tester, find.byKey(ValueKey('agenda_flexible_icon_$id')));
+          expect(find.byType(EunoraAgregarHabitoPage), findsOneWidget);
+          await tap(tester, find.byKey(const ValueKey('add_habit_back')));
+          expect(row['scheduled_time'], isNull);
+          await tap(tester, find.byKey(ValueKey('agenda_plan_$id')));
+        }
+        expect(find.byType(EunoraAgregarHabitoPage), findsOneWidget);
+        expect(find.text('Editar hábito'), findsOneWidget);
+        expect(find.byType(EunoraAgendaEditorPage), findsNothing);
+        final title = find.byKey(const ValueKey('add_habit_title'));
+        expect(tester.widget<TextField>(title).controller!.text, 'Caminar');
+        await tester.enterText(title, 'Caminar por el parque');
+        if (!scheduled) {
+          await tap(
+            tester,
+            find.byKey(const ValueKey('add_habit_agenda_time')),
+          );
+          await tap(tester, find.text('OK'));
+        }
+        await tap(tester, find.byKey(const ValueKey('add_habit_save')));
+        expect(find.byType(EunoraAgregarHabitoPage), findsNothing);
+        expect(server.habits.keys, [habitId]);
+        expect(server.agenda, isEmpty);
+        expect(row['frequency_type'], 'times_per_week');
+        expect(row['times_per_week'], 3);
+        expect(row['goal_id'], serverId(1));
+        expect(row['scheduled_time'], isNotNull);
+        expect(server.completions, hasLength(1));
+        expect(store.items.single.completed, isTrue);
+        expect(store.items.single.habitId, habitId);
+        expect(find.text('Caminar por el parque'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   testWidgets(
     'failed activity save keeps the form and same draft for an explicit retry',

@@ -3259,7 +3259,7 @@
             "url": "{{base_url}}/api/v1/privacy/consent-events",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"consent_type\": \"wellbeing_history\",\n  \"action\": \"granted\",\n  \"notice_version\": \"{{wellbeing_notice_version}}\"\n}",
+              "raw": "{\n  \"consent_type\": \"wellbeing_history\",\n  \"action\": \"granted\",\n  \"notice_version\": \"{{wellbeing_notice_version}}\",\n  \"presented_notice_version\": \"wellbeing-v2\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

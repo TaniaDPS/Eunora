@@ -77,3 +77,19 @@ ejecutar diariamente `python -m scripts.purge_wellbeing` o mantener su proceso
 `--daily`. Las notas/registros locales permanecen hasta borrado explícito del
 registro/datos de app; no se promete recuperación tras desinstalar. El borrado local
 integral del perfil y los respaldos se completan con P-17.
+
+### Compatibilidad de clientes al conceder consentimiento
+
+Para `POST /privacy/consent-events` con `consent_type=wellbeing_history` y
+`action=granted`, el cliente debe enviar `presented_notice_version` con la
+versión del aviso incorporado en su aplicación (actualmente `wellbeing-v2`).
+Debe coincidir con `notice_version`, que a su vez debe ser la versión vigente
+para una nueva concesión. No se debe obtener `presented_notice_version` de
+`required_notice_version` devuelto por el servidor. Si falta o no coincide,
+el servidor devuelve 409 `consent_version_mismatch` sin crear un evento.
+La revocación sigue disponible sin este campo, incluso desde clientes antiguos.
+El campo es un control de compatibilidad, no una prueba criptográfica de lectura;
+no se persiste ni modifica el esquema de exportación. No requiere migración.
+Antes de activar el aviso v2 en Railway, desplegar este control. Si ya se
+hubiera aceptado v2 con clientes incompatibles, no se puede distinguir esas
+concesiones históricas: coordinar una nueva versión y aceptación explícita.

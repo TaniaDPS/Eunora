@@ -414,6 +414,7 @@ async def test_reset_preserves_wellbeing_history(client, session_factory, email_
             "consent_type": "wellbeing_history",
             "action": "granted",
             "notice_version": settings.wellbeing_notice_version,
+            "presented_notice_version": settings.wellbeing_notice_version,
         },
     )
     assert consent.status_code == 201, consent.text

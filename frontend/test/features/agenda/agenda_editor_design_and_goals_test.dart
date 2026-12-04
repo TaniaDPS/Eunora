@@ -84,8 +84,32 @@ void main() {
     expect((noTime.decoration! as BoxDecoration).color, EunoraTokens.teal100);
     expect(
       ((noTime.decoration! as BoxDecoration).border! as Border).top.width,
-      2,
+      1,
     );
+    final timeKey = find.byKey(const ValueKey('agenda_choose_time'));
+    final noTimeKey = find.byKey(const ValueKey('agenda_no_time'));
+    await tester.ensureVisible(timeKey);
+    await tester.tap(timeKey);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Aceptar'));
+    await tester.pumpAndSettle();
+    BoxDecoration decoration(Finder key) =>
+        tester
+                .widget<AnimatedContainer>(
+                  find.descendant(
+                    of: key,
+                    matching: find.byType(AnimatedContainer),
+                  ),
+                )
+                .decoration!
+            as BoxDecoration;
+    expect(decoration(timeKey).color, EunoraTokens.teal100);
+    expect(decoration(noTimeKey).color, Colors.white);
+    expect((decoration(timeKey).border! as Border).top.width, 1);
+    await tester.tap(noTimeKey);
+    await tester.pumpAndSettle();
+    expect(decoration(timeKey).color, Colors.white);
+    expect(decoration(noTimeKey).color, EunoraTokens.teal100);
     expect(find.byKey(const ValueKey('agenda_cancel')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -123,6 +147,16 @@ void main() {
     await tester.ensureVisible(
       find.byKey(const ValueKey('agenda_select_goal')),
     );
+    expect(find.text('Objetivo relacionado'), findsOneWidget);
+    expect(find.text('Sin objetivo relacionado'), findsOneWidget);
+    final goalIcon = tester.widget<Image>(
+      find.descendant(
+        of: find.byKey(const ValueKey('agenda_select_goal')),
+        matching: find.byType(Image),
+      ),
+    );
+    expect(goalIcon.color, const Color(0xFF9B8548));
+    expect(goalIcon.colorBlendMode, BlendMode.srcIn);
     await tester.tap(find.byKey(const ValueKey('agenda_select_goal')));
     await tester.pumpAndSettle();
     expect(find.text('Cuidar mi bienestar'), findsOneWidget);
@@ -147,6 +181,54 @@ void main() {
     expect(added.durationMinutes, 45);
     expect(added.time, isNull);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('AGE02 valida y guarda una duración personalizada', (
+    tester,
+  ) async {
+    setViewport(tester, const Size(360, 800));
+    AgendaItem? saved;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EunoraAgendaEditorPage(
+          onSave: (item) async {
+            saved = item;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('agenda_activity_title')),
+      'Lectura',
+    );
+    final other = find.byKey(const ValueKey('agenda_duration_60'));
+    await tester.ensureVisible(other);
+    await tester.tap(other);
+    await tester.pumpAndSettle();
+    final field = find.byKey(const ValueKey('agenda_custom_duration'));
+    await tester.ensureVisible(field);
+    await tester.enterText(field, '0');
+    await tester.tap(find.text('Guardar actividad'));
+    await tester.pumpAndSettle();
+    expect(saved, isNull);
+    expect(
+      find.text('Ingresa una duración mayor a 0 minutos.'),
+      findsOneWidget,
+    );
+    await tester.enterText(field, '1440');
+    await tester.pumpAndSettle();
+    expect(find.text('El límite de minutos es de 1439.'), findsOneWidget);
+    await tester.tap(find.text('Guardar actividad'));
+    await tester.pumpAndSettle();
+    expect(saved, isNull);
+    await tester.enterText(field, '75');
+    await tester.pumpAndSettle();
+    expect(find.text('Ingresa una duración en minutos'), findsOneWidget);
+    await tester.tap(find.text('Guardar actividad'));
+    await tester.pumpAndSettle();
+    expect(saved?.durationMinutes, 75);
+    expect(saved?.time, isNull);
   });
 
   testWidgets('05.3 permite cancelar y vuelve a Agenda sin guardar', (

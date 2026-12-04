@@ -614,6 +614,82 @@ void main() {
   });
 
   test(
+    'AGE03 schedules the existing habit and preserves its completion',
+    () async {
+      final server = AgendaServer();
+      final habit = server.habit(1, frequency: 'times_per_week');
+      server.habits[habit['id'] as String] = habit;
+      final store = agendaStore(server);
+      await store.loadDay(day);
+      final originalId = store.items.single.id;
+      await store.toggleCompleted(originalId);
+      final originalCompletion = Map.of(server.completions.values.single);
+      await store.update(
+        store.items.single.copyWith(
+          time: const TimeOfDay(hour: 18, minute: 30),
+        ),
+      );
+      expect(server.habits, hasLength(1));
+      expect(server.agenda, isEmpty);
+      expect(habit['scheduled_time'], '18:30:00');
+      expect(habit['frequency_type'], 'times_per_week');
+      expect(habit['times_per_week'], 3);
+      expect(habit['goal_id'], serverId(1));
+      expect(server.completions.values.single, originalCompletion);
+      expect(store.items.single.id, originalId);
+      expect(store.items.single.completed, isTrue);
+      expect(store.items.single.time, const TimeOfDay(hour: 18, minute: 30));
+      expect(store.items.single.subtitle, isNot(contains('America/Santiago')));
+    },
+  );
+
+  test('AGE02 retains a personal activity duration after reload', () async {
+    final server = AgendaServer();
+    final store = agendaStore(server);
+    await store.loadDay(day);
+    await store.add(
+      AgendaItem(
+        id: 'custom-duration',
+        title: 'Lectura',
+        subtitle: '75 min',
+        kind: AgendaActivityKind.personal,
+        durationMinutes: 75,
+        scheduledDate: day,
+      ),
+    );
+    await store.loadDay(day);
+    final item = store.items.single;
+    expect(item.durationMinutes, 75);
+    expect(item.time, isNull);
+    await store.update(
+      item.copyWith(time: const TimeOfDay(hour: 9, minute: 0)),
+    );
+    await store.loadDay(day);
+    expect(store.items.single.id, item.id);
+    expect(store.items.single.durationMinutes, 75);
+    expect(server.agenda.values.single['end_time'], '10:15:00');
+  });
+
+  test('AGE02 preserves custom duration of an unscheduled task', () async {
+    final server = AgendaServer();
+    final task = server.task(1);
+    server.tasks[task['id'] as String] = task;
+    final store = agendaStore(server);
+    await store.loadDay(day);
+    await store.update(store.items.single.copyWith(durationMinutes: 75));
+    expect(store.items.single.durationMinutes, 75);
+    expect(store.items.single.time, isNull);
+    final plannedId = store.items.single.id;
+    await store.update(
+      store.items.single.copyWith(time: const TimeOfDay(hour: 9, minute: 0)),
+    );
+    expect(server.agenda, hasLength(1));
+    expect(store.items.single.id, plannedId);
+    expect(store.items.single.durationMinutes, 75);
+    expect(server.agenda.values.single['end_time'], '10:15:00');
+  });
+
+  test(
     'editing preserves zone, seconds, and independently changed completion',
     () async {
       final server = AgendaServer();

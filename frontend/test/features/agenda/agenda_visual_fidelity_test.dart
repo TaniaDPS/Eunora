@@ -220,7 +220,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Trabajo proyecto'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('agenda_week_picker')));
+    expect(find.text('Ver semana'), findsNothing);
+    expect(find.text('Elegir fecha'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('agenda_header_calendar')));
     await tester.pumpAndSettle();
     expect(find.byType(DatePickerDialog), findsOneWidget);
 
@@ -245,6 +247,66 @@ void main() {
     expect(find.byKey(const ValueKey('agenda_activity_project')), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'Agregar cambia de posición y usa iconos propios en ambas pestañas',
+    (tester) async {
+      useViewport(tester);
+      final store = AgendaSessionStore(seedDemo: false);
+      await openAgenda(tester, store: store);
+      final add = find.byKey(const ValueKey('agenda_add'));
+      final emptyIcon = find.byKey(const ValueKey('agenda_empty_icon'));
+      final today = DateUtils.dateOnly(DateTime.now());
+
+      for (final scheduled in [true, false]) {
+        if (!scheduled) {
+          await tester.tap(find.text('Sin horario'));
+          await tester.pumpAndSettle();
+        }
+        final message = find.text(
+          scheduled
+              ? 'No tienes actividades con horario para este día'
+              : 'No tienes actividades sin horario para este día',
+        );
+        expect(add, findsOneWidget);
+        expect(find.text('Agregar actividad'), findsOneWidget);
+        expect(
+          tester.getTopLeft(add).dy,
+          greaterThan(tester.getBottomLeft(message).dy),
+        );
+        final image = tester.widget<Image>(emptyIcon);
+        expect(
+          (image.image as AssetImage).assetName,
+          scheduled
+              ? 'assets/icons/navigation/calendar.png'
+              : 'assets/icons/features/plan.png',
+        );
+
+        final item = AgendaItem(
+          id: 'position-test',
+          title: 'Actividad de prueba',
+          subtitle: '30 min',
+          kind: AgendaActivityKind.personal,
+          scheduledDate: today,
+          time: scheduled ? const TimeOfDay(hour: 9, minute: 0) : null,
+        );
+        await store.add(item);
+        await tester.pumpAndSettle();
+        expect(add, findsOneWidget);
+        expect(find.text('Agregar'), findsOneWidget);
+        expect(emptyIcon, findsNothing);
+        final card = find.byKey(
+          const ValueKey('agenda_activity_position-test'),
+        );
+        expect(tester.getTopLeft(add).dy, lessThan(tester.getTopLeft(card).dy));
+        await store.remove(item.id);
+        await tester.pumpAndSettle();
+        expect(message, findsOneWidget);
+        expect(add, findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   for (final size in const <Size>[Size(320, 640), Size(412, 915)]) {
     testWidgets('05.1 adapta Agenda a ${size.width}x${size.height}', (

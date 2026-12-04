@@ -407,6 +407,8 @@ class ConsentEventCreate(ApiSchema):
     consent_type: ConsentType
     action: ConsentAction
     notice_version: str = Field(min_length=1, max_length=30)
+    # Version of the notice bundled with the client, not negotiated from GET /consents.
+    presented_notice_version: str | None = Field(default=None, min_length=1, max_length=30)
 
     @model_validator(mode="after")
     def action_matches_consent_type(self) -> Self:

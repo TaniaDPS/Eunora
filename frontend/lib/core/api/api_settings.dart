@@ -182,6 +182,10 @@ class ApiSettings {
         'consent_type': type,
         'action': granted ? 'granted' : 'revoked',
         'notice_version': noticeVersion,
+        // Never copy this capability from the server. It identifies the
+        // wellbeing notice shipped in this app (including onboarding).
+        if (granted && type == 'wellbeing_history')
+          'presented_notice_version': onboardingConsentVersions[type],
       },
     ) as Json;
   }

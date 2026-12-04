@@ -234,7 +234,7 @@ extension _GoalEditorPageWidgets on _EditorState {
           ),
         ),
         child: Text(
-          _busy ? 'Guardando...' : 'Guardar actividad',
+          _busy ? 'Guardando...' : 'Guardar objetivo',
           style: _t(15, weight: FontWeight.w600, color: Colors.white),
         ),
       ),

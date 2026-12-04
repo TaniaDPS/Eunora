@@ -43,6 +43,11 @@ async def consent(client, headers, action="granted", version=None):
             "consent_type": "wellbeing_history",
             "action": action,
             "notice_version": version or settings.wellbeing_notice_version,
+            **(
+                {"presented_notice_version": version or settings.wellbeing_notice_version}
+                if action == "granted"
+                else {}
+            ),
         },
     )
 
@@ -136,7 +141,8 @@ async def test_consent_changes_while_upload_waits_for_owner_lock(client, session
                             text(
                                 "SELECT count(*) FROM pg_stat_activity "
                                 "WHERE datname = current_database() AND wait_event_type = 'Lock' "
-                                "AND query ILIKE '%anonymous_profiles%' AND query ILIKE '%FOR UPDATE%'"
+                                "AND query ILIKE '%anonymous_profiles%'"
+                                "AND query ILIKE '%FOR UPDATE%'"
                             )
                         )
                         await observer.rollback()
@@ -331,3 +337,48 @@ def test_migration_preserves_p11_data_and_round_trips(migration_database):
     assert "wellbeing_check_ins" not in sa.inspect(database.engine).get_table_names()
     command.upgrade(database.config, "head")
     command.check(database.config)
+
+
+async def test_legacy_client_cannot_grant_current_notice_or_restore_revoked_consent(client):
+    _, headers = await owner(client)
+    endpoint = "/api/v1/privacy/consent-events"
+    state_path = "/api/v1/privacy/consents"
+    required = settings.wellbeing_notice_version
+    body = {
+        "consent_type": "wellbeing_history",
+        "action": "granted",
+        "notice_version": required,
+    }
+
+    async def state():
+        response = await client.get(state_path, headers=headers)
+        assert response.status_code == 200
+        return next(s for s in response.json() if s["consent_type"] == "wellbeing_history")
+
+    before = (await client.get(endpoint, headers=headers)).json()
+    for extra in ({}, {"presented_notice_version": "wellbeing-v1"}):
+        rejected = await client.post(endpoint, headers=headers, json={**body, **extra})
+        assert rejected.status_code == 409
+        assert (await state())["is_active"] is False
+    assert (await client.get(endpoint, headers=headers)).json() == before
+
+    valid = {**body, "presented_notice_version": required, "client_event_id": str(uuid4())}
+    granted = await client.post(endpoint, headers=headers, json=valid)
+    assert granted.status_code == 201
+    assert (await state())["is_active"] is True
+    # Old clients can still revoke, even with an obsolete version.
+    revoked = await client.post(
+        endpoint,
+        headers=headers,
+        json={**body, "action": "revoked", "notice_version": "wellbeing-v1"},
+    )
+    assert revoked.status_code == 201
+    history = (await client.get(endpoint, headers=headers)).json()
+    replies = await asyncio.gather(
+        client.post(endpoint, headers=headers, json=body),
+        client.post(endpoint, headers=headers, json=valid),
+    )
+    assert [reply.status_code for reply in replies] == [409, 201]
+    assert replies[1].json()["id"] == granted.json()["id"]
+    assert (await state())["is_active"] is False
+    assert (await client.get(endpoint, headers=headers)).json() == history
