@@ -86,7 +86,7 @@ class Settings(BaseSettings):
     privacy_notice_version: str = Field(default="privacy-v1", min_length=1, max_length=30)
     usage_metrics_notice_version: str = Field(default="consent-v1", min_length=1, max_length=30)
     model_training_notice_version: str = Field(default="consent-v1", min_length=1, max_length=30)
-    wellbeing_notice_version: str = Field(default="wellbeing-v1", min_length=1, max_length=30)
+    wellbeing_notice_version: str = Field(default="wellbeing-v2", min_length=1, max_length=30)
     metric_max_clock_skew_seconds: int = Field(default=300, ge=0, le=3_600)
     metric_intervention_max_age_seconds: int = Field(default=900, ge=60, le=86_400)
 

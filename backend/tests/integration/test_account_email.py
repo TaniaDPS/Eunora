@@ -423,6 +423,8 @@ async def test_reset_preserves_wellbeing_history(client, session_factory, email_
         headers=headers,
         json={
             "recorded_at": utc_now().isoformat(),
+            "consent_event_at": consent.json()["occurred_at"],
+            "consent_notice_version": consent.json()["notice_version"],
             "time_zone": "America/Santiago",
             "mood": 4,
             "energy": 2,

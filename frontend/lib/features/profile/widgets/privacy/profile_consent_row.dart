@@ -24,9 +24,9 @@ class EunoraProfileConsentRow extends StatelessWidget {
     final (title, description, icon, notice) = switch (type) {
       'wellbeing_history' => (
         'Historial de bienestar',
-        'Comparte ánimo y energía al guardar. Nunca tus notas.',
+        'Sincroniza ánimo y energía automáticamente. Nunca tus notas.',
         'features/info',
-        'Opcional: ánimo y energía 1–5, fecha y zona. Con tu autorización vigente, al guardar un nuevo registro se comparten estos valores. Los registros anteriores que guardaste solo en el dispositivo no se envían automáticamente. Sin notas ni entrenamiento. Retención remota de 90 días; revocar detiene nuevos envíos y conserva la historia hasta borrado o vencimiento.',
+        'Opcional: ánimo y energía 1–5, fecha y zona. Los nuevos registros se sincronizan automáticamente si tu autorización ya estaba vigente al capturarlos y sigue siendo la misma al enviarlos. Los envíos pendientes se reintentan al abrir el historial. Si no se puede comprobar la autorización al guardar, el registro queda solo en el dispositivo. Una nueva autorización no comparte registros anteriores. Nunca se envían notas ni se usan estos datos para entrenamiento. Retención remota de 90 días; revocar detiene nuevos envíos y conserva la historia hasta borrado o vencimiento.',
       ),
       'model_training' => (
         'Ayudar a mejorar las intervenciones',
@@ -41,7 +41,9 @@ class EunoraProfileConsentRow extends StatelessWidget {
         'Autoriza procesar categorías, tiempos y aperturas agregados para detectar diferencias con tu actividad declarada. No incluye contenido de apps, nombres de aplicaciones ni eventos individuales. El permiso Android no autoriza entrenamiento.',
       ),
     };
-    final stale = state['is_active'] == true && state['is_current'] != true;
+    final stale =
+        (state['last_action'] == 'granted' || state['is_active'] == true) &&
+        state['is_current'] != true;
     return EunoraProfileToggleRow(
       key: Key('consent-$type'),
       grouped: grouped,

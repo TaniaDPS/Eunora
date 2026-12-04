@@ -131,7 +131,7 @@
     },
     {
       "key": "wellbeing_notice_version",
-      "value": "wellbeing-v1",
+      "value": "wellbeing-v2",
       "type": "string"
     }
   ],
@@ -3274,7 +3274,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Expected status 201\", () => pm.expect(pm.response.code).to.eql(201));"
+                  "pm.test(\"Expected status 201\", () => pm.expect(pm.response.code).to.eql(201));",
+                  "pm.collectionVariables.set(\"wellbeing_consent_event_at\", pm.response.json().occurred_at);"
                 ]
               }
             }
@@ -3297,7 +3298,7 @@
             "url": "{{base_url}}/api/v1/wellbeing-check-ins/{{wellbeing_id}}",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"recorded_at\": \"{{wellbeing_recorded_at}}\",\n  \"time_zone\": \"America/Santiago\",\n  \"mood\": 4,\n  \"energy\": 3\n}",
+              "raw": "{\n  \"recorded_at\": \"{{wellbeing_recorded_at}}\",\n  \"time_zone\": \"America/Santiago\",\n  \"mood\": 4,\n  \"energy\": 3,\n  \"consent_event_at\": \"{{wellbeing_consent_event_at}}\",\n  \"consent_notice_version\": \"{{wellbeing_notice_version}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3313,7 +3314,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.collectionVariables.set(\"wellbeing_id\", pm.variables.replaceIn(\"{{$guid}}\"));",
-                  "pm.collectionVariables.set(\"wellbeing_recorded_at\", new Date(Date.now()-1000).toISOString());"
+                  "pm.collectionVariables.set(\"wellbeing_recorded_at\", new Date().toISOString());"
                 ]
               }
             },
@@ -3345,7 +3346,7 @@
             "url": "{{base_url}}/api/v1/wellbeing-check-ins/{{wellbeing_id}}",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"recorded_at\": \"{{wellbeing_recorded_at}}\",\n  \"time_zone\": \"America/Santiago\",\n  \"mood\": 4,\n  \"energy\": 3\n}",
+              "raw": "{\n  \"recorded_at\": \"{{wellbeing_recorded_at}}\",\n  \"time_zone\": \"America/Santiago\",\n  \"mood\": 4,\n  \"energy\": 3,\n  \"consent_event_at\": \"{{wellbeing_consent_event_at}}\",\n  \"consent_notice_version\": \"{{wellbeing_notice_version}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

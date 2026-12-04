@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:eunora/core/api/api_client.dart';
+import 'package:eunora/core/api/api_settings.dart';
 import 'package:eunora/features/wellbeing/data/mood_energy_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -19,7 +20,8 @@ class WellbeingServer {
   String profile = 'profile-a';
   String grant = '2026-11-10T12:00:00Z';
   bool current = true;
-  String noticeVersion = 'wellbeing-v1';
+  String noticeVersion = 'wellbeing-v2';
+  void Function()? beforePut;
   int noticeReads = 0;
   int? failNoticeAtRead;
   Iterable<http.Request> get consentWrites => allRequests.where(
@@ -76,6 +78,19 @@ class WellbeingServer {
       return http.Response('', 204);
     }
     final body = jsonDecode(request.body) as Json;
+    beforePut?.call();
+    if (!active ||
+        !current ||
+        body['consent_event_at'] != grant ||
+        body['consent_notice_version'] != noticeVersion ||
+        DateTime.parse(grant)
+            .isAfter(DateTime.parse(body['recorded_at'] as String))) {
+      return json({
+        'error': {'code': 'wellbeing_consent_required'},
+      }, 403);
+    }
+    body.remove('consent_event_at');
+    body.remove('consent_notice_version');
     rows.putIfAbsent(id, () => {'id': id, ...body});
     if (losePut) {
       losePut = false;
@@ -141,7 +156,7 @@ void main() {
     final pending = h.store.latest!;
     expect(pending.pending, true);
     expect(pending.consentEventAt, h.server.grant);
-    expect(pending.consentNoticeVersion, 'wellbeing-v1');
+    expect(pending.consentNoticeVersion, 'wellbeing-v2');
     await h.store.retrySync();
     expect(h.store.latest!.synced, true);
     expect(h.store.latest!.id, pending.id);
@@ -163,6 +178,78 @@ void main() {
       expect(h.server.consentWrites, isEmpty);
     });
   }
+
+  test('grant after capture leaves record local permanently', () async {
+    final h = await setup();
+    h.server.active = true;
+    final at = DateTime.parse(h.server.grant)
+        .subtract(const Duration(seconds: 1));
+    await h.store.save(
+      mood: 4,
+      energy: 2,
+      note: 'NOTA PRIVADA',
+      recordedAt: at,
+    );
+    expect(h.store.latest!.pending, false);
+    await h.store.retrySync();
+    expect(h.server.rows, isEmpty);
+    expect(h.store.latest!.note, 'NOTA PRIVADA');
+  });
+
+  for (final regrant in [false, true]) {
+    test(
+      'server rejects consent changed between GET and PUT (regrant=$regrant)',
+      () async {
+        final h = await setup();
+        h.server.beforePut = () {
+          h.server.active = regrant;
+          h.server.grant = '2026-11-10T13:00:00Z';
+        };
+        await h.share();
+        expect(h.server.rows, isEmpty);
+        expect(h.store.latest!.pending, false);
+        expect(h.store.latest!.synced, false);
+        expect(h.store.latest!.note, 'NOTA PRIVADA');
+        h.server.beforePut = null;
+        h.server.active = true;
+        await h.store.retrySync();
+        expect(h.server.rows, isEmpty);
+      },
+    );
+  }
+
+  test('pending offline revocation blocks upload after reconnect', () async {
+    final h = await setup();
+    h.server.failNoticeAtRead = 2;
+    await h.share();
+    final queue = DurableOperations(h.api);
+    final settings = ApiSettings(h.api);
+    addTearDown(queue.dispose);
+    h.server.offline = true;
+    await expectLater(
+      settings.setConsent(
+        'wellbeing_history',
+        false,
+        noticeVersion: 'wellbeing-v2',
+      ),
+      throwsA(isA<ApiException>()),
+    );
+    h.server.offline = false;
+    await h.store.retrySync();
+    expect(h.server.rows, isEmpty);
+    expect(h.store.latest!.pending, false);
+    expect(h.store.latest!.note, 'NOTA PRIVADA');
+  });
+
+  test('legacy notice cannot authorize automatic sharing', () async {
+    final h = await setup();
+    h.server.active = true;
+    h.server.noticeVersion = 'wellbeing-v1';
+    await h.store.save(mood: 4, energy: 2, note: 'NOTA PRIVADA');
+    expect(h.store.latest!.pending, false);
+    expect(h.server.rows, isEmpty);
+    expect(h.server.consentWrites, isEmpty);
+  });
 
   test('expired consent is never renewed by saving a record', () async {
     final h = await setup();
@@ -196,8 +283,8 @@ void main() {
     final h = await setup();
     h.server.losePut = true;
     await h.share();
-    h.server.noticeVersion = 'wellbeing-v2';
-    // Even an unchanged timestamp cannot bind a queued v1 record to v2.
+    h.server.noticeVersion = 'wellbeing-v3';
+    // Even an unchanged timestamp cannot bind a queued v2 record to v3.
     h.restart();
     await h.store.retrySync();
     expect(h.store.latest!.pending, false);
@@ -209,7 +296,6 @@ void main() {
     final h = await setup();
     h.server.losePut = true;
     await h.share();
-    h.server.noticeVersion = 'wellbeing-v2';
     h.server.grant = '2026-11-10T13:00:00Z';
     // Simulate explicit renewal from Privacy, not from save().
     h.server.current = true;
@@ -320,6 +406,8 @@ void main() {
         'time_zone',
         'mood',
         'energy',
+        'consent_event_at',
+        'consent_notice_version',
       });
       expect(
         h.server.requests.any((r) => r.body.contains('NOTA PRIVADA')),

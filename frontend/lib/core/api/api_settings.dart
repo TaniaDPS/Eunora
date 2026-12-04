@@ -24,7 +24,7 @@ class ApiSettings {
   final ApiClient api;
   static const onboardingConsentVersions = <String, String>{
     'usage_metrics_processing': 'consent-v1',
-    'wellbeing_history': 'wellbeing-v1',
+    'wellbeing_history': 'wellbeing-v2',
     'model_training': 'consent-v1',
   };
 
@@ -156,7 +156,10 @@ class ApiSettings {
     // Reconcile after a lost response; never grant from a stale cached version.
     final state = (await consents(expectedProfileId: expectedProfileId))
         .singleWhere((s) => s['consent_type'] == type);
-    if (granted && state['required_notice_version'] != noticeVersion) {
+    if (granted &&
+        (state['required_notice_version'] != noticeVersion ||
+            (type == 'wellbeing_history' &&
+                noticeVersion != onboardingConsentVersions[type]))) {
       throw const ApiException(
         409,
         'El aviso cambió. Vuelve a cargar y revisa tu elección.',

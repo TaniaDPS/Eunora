@@ -143,6 +143,8 @@ def payload(kind):
         "support": {"trigger": "start"},
         "wellbeing": {
             "recorded_at": NOW.isoformat(),
+            "consent_event_at": NOW.isoformat(),
+            "consent_notice_version": settings.wellbeing_notice_version,
             "time_zone": "UTC",
             "mood": 3,
             "energy": 4,

@@ -80,7 +80,9 @@ class SettingsServer {
               'is_active': entry.value,
               'is_current': !stale.contains(entry.key),
               'last_action': actions[entry.key],
-              'required_notice_version': version,
+              'required_notice_version': entry.key == 'wellbeing_history'
+                  ? 'wellbeing-v2'
+                  : version,
             },
         ]);
       }

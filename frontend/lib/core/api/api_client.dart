@@ -125,6 +125,11 @@ class ApiTransport {
       throw ApiException(
         response.statusCode,
         'No pudimos completar la operación (${response.statusCode}).',
+        code:
+            path.startsWith('wellbeing-check-ins/') &&
+                code == 'wellbeing_consent_required'
+            ? 'wellbeing_consent_required'
+            : null,
         retryAfter: _retryAfter(response.headers['retry-after']),
       );
     }

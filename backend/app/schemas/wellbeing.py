@@ -7,7 +7,7 @@ from pydantic import AwareDatetime, Field, field_validator
 from app.schemas.mvp import ApiSchema
 
 
-class WellbeingCheckInCreate(ApiSchema):
+class WellbeingCheckInValues(ApiSchema):
     recorded_at: AwareDatetime
     time_zone: str = Field(min_length=1, max_length=100)
     mood: Annotated[int, Field(strict=True, ge=1, le=5)]
@@ -23,7 +23,12 @@ class WellbeingCheckInCreate(ApiSchema):
         return value
 
 
-class WellbeingCheckInRead(WellbeingCheckInCreate):
+class WellbeingCheckInCreate(WellbeingCheckInValues):
+    consent_event_at: AwareDatetime
+    consent_notice_version: str = Field(min_length=1, max_length=30)
+
+
+class WellbeingCheckInRead(WellbeingCheckInValues):
     id: UUID
 
 

@@ -258,7 +258,7 @@ ejecuciones. La migración `20261110_0018` añade la tabla sin modificar datos a
 
 Cinco operaciones protegidas bajo `/api/v1/wellbeing-check-ins`: creación idempotente
 con UUID cliente, detalle, historia por rango, exportación numérica paginada y borrado.
-El propósito independiente `wellbeing_history` exige aviso vigente `wellbeing-v1`.
+El propósito independiente `wellbeing_history` exige aviso vigente `wellbeing-v2`.
 Los valores son enteros estrictos 1–5; las notas permanecen en el dispositivo.
 Retención remota de 90 días, con limpieza diaria en el servicio Compose
 `wellbeing-retention`. La migración `20261110_0019` conserva datos anteriores;

@@ -38,6 +38,8 @@ def test_rejects_coercions_text_unknown_zones_and_naive_instants(change):
             {
                 "recorded_at": datetime.now(UTC),
                 "time_zone": "America/Santiago",
+                "consent_event_at": datetime.now(UTC),
+                "consent_notice_version": "wellbeing-v2",
                 "mood": 3,
                 "energy": 4,
                 **change,
@@ -46,13 +48,15 @@ def test_rejects_coercions_text_unknown_zones_and_naive_instants(change):
 
 
 def test_independent_purpose_and_authenticated_numeric_contract():
-    assert current_notice_version(ConsentType.WELLBEING_HISTORY) == "wellbeing-v1"
+    assert current_notice_version(ConsentType.WELLBEING_HISTORY) == "wellbeing-v2"
     schema = app.openapi()
     assert set(schema["components"]["schemas"]["WellbeingCheckInCreate"]["properties"]) == {
         "recorded_at",
         "time_zone",
         "mood",
         "energy",
+        "consent_event_at",
+        "consent_notice_version",
     }
     for path, operations in schema["paths"].items():
         if "/wellbeing-check-ins" in path:
