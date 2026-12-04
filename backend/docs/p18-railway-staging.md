@@ -228,3 +228,21 @@ añade otra migración para el staging que aún parte de 0023.
 ## Transición al monorepositorio
 
 La configuración anterior describe el despliegue existente. Tras validar el nuevo repositorio, Railway podrá usar `TaniaDPS/Eunora`, raíz `/backend` y el Dockerfile de esa carpeta, conservando la API, el dominio y PostgreSQL. No cambiar el origen antes de validar el head 0025, las pruebas y un respaldo. El servicio de retención requiere la misma revisión de origen. No se ha realizado el cambio de Railway.
+
+### Revisión 0026: verificación y recuperación de contraseña
+
+La revisión `20261203_0026` agrega una columna nullable y una tabla para códigos
+sin alterar los datos existentes. Antes del despliegue, comprobar el head real
+(no asumir que staging está actualizado), respaldar y probar la restauración.
+Actualizar `EXPECTED_DB_REVISION=20261203_0026` al desplegar la nueva revisión.
+Configurar `AUTH_DETAILED_ERRORS=false` antes de desplegar el backend: con
+`APP_ENV=production` el arranque rechazará el valor `true`. Mantener
+`EMAIL_AUTH_ENABLED=false` mientras se coordina la migración y se valida el
+APK compatible. Configurar las credenciales de Gmail y `EMAIL_CODE_SECRET`
+como variables secretas del servicio, sin activarlas aún; comprobar CI,
+readiness, verificación y recuperación en un entorno aislado. Solo habilitar
+`EMAIL_AUTH_ENABLED=true` de forma coordinada cuando backend, migración,
+frontend y Gmail estén listos. No se modifica Railway desde este cambio.
+Para credenciales, límites y activación, consultar
+[verificación y recuperación de correo](email-verification.md). No reutilizar
+ni modificar `GOOGLE_CLIENT_ID` para enviar mensajes.

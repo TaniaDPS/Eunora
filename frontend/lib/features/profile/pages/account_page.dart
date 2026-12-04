@@ -29,6 +29,11 @@ class _EunoraAccountPageState extends State<EunoraAccountPage> {
             !widget.api!.sessions.canStartNew;
   bool _busy = false;
   String? _error;
+  ({bool enabled, bool verified, bool viaGoogle})? _emailStatus;
+  String? _emailStatusOwner;
+  bool _emailStatusLoading = false;
+  bool _emailStatusFailed = false;
+  int _emailStatusGeneration = 0;
 
   // Ciclo de vida.
   @override
@@ -37,6 +42,9 @@ class _EunoraAccountPageState extends State<EunoraAccountPage> {
     _userStore = widget.userStore ?? EunoraUserStore.shared;
     _userStore.addListener(_handleUserChanged);
     widget.api?.sessions.addListener(_handleUserChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _refreshEmailStatus();
+    });
   }
 
   @override
@@ -47,7 +55,40 @@ class _EunoraAccountPageState extends State<EunoraAccountPage> {
   }
 
   void _handleUserChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    _refreshEmailStatus();
+  }
+
+  Future<void> _refreshEmailStatus({bool force = false}) async {
+    final sessions = widget.api?.sessions;
+    final owner = hasAccount ? sessions?.profileId : null;
+    if (!mounted) return;
+    if (!force && owner == _emailStatusOwner) return;
+    final generation = ++_emailStatusGeneration;
+    setState(() {
+      _emailStatusOwner = owner;
+      _emailStatus = null;
+      _emailStatusFailed = false;
+      _emailStatusLoading = owner != null;
+    });
+    if (owner == null || sessions == null) return;
+    try {
+      final status = await sessions.emailVerificationStatus();
+      if (mounted &&
+          generation == _emailStatusGeneration &&
+          sessions.profileId == owner) {
+        setState(() => _emailStatus = status);
+      }
+    } catch (_) {
+      if (mounted && generation == _emailStatusGeneration) {
+        setState(() => _emailStatusFailed = true);
+      }
+    } finally {
+      if (mounted && generation == _emailStatusGeneration) {
+        setState(() => _emailStatusLoading = false);
+      }
+    }
   }
 
   // Navegación y acciones del usuario.
@@ -66,7 +107,8 @@ class _EunoraAccountPageState extends State<EunoraAccountPage> {
       builder: (pageContext) => EunoraOnboardingSignInPage(
         onBack: () => Navigator.pop(pageContext),
         onLogin: api?.sessions.loginAccount,
-        onGoogleSignIn: api == null
+        emailSessions: api?.sessions,
+        onGoogleSignIn: api == null || !GoogleAccountService.isAvailable
             ? null
             : () => GoogleAccountService.signIn(api.sessions),
         onCreateAccount: () =>
@@ -98,7 +140,7 @@ class _EunoraAccountPageState extends State<EunoraAccountPage> {
             ? null
             : _userStore.savedDisplayName,
         onBack: () => Navigator.pop(pageContext),
-        onGoogleSignIn: api == null
+        onGoogleSignIn: api == null || !GoogleAccountService.isAvailable
             ? null
             : () => GoogleAccountService.signIn(
                 api.sessions,
@@ -107,6 +149,7 @@ class _EunoraAccountPageState extends State<EunoraAccountPage> {
                     ? null
                     : _userStore.savedDisplayName,
               ),
+        emailSessions: api?.sessions,
         onRegister: api == null
             ? null
             : (name, email, password) async {
@@ -189,6 +232,47 @@ class _EunoraAccountPageState extends State<EunoraAccountPage> {
     }
   }
 
+  Future<void> _verifyEmail() async {
+    final sessions = widget.api?.sessions;
+    final email = sessions?.accountEmail;
+    if (_busy || sessions == null || email == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final status = await sessions.emailVerificationStatus();
+      if (!mounted) return;
+      if (status.verified || !status.enabled) {
+        await _refreshEmailStatus(force: true);
+      } else {
+        final owner = sessions.profileId!;
+        final verified = await Navigator.of(context).push<bool>(
+          MaterialPageRoute<bool>(
+            builder: (_) => EunoraEmailCodePage(
+              sessions: sessions,
+              email: email,
+              expectedProfileId: owner,
+            ),
+          ),
+        );
+        if (mounted && verified == true) {
+          await _refreshEmailStatus(force: true);
+          if (!mounted) return;
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('Correo verificado.')));
+        }
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = 'No pudimos comprobar tu correo. Reintenta.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _signOut() async {
     if (_busy) return;
     setState(() {
@@ -242,6 +326,23 @@ class _EunoraAccountPageState extends State<EunoraAccountPage> {
                 onSignOut: _busy ? null : _signOut,
                 accountEmail: widget.api?.sessions.accountEmail,
                 onShowAccountInfo: _showAccountInfo,
+                emailVerifiedLabel: _emailStatus?.verified == true
+                    ? (_emailStatus!.viaGoogle
+                          ? 'Correo verificado mediante Google'
+                          : 'Correo verificado')
+                    : null,
+                emailStatusLoading: _emailStatusLoading,
+                onRetryEmailStatus: _emailStatusFailed
+                    ? () => _refreshEmailStatus(force: true)
+                    : null,
+                onVerifyEmail:
+                    widget.api != null &&
+                        hasAccount &&
+                        !_busy &&
+                        _emailStatus?.enabled == true &&
+                        _emailStatus?.verified == false
+                    ? _verifyEmail
+                    : null,
               ),
               if (_error != null) Text(_error!),
               if (widget.api != null && !hasAccount)

@@ -1,6 +1,7 @@
 import pytest
 from sqlalchemy import select
 
+from app.core.config import settings
 from app.core.security import generate_session_token
 from app.models import Account, AnonymousSession
 from app.services.accounts import password_hash
@@ -106,7 +107,9 @@ async def test_login_recovers_same_profile_and_replay_uses_one_session(owners_cl
     ).status_code == 200
 
 
-async def test_invalid_credentials_are_generic_and_never_expose_secrets(owners_client):
+async def test_invalid_credentials_are_generic_and_never_expose_secrets(owners_client, monkeypatch):
+    monkeypatch.setattr(settings, "auth_detailed_errors", False)
+    monkeypatch.setattr(settings, "email_auth_enabled", False)
     h = owners_client
     body = {"email": "persona@example.org", "password": PASSWORD}
     await h.client.post("/api/v1/auth/register", headers=h.owners[0].headers, json=body)
@@ -142,11 +145,12 @@ async def test_profile_deletion_cascades_account_and_export_excludes_hash(owners
     h = owners_client
     h.db.bind = h.store.bind
     owner = h.owners[0]
-    await h.client.post(
+    registered = await h.client.post(
         "/api/v1/auth/register",
         headers=owner.headers,
         json={"email": "persona@example.org", "password": PASSWORD},
     )
+    assert registered.status_code == 201, registered.text
     exported = await h.client.get("/api/v1/profiles/me/export", headers=owner.headers)
     assert exported.status_code == 200, exported.text
     assert exported.json()["data"]["account"][0]["email"] == "persona@example.org"

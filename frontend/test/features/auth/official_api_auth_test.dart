@@ -5,6 +5,7 @@ import 'package:eunora/core/api/api_client.dart';
 import 'package:eunora/features/auth/auth.dart';
 import 'package:eunora/features/profile/profile.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -316,10 +317,96 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.byKey(const Key('sign-in-google')));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('sign-in-google')), findsNothing);
     expect(completed, isFalse);
     expect(find.text('Sesión iniciada'), findsNothing);
-    expect(find.byKey(const Key('sign-in-error')), findsOneWidget);
+  });
+
+  testWidgets('password recovery explains its limitation without login', (
+    tester,
+  ) async {
+    var calls = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EunoraOnboardingSignInPage(
+          onLogin: (_, _) async {
+            calls++;
+          },
+          onFinished: (_) => fail('No debe iniciar sesión'),
+        ),
+      ),
+    );
+    final recovery = find.byKey(const Key('sign-in-password-recovery'));
+    await tester.ensureVisible(recovery);
+    await tester.tap(recovery);
+    await tester.pumpAndSettle();
+    expect(find.text('Recuperar contraseña'), findsOneWidget);
+    expect(find.textContaining('No se enviará ningún correo'), findsOneWidget);
+    expect(calls, 0);
+  });
+
+  testWidgets('legal links open separately without accepting terms', (
+    tester,
+  ) async {
+    compact(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EunoraOnboardingCreateAccountPage(
+          onRegister: (_, _, _) async {},
+          onFinished: (_) => fail('No debe crear una cuenta'),
+          onSignIn: () {},
+          onAnonymous: () {},
+        ),
+      ),
+    );
+    expect(find.byKey(const Key('create-google')), findsNothing);
+    final consent = find.byKey(const Key('create-consent'));
+    await tester.ensureVisible(consent);
+    await tester.pumpAndSettle();
+    final rich = find.byWidgetPredicate(
+      (widget) =>
+          widget is RichText &&
+          widget.text.toPlainText().startsWith('Acepto la '),
+    );
+    for (final entry in {
+      'política de privacidad': 'Política de privacidad',
+      'términos de uso': 'Términos de uso',
+    }.entries) {
+      final paragraph = tester.renderObject<RenderParagraph>(rich);
+      final text = paragraph.text.toPlainText();
+      final start = text.indexOf(entry.key);
+      final boxes = paragraph.getBoxesForSelection(
+        TextSelection(
+          baseOffset: start,
+          extentOffset: start + entry.key.length,
+        ),
+      );
+      await tester.tapAt(paragraph.localToGlobal(boxes.first.toRect().center));
+      await tester.pumpAndSettle();
+      expect(find.text(entry.value), findsOneWidget);
+      await tester.tap(find.text('Entendido'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: consent,
+          matching: find.byIcon(Icons.check_rounded),
+        ),
+        findsNothing,
+      );
+    }
+  });
+
+  test('registered name is recovered from the server after login', () async {
+    final server = AccountServer()..names['account'] = 'Nombre guardado';
+    final api = server.api(MemoryCredentials());
+    final user = EunoraUserStore(persist: false);
+    addTearDown(user.dispose);
+    await api.sessions.loginAccount('persona@example.org', password);
+    await user.refreshProfileName(api.sessions);
+    expect(user.savedDisplayName, 'Nombre guardado');
+    expect(user.displayName, 'Nombre guardado');
+    user.resetForFreshSession();
+    await user.refreshProfileName(api.sessions);
+    expect(user.savedDisplayName, 'Nombre guardado');
   });
 }

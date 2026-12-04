@@ -29,12 +29,12 @@ sin revivir las canceladas. La sesión anónima sigue disponible.
 
 Railway existente respondió `ready` durante esta tarea. Para activar el acceso:
 desplegar este backend, aplicar `alembic upgrade head`, actualizar
-`EXPECTED_DB_REVISION=20261130_0025` y verificar `/api/v1/ready` antes de distribuir
+`EXPECTED_DB_REVISION=20261203_0026` y verificar `/api/v1/ready` antes de distribuir
 el nuevo APK. No se despliega ni fusiona como parte de estos cambios.
 
-Pendientes explícitos: recuperación de contraseña por correo, verificación de
-titularidad del email en cuentas tradicionales. No se presenta el correo como verificado ni se
-promete sincronización de títulos/notas privados entre dispositivos.
+La revisión 0026 incorpora recuperación y verificación de correo mediante Gmail API,
+desactivadas por defecto hasta integrar Flutter. No se promete sincronización
+de títulos/notas privados entre dispositivos. Ver [activación y contrato](email-verification.md).
 
 El frontend arranca en modo API contra Railway. El temporizador no se pausa por
 `inactive/hidden/paused`; la pausa sigue siendo una acción explícita. Android muestra
@@ -55,3 +55,5 @@ detección ni entrenamiento. Los títulos y notas privados permanecen locales.
 
 Para desplegar las revisiones 0024 y 0025, seguir la sección de actualización
 de autenticación en [P-18 Railway](p18-railway-staging.md).
+
+Los errores genéricos siguen siendo el valor predeterminado. La opción `AUTH_DETAILED_ERRORS=true` permite mensajes específicos de acceso y recuperación solo en desarrollo o pruebas controladas, con riesgo de enumeración de cuentas. En producción se exige `false`; ver [configuración y privacidad](email-verification.md).

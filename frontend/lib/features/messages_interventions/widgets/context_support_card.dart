@@ -9,11 +9,15 @@ class ContextSupportCard extends StatefulWidget {
     required this.trigger,
     this.interventionId,
     this.messageOnly = false,
+    this.messageBuilder,
   });
   final ContextSupportRepository repository;
   final String trigger;
   final String? interventionId;
   final bool messageOnly;
+
+  /// Allows a screen to embed the selected message in its own layout.
+  final Widget Function(BuildContext context, String? message)? messageBuilder;
 
   @override
   State<ContextSupportCard> createState() => _ContextSupportCardState();
@@ -91,6 +95,10 @@ class _ContextSupportCardState extends State<ContextSupportCard>
   @override
   Widget build(BuildContext context) {
     final value = data;
+    final messageBuilder = widget.messageBuilder;
+    if (messageBuilder != null) {
+      return messageBuilder(context, failed ? null : value?.message);
+    }
     if (failed) {
       return TextButton(
         onPressed: _load,

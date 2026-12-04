@@ -80,7 +80,7 @@ class _EunoraAgendaEditPageState extends State<EunoraAgendaEditPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Vincular a un objetivo',
+                'Objetivo relacionado',
                 style: EunoraTypography.pageTitleStyle.copyWith(
                   color: EunoraTokens.ink,
                 ),
@@ -107,6 +107,8 @@ class _EunoraAgendaEditPageState extends State<EunoraAgendaEditPage> {
                           width: 28,
                           height: 28,
                           fit: BoxFit.contain,
+                          color: const Color(0xFF9B8548),
+                          colorBlendMode: BlendMode.srcIn,
                           errorBuilder: (_, _, _) => const Icon(
                             Icons.flag_outlined,
                             color: EunoraTokens.amber600,
@@ -230,8 +232,10 @@ class _EunoraAgendaEditPageState extends State<EunoraAgendaEditPage> {
     final yes = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Quitar de la agenda'),
-        content: const Text('¿Quieres quitar esta actividad de tu agenda?'),
+        title: const Text('Eliminar actividad'),
+        content: Text(
+          '¿Quieres eliminar "${widget.initial.title}" de tu agenda?',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -240,7 +244,7 @@ class _EunoraAgendaEditPageState extends State<EunoraAgendaEditPage> {
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text(
-              'Quitar',
+              'Eliminar',
               style: TextStyle(color: EunoraTokens.coral600),
             ),
           ),

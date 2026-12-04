@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/eunora_typography.dart';
 import '../../../shared/widgets/eunora_bottom_nav.dart';
+import '../../../shared/widgets/organization_concepts_help.dart';
 import '../../goals/domain/goals_data.dart';
 import '../domain/habit.dart';
 import '../domain/habit_repository.dart';
@@ -286,9 +287,13 @@ class _EunoraAgregarHabitoPageState extends State<EunoraAgregarHabitoPage> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             _header(),
-                            const SizedBox(height: 24),
+                            const SizedBox(height: 12),
+                            OrganizationConceptsHelp(
+                              isCreating: widget.habit == null,
+                            ),
+                            const SizedBox(height: 15),
 
-                            _fieldLabel('¿Qué quieres hacer?'),
+                            _fieldLabel('¿Qué quieres repetir?'),
                             const SizedBox(height: 8),
                             _activityField(),
                             const SizedBox(height: 15),

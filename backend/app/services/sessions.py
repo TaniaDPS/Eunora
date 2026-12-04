@@ -16,6 +16,7 @@ from app.models import (
     InterventionPreference,
 )
 from app.services.consents import validate_notice_version
+from app.services.ownership import lock_owner
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,6 +174,8 @@ async def rotate_anonymous_session(
     validate_session_token(new_session_token)
 
     try:
+        # Serialize rotation with password reset; a revoked token cannot rotate.
+        await lock_owner(db, session.profile_id)
         now = datetime.now(UTC)
 
         profile_id = await _revoke_active_session(

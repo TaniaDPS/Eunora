@@ -57,6 +57,10 @@ class _AccountContent extends StatelessWidget {
     required this.onSignOut,
     required this.onShowAccountInfo,
     this.accountEmail,
+    this.onVerifyEmail,
+    this.emailVerifiedLabel,
+    this.emailStatusLoading = false,
+    this.onRetryEmailStatus,
   });
 
   final String displayName;
@@ -66,6 +70,10 @@ class _AccountContent extends StatelessWidget {
   final VoidCallback onSignIn;
   final VoidCallback? onSignOut;
   final String? accountEmail;
+  final VoidCallback? onVerifyEmail;
+  final String? emailVerifiedLabel;
+  final bool emailStatusLoading;
+  final VoidCallback? onRetryEmailStatus;
   final VoidCallback onShowAccountInfo;
 
   @override
@@ -156,6 +164,52 @@ class _AccountContent extends StatelessWidget {
                 ),
               ],
             ),
+            if (hasAccount &&
+                accountEmail != null &&
+                emailVerifiedLabel != null) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.check_circle_outline,
+                    size: 18,
+                    color: Color(0xFF19796F),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      emailVerifiedLabel!,
+                      style: EunoraTypography.captionStyle.copyWith(
+                        color: const Color(0xFF19796F),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ] else if (hasAccount &&
+                accountEmail != null &&
+                emailStatusLoading) ...[
+              const SizedBox(height: 8),
+              const Text(
+                'Comprobando correo…',
+                style: EunoraTypography.captionStyle,
+              ),
+            ] else if (hasAccount &&
+                accountEmail != null &&
+                onRetryEmailStatus != null) ...[
+              TextButton(
+                onPressed: onRetryEmailStatus,
+                child: const Text('Reintentar comprobación del correo'),
+              ),
+            ] else if (hasAccount &&
+                accountEmail != null &&
+                onVerifyEmail != null) ...[
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: onVerifyEmail,
+                child: const Text('Verificar correo'),
+              ),
+            ],
           ],
         ),
       ),

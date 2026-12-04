@@ -9,6 +9,11 @@ import '../domain/auth_account_models.dart';
 abstract final class GoogleAccountService {
   static Future<void>? _initialization;
 
+  static bool get isAvailable =>
+      !kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.android &&
+      AppConfig.googleClientId.trim().isNotEmpty;
+
   static Future<EunoraOnboardingAccountResult?> signIn(
     AnonymousSessions sessions, {
     bool linkCurrentProfile = false,

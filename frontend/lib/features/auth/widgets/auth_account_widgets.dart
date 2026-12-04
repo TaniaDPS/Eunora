@@ -219,6 +219,75 @@ class EunoraPasswordEye extends StatelessWidget {
   }
 }
 
+Future<void> showEunoraAccountInformation(
+  BuildContext context, {
+  required String title,
+  required List<String> paragraphs,
+}) => showDialog<void>(
+  context: context,
+  builder: (dialogContext) => AlertDialog(
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+    scrollable: true,
+    title: Text(
+      title,
+      style: EunoraTypography.pageTitleStyle.copyWith(
+        color: EunoraAccountColors.title,
+      ),
+    ),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final paragraph in paragraphs)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              paragraph,
+              style: EunoraTypography.bodyStyle.copyWith(
+                color: EunoraAccountColors.title,
+              ),
+            ),
+          ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(dialogContext),
+        style: TextButton.styleFrom(
+          foregroundColor: EunoraAccountColors.teal,
+          textStyle: EunoraTypography.sectionTitleStyle,
+        ),
+        child: const Text('Entendido'),
+      ),
+    ],
+  ),
+);
+
+Future<void> showEunoraPrivacyInformation(BuildContext context) =>
+    showEunoraAccountInformation(
+      context,
+      title: 'Política de privacidad',
+      paragraphs: const [
+        'Tu cuenta. Eunora guarda tu nombre o apodo y correo para identificar tu cuenta cuando inicias sesión. Si usas Google, también utiliza el identificador y correo verificado de Google. La contraseña no se guarda en texto claro.',
+        'Verificación y recuperación. Cuando estas funciones están disponibles, enviamos códigos temporales a tu dirección mediante Gmail. Los códigos se almacenan protegidos y no se incluyen en la descarga de datos. No compartas los códigos con otras personas.',
+        'Tus registros. El servicio conserva datos asociados a tu perfil, como registros de planificación y enfoque. Los títulos y notas privados que se guardan en este dispositivo no se recuperan automáticamente al cambiar de teléfono. El apodo del modo sin cuenta permanece en el dispositivo.',
+        'Tus decisiones. Compartir estadísticas de uso, registros de bienestar y respuestas para mejorar las intervenciones depende de tus elecciones de privacidad. Crear una cuenta no activa estas opciones ni concede permisos del teléfono. Puedes cambiar tus decisiones desde Perfil.',
+        'Tus datos. Desde Perfil puedes consultar las opciones de privacidad, solicitar una copia de tus datos o eliminar tu perfil. Retirar un consentimiento detiene el uso futuro correspondiente; no deshace automáticamente un entrenamiento anterior.',
+      ],
+    );
+
+Future<void> showEunoraTermsInformation(BuildContext context) =>
+    showEunoraAccountInformation(
+      context,
+      title: 'Términos de uso',
+      paragraphs: const [
+        'Eunora es una aplicación de bienestar digital que te ayuda a organizar tus actividades, cuidar tu tiempo y recibir sugerencias. Tú decides qué acciones realizar.',
+        'Las sugerencias y ejercicios son orientativos y no sustituyen la atención de un profesional de salud.',
+        'Cuida tus credenciales y utiliza tu propia cuenta. Cuando la recuperación esté disponible, podrás restablecer la contraseña de una cuenta tradicional con correo previamente verificado. Para cuentas de Google, utiliza el acceso con Google. Si usas Eunora sin cuenta, perder la credencial del dispositivo puede impedir recuperar el perfil.',
+        'Algunos datos permanecen únicamente en el dispositivo. Crear una cuenta no equivale a un respaldo completo. Puedes dejar de utilizar Eunora o solicitar la eliminación de tu perfil desde las opciones de privacidad.',
+      ],
+    );
+
 Future<bool> confirmEunoraAccountSwitch(
   BuildContext context,
   AnonymousSessions sessions,
@@ -255,12 +324,27 @@ Future<bool> confirmEunoraGooglePrivacy(BuildContext context) async =>
       builder: (dialogContext) => AlertDialog(
         title: const Text('Privacidad y acceso con Google'),
         scrollable: true,
-        content: const Text(
-          'Eunora usa tu correo verificado y el identificador de Google para recuperar tu cuenta. '
-          'Al registrarte, guarda tu apodo local si vinculas un perfil anónimo, o tu nombre de Google. '
-          'Si ya tienes una cuenta, conserva su nombre guardado. '
-          'Esto no activa captura de uso, entrenamiento ni avisos sin sus permisos y consentimientos. '
-          'Los títulos y notas privados permanecen en el dispositivo.',
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Eunora usa tu correo verificado y el identificador de Google para identificar tu cuenta. '
+              'Al registrarte, guarda tu apodo local si vinculas un perfil anónimo, o tu nombre de Google. '
+              'Si ya tienes una cuenta, conserva su nombre guardado. '
+              'Esto no activa captura de uso, entrenamiento ni avisos sin sus permisos y consentimientos. '
+              'Los títulos y notas privados permanecen en el dispositivo.',
+              style: EunoraTypography.bodyStyle,
+            ),
+            TextButton(
+              onPressed: () => showEunoraPrivacyInformation(dialogContext),
+              child: const Text('Política de privacidad'),
+            ),
+            TextButton(
+              onPressed: () => showEunoraTermsInformation(dialogContext),
+              child: const Text('Términos de uso'),
+            ),
+          ],
         ),
         actions: [
           TextButton(

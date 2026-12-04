@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../../core/theme/eunora_tokens.dart';
 import '../../../core/theme/eunora_typography.dart';
 import '../data/mood_energy_store.dart';
+import '../widgets/wellbeing_entry_card.dart';
 
 class WellbeingHistoryPage extends StatefulWidget {
   const WellbeingHistoryPage({super.key, required this.store});
@@ -15,192 +15,149 @@ class WellbeingHistoryPage extends StatefulWidget {
 
 class _WellbeingHistoryPageState extends State<WellbeingHistoryPage> {
   bool _busy = false;
-  bool _notes = false;
-  String? _message;
+  bool _loaded = false;
+  bool _syncError = false;
+  String? _actionError;
 
   @override
   void initState() {
     super.initState();
-    _run(widget.store.load);
+    _refresh();
   }
 
-  Future<void> _run(Future<void> Function() action) async {
-    setState(() => _busy = true);
+  Future<void> _refresh() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _syncError = false;
+      _actionError = null;
+    });
     try {
-      await action();
-      if (mounted) setState(() => _message = widget.store.syncMessage);
-    } catch (_) {
-      if (mounted) {
-        setState(
-          () => _message = 'No pudimos completar la operación. Tus registros locales se conservan.',
-        );
+      // Show local records without waiting for the network.
+      await widget.store.load();
+      if (!mounted) return;
+      setState(() => _loaded = true);
+      if (widget.store.api != null) {
+        var syncError = false;
+        if (widget.store.hasPendingSync) {
+          await widget.store.retrySync();
+          syncError = widget.store.hasSyncError;
+        }
+        await widget.store.refreshHistory();
+        if (mounted) {
+          setState(() => _syncError = syncError);
+        }
       }
+    } catch (_) {
+      if (mounted) setState(() => _syncError = true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
-
-  Future<void> _export({required bool remote}) => _run(() async {
-    if (remote) await widget.store.refreshHistory();
-    final data = await widget.store.exportJson(includeNotes: _notes);
-    if (!mounted) return;
-    setState(() => _busy = false);
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(
-          remote ? 'Bienestar local y remoto' : 'Bienestar de este dispositivo',
-        ),
-        content: SingleChildScrollView(child: SelectableText(data)),
-        actions: [
-          TextButton(
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: data));
-              if (dialogContext.mounted) Navigator.pop(dialogContext);
-            },
-            child: const Text('Copiar JSON'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cerrar'),
-          ),
-        ],
-      ),
-    );
-  });
 
   Future<void> _delete(MoodEnergyEntry entry) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('¿Eliminar este registro?'),
-        content: const Text(
-          'Se elimina también la nota local. Si se compartió, solicitaremos su borrado remoto. Sin conexión, el borrado quedará pendiente.',
+        content: Text(
+          'Se eliminará el registro del ${_dateLabel(entry)} y su nota. '
+          'Si lo compartiste, también se solicitará su eliminación del servidor. '
+          'Esta acción no se puede deshacer.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
             child: const Text('Cancelar'),
           ),
-          TextButton(
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: EunoraTokens.coral600,
+              foregroundColor: Colors.white,
+            ),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Eliminar'),
           ),
         ],
       ),
     );
-    if (confirmed == true) await _run(() => widget.store.remove(entry.id!));
+    if (confirmed != true || !mounted || _busy) return;
+    setState(() {
+      _busy = true;
+      _actionError = null;
+    });
+    try {
+      await widget.store.remove(entry.id!);
+      if (mounted) {
+        setState(() {
+          _syncError = _syncError || widget.store.hasSyncError;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _actionError = 'No pudimos eliminar este registro.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String _dateLabel(MoodEnergyEntry entry) {
+    final date = widget.store.localTime(entry.recordedAt);
+    final now = widget.store.calendarNow;
+    final day = DateTime(date.year, date.month, date.day);
+    final today = DateTime(now.year, now.month, now.day);
+    final yesterday = DateTime(now.year, now.month, now.day - 1);
+    String two(int value) => value.toString().padLeft(2, '0');
+    final label = day == today
+        ? 'Hoy'
+        : day == yesterday
+        ? 'Ayer'
+        : '${two(date.day)}/${two(date.month)}/${date.year}';
+    return '$label · ${two(date.hour)}:${two(date.minute)}';
   }
 
   Widget _card(Widget child) => Container(
     margin: const EdgeInsets.only(bottom: 12),
-    padding: const EdgeInsets.all(16),
+    padding: const EdgeInsets.all(EunoraTokens.space3),
     decoration: BoxDecoration(
-      color: EunoraTokens.surface,
-      borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: EunoraTokens.border),
+      color: EunoraTokens.purple50,
+      borderRadius: BorderRadius.circular(EunoraTokens.radiusLg),
+      border: Border.all(color: EunoraTokens.purple200),
     ),
-    child: Material(type: MaterialType.transparency, child: child),
+    child: child,
   );
 
-  Widget _entry(MoodEnergyEntry entry) {
-    final date = entry.recordedAt.toLocal();
-    String two(int value) => value.toString().padLeft(2, '0');
-    final status = entry.pending
-        ? 'Envío pendiente'
-        : entry.synced
-        ? 'Compartido'
-        : entry.remotePossible
-        ? 'Sin envío confirmado; consulta servidor'
-        : 'Solo dispositivo';
-    return _card(
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 21,
-                backgroundColor: EunoraTokens.pink100,
-                child: Image.asset(
-                  'assets/icons/emotions/${switch (entry.mood) {
-                    1 => 'bad',
-                    2 => 'tense',
-                    3 => 'neutral',
-                    4 => 'good',
-                    _ => 'happy',
-                  }}.png',
-                  width: 28,
-                  height: 28,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  MoodEnergyStore.moodLabel(entry.mood),
-                  style: EunoraTypography.sectionTitleStyle,
-                ),
-              ),
-              IconButton(
-                tooltip: 'Eliminar registro',
-                icon: const Icon(Icons.delete_outline),
-                onPressed: _busy || entry.id == null
-                    ? null
-                    : () => _delete(entry),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Ánimo ${entry.mood}/5 · Energía ${entry.energy}/5',
-            style: EunoraTypography.bodyStyle,
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '${two(date.day)}/${two(date.month)}/${date.year} · ${two(date.hour)}:${two(date.minute)}',
-            style: EunoraTypography.secondaryStyle,
-          ),
-          Text(entry.timeZone, style: EunoraTypography.captionStyle),
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: entry.pending || entry.remotePossible && !entry.synced
-                  ? EunoraTokens.amber100
-                  : EunoraTokens.teal50,
-              borderRadius: BorderRadius.circular(EunoraTokens.radiusPill),
-            ),
-            child: Text(status, style: EunoraTypography.captionStyle),
-          ),
-          if (entry.note != null) ...[
-            const SizedBox(height: 12),
-            const Text(
-              'Tu nota · solo en este dispositivo',
-              style: EunoraTypography.captionStyle,
-            ),
-            const SizedBox(height: 4),
-            Text(entry.note!, style: EunoraTypography.bodyStyle),
-          ],
-        ],
-      ),
-    );
-  }
+  Widget _entry(MoodEnergyEntry entry) => Padding(
+    padding: const EdgeInsets.only(bottom: EunoraTokens.space3),
+    child: WellbeingEntryCard(
+      entry: entry,
+      dateLabel: _dateLabel(entry),
+      showDelete: true,
+      onDelete: _busy || entry.id == null ? null : () => _delete(entry),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
-    final entries = widget.store.entries.reversed.toList();
+    final entries = _loaded
+        ? widget.store.entries.toList()
+        : <MoodEnergyEntry>[];
+    entries.sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
     return Scaffold(
-      backgroundColor: EunoraTokens.background,
+      backgroundColor: const Color(0xFFF7FAF9),
       body: Stack(
+        fit: StackFit.expand,
         children: [
           Positioned.fill(
             child: IgnorePointer(
               child: Opacity(
-                opacity: 0.20,
+                opacity: 0.85,
                 child: Image.asset(
-                  'assets/images/backgrounds/02_botanical_background_analytic.png',
+                  'assets/images/backgrounds/07_botanical_background.png',
                   fit: BoxFit.cover,
                   alignment: Alignment.topCenter,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
                 ),
               ),
             ),
@@ -208,114 +165,90 @@ class _WellbeingHistoryPageState extends State<WellbeingHistoryPage> {
           SafeArea(
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 600),
+                constraints: const BoxConstraints(maxWidth: 440),
                 child: ListView(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(18, 6, 18, 18),
                   children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    Stack(
+                      alignment: Alignment.topCenter,
                       children: [
-                        BackButton(
-                          color: EunoraTokens.ink,
-                          onPressed: _busy
-                              ? null
-                              : () => Navigator.maybePop(context),
+                        const Align(
+                          alignment: Alignment.topLeft,
+                          child: BackButton(color: EunoraTokens.ink),
                         ),
-                        const Expanded(
-                          child: Padding(
-                            padding: EdgeInsets.only(top: 12),
-                            child: Text(
-                              'Registros de bienestar',
-                              style: EunoraTypography.pageTitleStyle,
-                            ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(40, 8, 40, 0),
+                          child: Column(
+                            children: [
+                              Text(
+                                'Historial de bienestar',
+                                textAlign: TextAlign.center,
+                                style: EunoraTypography.pageTitleStyle.copyWith(
+                                  color: EunoraTokens.ink,
+                                ),
+                              ),
+                              Text(
+                                'Tus registros de ánimo y energía',
+                                textAlign: TextAlign.center,
+                                style: EunoraTypography.secondaryStyle.copyWith(
+                                  color: EunoraTokens.textSecondary,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Ánimo y energía declarados por ti. Las notas permanecen en este dispositivo.',
-                      style: EunoraTypography.secondaryStyle,
-                    ),
                     const SizedBox(height: 16),
-                    if (_message != null)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Text(_message!),
-                      ),
                     if (_busy) const LinearProgressIndicator(),
-                    if (entries.isEmpty)
+                    if (_syncError)
+                      _card(
+                        Column(
+                          children: [
+                            Text(
+                              _loaded
+                                  ? 'No pudimos actualizar el historial. Tus registros locales siguen disponibles.'
+                                  : 'No pudimos cargar tus registros.',
+                              style: EunoraTypography.secondaryStyle,
+                              textAlign: TextAlign.center,
+                            ),
+                            TextButton(
+                              onPressed: _busy ? null : _refresh,
+                              child: const Text('Reintentar'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (_actionError != null)
+                      _card(
+                        Text(
+                          _actionError!,
+                          style: EunoraTypography.secondaryStyle,
+                        ),
+                      ),
+                    if (_loaded && entries.isEmpty && !_busy && !_syncError)
                       _card(const Text('Aún no hay registros.')),
                     for (final entry in entries) _entry(entry),
-                    _card(
-                      ExpansionTile(
-                        key: const ValueKey('wellbeing_data_options'),
-                        tilePadding: EdgeInsets.zero,
-                        leading: const Icon(
-                          Icons.tune,
-                          color: EunoraTokens.brandTeal,
+                    const SizedBox(height: 4),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(
+                          Icons.info_outline,
+                          color: EunoraTokens.textSecondary,
+                          size: 18,
                         ),
-                        title: const Text(
-                          'Opciones de datos',
-                          style: EunoraTypography.cardTitleStyle,
-                        ),
-                        children: [
-                          if (widget.store.api != null)
-                            Wrap(
-                              spacing: 8,
-                              children: [
-                                TextButton(
-                                  onPressed: _busy
-                                      ? null
-                                      : () => _run(widget.store.retrySync),
-                                  child: const Text(
-                                    'Reintentar envíos y borrados',
-                                  ),
-                                ),
-                                TextButton(
-                                  onPressed: _busy
-                                      ? null
-                                      : () => _run(widget.store.refreshHistory),
-                                  child: const Text('Consultar servidor'),
-                                ),
-                              ],
-                            ),
-                          CheckboxListTile(
-                            contentPadding: EdgeInsets.zero,
-                            value: _notes,
-                            onChanged: _busy
-                                ? null
-                                : (value) =>
-                                      setState(() => _notes = value ?? false),
-                            title: const Text(
-                              'Incluir notas locales en la exportación',
-                            ),
-                            subtitle: const Text(
-                              'Solo se incluyen en el JSON que tú copies. No se envían a la API.',
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            'Descarga tus datos desde Perfil > Datos y privacidad.',
+                            textAlign: TextAlign.center,
+                            style: EunoraTypography.captionStyle.copyWith(
+                              color: EunoraTokens.textSecondary,
                             ),
                           ),
-                          Wrap(
-                            spacing: 8,
-                            children: [
-                              TextButton(
-                                onPressed: _busy
-                                    ? null
-                                    : () => _export(remote: false),
-                                child: const Text('Exportar dispositivo'),
-                              ),
-                              if (widget.store.api != null)
-                                TextButton(
-                                  onPressed: _busy
-                                      ? null
-                                      : () => _export(remote: true),
-                                  child: const Text(
-                                    'Exportar local y servidor',
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

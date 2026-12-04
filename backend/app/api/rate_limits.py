@@ -40,8 +40,9 @@ async def enforce_rate_limit(
     subject: str,
     max_requests: int,
     window_seconds: int,
+    force: bool = False,
 ) -> None:
-    if not _enabled():
+    if not force and not _enabled():
         return
 
     if max_requests < 1 or window_seconds < 1:

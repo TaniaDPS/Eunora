@@ -133,11 +133,15 @@ class _AgendaItemCard extends StatelessWidget {
                         minWidth: 30,
                         minHeight: 44,
                       ),
-                      tooltip: 'Editar actividad',
+                      tooltip:
+                          item.source == AgendaSource.habit ||
+                              item.habitId != null
+                          ? 'Editar hábito'
+                          : 'Editar actividad',
                       onPressed: onEdit,
                       icon: const Icon(
                         Icons.edit_outlined,
-                        size: 19,
+                        size: 21,
                         color: EunoraTokens.muted,
                       ),
                     ),
@@ -174,19 +178,22 @@ class _AgendaFlexibleCard extends StatelessWidget {
     required this.item,
     required this.onComplete,
     required this.onPlan,
+    required this.onOpen,
   });
 
   final AgendaItem item;
   final VoidCallback onComplete;
   final VoidCallback onPlan;
+  final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) {
-    final isHabit = item.subtitle.toLowerCase().contains('hábito');
-    final accent = isHabit ? const Color(0xFF176B66) : const Color(0xFFAC6285);
-    final background = isHabit
-        ? const Color(0xFFDCF4ED)
-        : const Color(0xFFFCEAF5);
+    final isHabit =
+        item.source == AgendaSource.habit ||
+        item.habitId != null ||
+        item.subtitle.toLowerCase().startsWith('hábito');
+    final accent = isHabit ? EunoraTokens.teal700 : EunoraTokens.pink600;
+    final background = isHabit ? EunoraTokens.teal100 : EunoraTokens.pink100;
     final narrow = _agendaScreenWidth(context) < 340;
     return Container(
       key: ValueKey('agenda_flexible_${item.id}'),
@@ -199,29 +206,42 @@ class _AgendaFlexibleCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Container(
-            key: ValueKey('agenda_flexible_icon_${item.id}'),
-            width: narrow ? 39 : 44,
-            height: narrow ? 39 : 44,
-            decoration: BoxDecoration(
-              color: background,
+          Tooltip(
+            message: isHabit
+                ? 'Editar hábito'
+                : item.goalId != null
+                ? 'Ver objetivo'
+                : 'Editar actividad',
+            child: InkWell(
+              onTap: onOpen,
               borderRadius: BorderRadius.circular(12),
-            ),
-            alignment: Alignment.center,
+              child: Container(
+                key: ValueKey('agenda_flexible_icon_${item.id}'),
+                width: narrow ? 39 : 44,
+                height: narrow ? 39 : 44,
+                decoration: BoxDecoration(
+                  color: background,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                alignment: Alignment.center,
 
-            child: Image.asset(
-              isHabit
-                  ? 'assets/icons/features/habit.png'
-                  : 'assets/icons/features/task.png',
-              width: 28,
-              height: 28,
-              fit: BoxFit.contain,
-              errorBuilder: (_, _, _) => Icon(
-                isHabit
-                    ? Icons.repeat_rounded
-                    : Icons.assignment_turned_in_outlined,
-                color: accent,
-                size: 26,
+                child: Image.asset(
+                  isHabit
+                      ? 'assets/icons/features/habit.png'
+                      : 'assets/icons/features/task.png',
+                  width: 28,
+                  height: 28,
+                  fit: BoxFit.contain,
+                  color: accent,
+                  colorBlendMode: BlendMode.srcIn,
+                  errorBuilder: (_, _, _) => Icon(
+                    isHabit
+                        ? Icons.repeat_rounded
+                        : Icons.assignment_turned_in_outlined,
+                    color: accent,
+                    size: 26,
+                  ),
+                ),
               ),
             ),
           ),
@@ -244,8 +264,6 @@ class _AgendaFlexibleCard extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   item.subtitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: Color(0xFF7C879A),
                     fontSize: 11,

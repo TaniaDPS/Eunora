@@ -50,9 +50,28 @@ class Settings(BaseSettings):
     database_port: int = Field(default=5432, ge=1, le=65_535)
     db_echo: bool = False
     db_sslmode: Literal["disable", "verify-full"] = "disable"
-    expected_db_revision: str = "20261130_0025"
+    expected_db_revision: str = "20261203_0026"
 
     google_client_id: str = ""
+    email_auth_enabled: bool = False
+    auth_detailed_errors: bool = False
+    gmail_sender_email: str = ""
+    gmail_client_id: str = ""
+    gmail_client_secret: SecretStr = SecretStr("")
+    gmail_refresh_token: SecretStr = SecretStr("")
+    email_code_secret: SecretStr = SecretStr("")
+
+    @model_validator(mode="after")
+    def email_auth_configuration(self) -> Self:
+        if self.email_auth_enabled and (
+            not self.gmail_sender_email.strip()
+            or not self.gmail_client_id.strip()
+            or not self.gmail_client_secret.get_secret_value().strip()
+            or not self.gmail_refresh_token.get_secret_value().strip()
+            or not _safe_production_secret(self.email_code_secret.get_secret_value(), 32)
+        ):
+            raise ValueError("EMAIL_AUTH_ENABLED requires Gmail credentials and EMAIL_CODE_SECRET")
+        return self
 
     public_base_url: HttpUrl | None = None
     forwarded_allow_ips: str = ""
@@ -67,7 +86,7 @@ class Settings(BaseSettings):
     privacy_notice_version: str = Field(default="privacy-v1", min_length=1, max_length=30)
     usage_metrics_notice_version: str = Field(default="consent-v1", min_length=1, max_length=30)
     model_training_notice_version: str = Field(default="consent-v1", min_length=1, max_length=30)
-    wellbeing_notice_version: str = Field(default="wellbeing-v1", min_length=1, max_length=30)
+    wellbeing_notice_version: str = Field(default="wellbeing-v2", min_length=1, max_length=30)
     metric_max_clock_skew_seconds: int = Field(default=300, ge=0, le=3_600)
     metric_intervention_max_age_seconds: int = Field(default=900, ge=60, le=86_400)
 
@@ -106,6 +125,9 @@ class Settings(BaseSettings):
     def production_security_guards(self) -> Self:
         if self.app_env != "production":
             return self
+
+        if self.auth_detailed_errors:
+            raise ValueError("production requires AUTH_DETAILED_ERRORS=false")
 
         if self.app_debug or self.db_echo:
             raise ValueError("production forbids APP_DEBUG=true and DB_ECHO=true")

@@ -412,6 +412,20 @@ class DurableOperations extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<bool> consentRevocationPending(String type) async {
+    final owner = await api.sessions.localProfileId();
+    if (owner == null) return true;
+    final journal = await _read(owner);
+    return journal['stopped'] == true ||
+        (journal['entries'] as List).cast<Json>().any(
+          (entry) =>
+              entry['kind'] == 'consent.set' &&
+              (entry['payload'] as Json)['type'] == type &&
+              (entry['payload'] as Json)['granted'] == false &&
+              !['confirmed', 'cancelled'].contains(entry['state']),
+        );
+  }
+
   Future<bool> remindersBlocked() async {
     final owner = await api.sessions.localProfileId();
     if (owner == null) return true;

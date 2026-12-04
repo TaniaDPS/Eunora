@@ -19,6 +19,7 @@ class AccountServer {
   final names = <String, String>{};
   final requests = <http.Request>[];
   bool lostLogin = false;
+  String? loginErrorCode;
   int? accountLookupStatus;
   bool accountLookupOffline = false;
   http.Response reply(Object? data, [int status = 200]) => http.Response(
@@ -38,6 +39,11 @@ class AccountServer {
       return reply({'profile_id': 'anonymous'}, 201);
     }
     if (path == 'auth/login') {
+      if (loginErrorCode != null) {
+        return reply({
+          'error': {'code': loginErrorCode},
+        }, 401);
+      }
       if (body['password'] != password) {
         return reply({
           'error': {'message': 'Correo o contraseña incorrectos.'},
@@ -61,6 +67,9 @@ class AccountServer {
       if (accountLookupStatus != null) return reply({}, accountLookupStatus!);
     }
     if (!tokens.containsKey(token)) return reply({}, 401);
+    if (path == 'auth/email-verification/status') {
+      return reply({'enabled': false, 'verified': false});
+    }
     if (path == 'auth/register') {
       if (body['display_name'] is String) {
         names[tokens[token]!] = body['display_name'] as String;
@@ -567,4 +576,39 @@ void main() {
     expect(find.text('Correo o contraseña incorrectos.'), findsOneWidget);
     expect(credentials.value, isNot(contains('Otra contraseña')));
   });
+  for (final entry in {
+    'account_not_found': 'Este correo no está registrado.',
+    'incorrect_password': 'La contraseña es incorrecta.',
+    'account_uses_google':
+        'Esta cuenta utiliza Google. Inicia sesión con Google.',
+  }.entries) {
+    testWidgets('login shows ${entry.key} without accepting a session', (
+      tester,
+    ) async {
+      final server = AccountServer()..loginErrorCode = entry.key;
+      final api = server.api(MemoryCredentials());
+      var completed = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EunoraOnboardingSignInPage(
+            onLogin: api.sessions.loginAccount,
+            onFinished: (_) => completed = true,
+          ),
+        ),
+      );
+      await tester.enterText(
+        find.byKey(const Key('sign-in-email-field')),
+        'persona@example.org',
+      );
+      await tester.enterText(
+        find.byKey(const Key('sign-in-password-field')),
+        'Otra contraseña',
+      );
+      await tester.tap(find.byKey(const Key('sign-in-submit')));
+      await tester.pumpAndSettle();
+      expect(find.text(entry.value), findsOneWidget);
+      expect(completed, isFalse);
+      expect(api.sessions.accountEmail, isNull);
+    });
+  }
 }

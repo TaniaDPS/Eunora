@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:eunora/core/api/api_client.dart';
+import 'package:eunora/core/api/api_settings.dart';
 import 'package:eunora/features/wellbeing/data/mood_energy_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -19,7 +20,8 @@ class WellbeingServer {
   String profile = 'profile-a';
   String grant = '2026-11-10T12:00:00Z';
   bool current = true;
-  String noticeVersion = 'wellbeing-v1';
+  String noticeVersion = 'wellbeing-v2';
+  void Function()? beforePut;
   int noticeReads = 0;
   int? failNoticeAtRead;
   Iterable<http.Request> get consentWrites => allRequests.where(
@@ -76,6 +78,19 @@ class WellbeingServer {
       return http.Response('', 204);
     }
     final body = jsonDecode(request.body) as Json;
+    beforePut?.call();
+    if (!active ||
+        !current ||
+        body['consent_event_at'] != grant ||
+        body['consent_notice_version'] != noticeVersion ||
+        DateTime.parse(grant)
+            .isAfter(DateTime.parse(body['recorded_at'] as String))) {
+      return json({
+        'error': {'code': 'wellbeing_consent_required'},
+      }, 403);
+    }
+    body.remove('consent_event_at');
+    body.remove('consent_notice_version');
     rows.putIfAbsent(id, () => {'id': id, ...body});
     if (losePut) {
       losePut = false;
@@ -105,13 +120,11 @@ class Harness {
     restart();
   }
   void restart() => store = MoodEnergyStore(api: api);
-  Future<void> share() => store.save(
-    mood: 4,
-    energy: 2,
-    note: 'NOTA PRIVADA',
-    share: true,
-    noticeVersion: 'wellbeing-v1',
-  );
+  Future<void> share() {
+    // Simulate an authorization previously granted from Privacy/onboarding.
+    server.active = true;
+    return store.save(mood: 4, energy: 2, note: 'NOTA PRIVADA');
+  }
 }
 
 void main() {
@@ -133,30 +146,120 @@ void main() {
     return h;
   }
 
-  for (final alreadyGranted in [false, true]) {
+  test('existing consent survives notice failure and restart', () async {
+    final h = await setup();
+    h.server.failNoticeAtRead = 2;
+    await h.share();
+    expect(h.server.requests.where((r) => r.method == 'PUT'), isEmpty);
+    h.restart();
+    await h.store.load();
+    final pending = h.store.latest!;
+    expect(pending.pending, true);
+    expect(pending.consentEventAt, h.server.grant);
+    expect(pending.consentNoticeVersion, 'wellbeing-v2');
+    await h.store.retrySync();
+    expect(h.store.latest!.synced, true);
+    expect(h.store.latest!.id, pending.id);
+    expect(h.store.latest!.note, 'NOTA PRIVADA');
+    expect(h.server.consentWrites, isEmpty);
+    expect(h.server.rows.length, 1);
+  });
+
+  for (final active in [false, true]) {
+    test('save respects existing consent (active=$active)', () async {
+      final h = await setup();
+      h.server.active = active;
+      await h.store.save(mood: 4, energy: 2, note: 'NOTA PRIVADA');
+      h.restart();
+      await h.store.load();
+      expect(h.store.latest!.note, 'NOTA PRIVADA');
+      expect(h.store.latest!.synced, active);
+      expect(h.server.rows.length, active ? 1 : 0);
+      expect(h.server.consentWrites, isEmpty);
+    });
+  }
+
+  test('grant after capture leaves record local permanently', () async {
+    final h = await setup();
+    h.server.active = true;
+    final at = DateTime.parse(h.server.grant)
+        .subtract(const Duration(seconds: 1));
+    await h.store.save(
+      mood: 4,
+      energy: 2,
+      note: 'NOTA PRIVADA',
+      recordedAt: at,
+    );
+    expect(h.store.latest!.pending, false);
+    await h.store.retrySync();
+    expect(h.server.rows, isEmpty);
+    expect(h.store.latest!.note, 'NOTA PRIVADA');
+  });
+
+  for (final regrant in [false, true]) {
     test(
-      'confirmed consent survives notice failure and restart (existing=$alreadyGranted)',
+      'server rejects consent changed between GET and PUT (regrant=$regrant)',
       () async {
         final h = await setup();
-        h.server.active = alreadyGranted;
-        h.server.failNoticeAtRead = 2;
+        h.server.beforePut = () {
+          h.server.active = regrant;
+          h.server.grant = '2026-11-10T13:00:00Z';
+        };
         await h.share();
-        expect(h.server.requests.where((r) => r.method == 'PUT'), isEmpty);
-        h.restart();
-        await h.store.load();
-        final pending = h.store.latest!;
-        expect(pending.pending, true);
-        expect(pending.consentEventAt, h.server.grant);
-        expect(pending.consentNoticeVersion, 'wellbeing-v1');
-        await h.store.retrySync();
-        expect(h.store.latest!.synced, true);
-        expect(h.store.latest!.id, pending.id);
+        expect(h.server.rows, isEmpty);
+        expect(h.store.latest!.pending, false);
+        expect(h.store.latest!.synced, false);
         expect(h.store.latest!.note, 'NOTA PRIVADA');
-        expect(h.server.consentWrites.length, alreadyGranted ? 0 : 1);
-        expect(h.server.rows.length, 1);
+        h.server.beforePut = null;
+        h.server.active = true;
+        await h.store.retrySync();
+        expect(h.server.rows, isEmpty);
       },
     );
   }
+
+  test('pending offline revocation blocks upload after reconnect', () async {
+    final h = await setup();
+    h.server.failNoticeAtRead = 2;
+    await h.share();
+    final queue = DurableOperations(h.api);
+    final settings = ApiSettings(h.api);
+    addTearDown(queue.dispose);
+    h.server.offline = true;
+    await expectLater(
+      settings.setConsent(
+        'wellbeing_history',
+        false,
+        noticeVersion: 'wellbeing-v2',
+      ),
+      throwsA(isA<ApiException>()),
+    );
+    h.server.offline = false;
+    await h.store.retrySync();
+    expect(h.server.rows, isEmpty);
+    expect(h.store.latest!.pending, false);
+    expect(h.store.latest!.note, 'NOTA PRIVADA');
+  });
+
+  test('legacy notice cannot authorize automatic sharing', () async {
+    final h = await setup();
+    h.server.active = true;
+    h.server.noticeVersion = 'wellbeing-v1';
+    await h.store.save(mood: 4, energy: 2, note: 'NOTA PRIVADA');
+    expect(h.store.latest!.pending, false);
+    expect(h.server.rows, isEmpty);
+    expect(h.server.consentWrites, isEmpty);
+  });
+
+  test('expired consent is never renewed by saving a record', () async {
+    final h = await setup();
+    h.server.active = true;
+    h.server.current = false;
+    await h.store.save(mood: 4, energy: 2, note: 'NOTA PRIVADA');
+    expect(h.store.latest!.pending, false);
+    expect(h.server.rows, isEmpty);
+    expect(h.server.consentWrites, isEmpty);
+  });
 
   test(
     'revocation after a notice failure cancels the durable authorization',
@@ -171,7 +274,7 @@ void main() {
       h.server.active = true;
       h.server.grant = '2026-11-10T13:00:00Z';
       await h.store.retrySync();
-      expect(h.server.consentWrites.length, 1);
+      expect(h.server.consentWrites, isEmpty);
       expect(h.server.requests.where((r) => r.method == 'PUT'), isEmpty);
     },
   );
@@ -180,39 +283,28 @@ void main() {
     final h = await setup();
     h.server.losePut = true;
     await h.share();
-    h.server.noticeVersion = 'wellbeing-v2';
-    // Even an unchanged timestamp cannot bind a queued v1 record to v2.
+    h.server.noticeVersion = 'wellbeing-v3';
+    // Even an unchanged timestamp cannot bind a queued v2 record to v3.
     h.restart();
     await h.store.retrySync();
     expect(h.store.latest!.pending, false);
     expect(h.server.requests.where((r) => r.method == 'PUT').length, 1);
-    expect(h.server.consentWrites.length, 1);
+    expect(h.server.consentWrites, isEmpty);
   });
 
   test('explicit renewal authorizes only the newly selected record', () async {
     final h = await setup();
     h.server.losePut = true;
     await h.share();
-    h.server.current = false;
-    h.server.noticeVersion = 'wellbeing-v2';
     h.server.grant = '2026-11-10T13:00:00Z';
-    await h.store.save(
-      mood: 5,
-      energy: 5,
-      note: 'NOTA PRIVADA',
-      share: true,
-      noticeVersion: 'wellbeing-v2',
-    );
+    // Simulate explicit renewal from Privacy, not from save().
+    h.server.current = true;
+    await h.store.save(mood: 5, energy: 5, note: 'NOTA PRIVADA');
     expect(h.store.entries.first.pending, false);
     expect(h.store.entries.first.synced, false);
     expect(h.store.latest!.synced, true);
     expect(h.server.requests.where((r) => r.method == 'PUT').length, 2);
-    expect(
-      h.server.consentWrites.map(
-        (r) => (jsonDecode(r.body) as Json)['notice_version'],
-      ),
-      ['wellbeing-v1', 'wellbeing-v2'],
-    );
+    expect(h.server.consentWrites, isEmpty);
   });
 
   test(
@@ -233,7 +325,7 @@ void main() {
       expect(h.store.latest!.pending, false);
       expect(h.store.latest!.note, 'NOTA PRIVADA');
       expect(h.server.requests.where((r) => r.method == 'PUT').length, 1);
-      expect(h.server.consentWrites.length, 1);
+      expect(h.server.consentWrites, isEmpty);
     },
   );
 
@@ -248,7 +340,7 @@ void main() {
       await h.store.retrySync();
       expect(h.store.latest!.pending, false);
       expect(h.server.requests.where((r) => r.method == 'PUT').length, 1);
-      expect(h.server.consentWrites.length, 1);
+      expect(h.server.consentWrites, isEmpty);
     },
   );
 
@@ -274,7 +366,7 @@ void main() {
   );
 
   test(
-    'local refusal survives restart and sends no wellbeing requests',
+    'unavailable consent leaves the record local even after reconnecting',
     () async {
       final h = await setup();
       h.server.requests.clear();
@@ -284,7 +376,13 @@ void main() {
       await h.store.load();
       expect(h.store.latest!.mood, 5);
       expect(h.store.latest!.note, 'privada');
-      expect(h.server.requests, isEmpty);
+      expect(h.store.latest!.pending, false);
+      expect(h.server.requests.where((r) => r.method == 'PUT'), isEmpty);
+      h.server.offline = false;
+      h.server.active = true;
+      await h.store.retrySync();
+      expect(h.server.rows, isEmpty);
+      expect(h.server.consentWrites, isEmpty);
     },
   );
 
@@ -308,6 +406,8 @@ void main() {
         'time_zone',
         'mood',
         'energy',
+        'consent_event_at',
+        'consent_notice_version',
       });
       expect(
         h.server.requests.any((r) => r.body.contains('NOTA PRIVADA')),

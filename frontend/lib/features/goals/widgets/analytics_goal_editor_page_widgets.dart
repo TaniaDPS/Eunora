@@ -30,14 +30,24 @@ extension _GoalEditorPageWidgets on _EditorState {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    widget.goal == null ? 'Nuevo objetivo' : 'Editar objetivo',
-                    style: EunoraTypography.pageTitleStyle.copyWith(
-                      color: _EditorState._ink,
-                    ),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          widget.goal == null ? 'Nuevo objetivo' : 'Editar objetivo',
+                          style: EunoraTypography.pageTitleStyle.copyWith(
+                            color: _EditorState._ink,
+                          ),
+                        ),
+                      ),
+                      OrganizationConceptsHelp(
+                        isCreating: widget.goal == null,
+                        compact: true,
+                      ),
+                    ],
                   ),
                   Text(
-                    'Agrega algo que quieras cuidar hoy',
+                    'Define un resultado que quieras alcanzar',
                     style: EunoraTypography.secondaryStyle.copyWith(
                       color: _EditorState._muted,
                     ),
@@ -54,20 +64,18 @@ extension _GoalEditorPageWidgets on _EditorState {
   Widget _body() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _label('¿Qué quieres hacer?'),
+      _label('¿Qué quieres lograr?'),
       const SizedBox(height: 7),
       _field(
         _title,
-        'Trabajo proyecto',
+        'Ej. Terminar un informe',
         key: const ValueKey('goal_title_field'),
       ),
       const SizedBox(height: 12),
-      _label('¿Qué tipo de actividad es?'),
+      _label('¿A qué área pertenece tu objetivo?'),
       const SizedBox(height: 7),
-      Wrap(
-        spacing: 7,
-        runSpacing: 7,
-        children: [
+      _choiceGrid(
+        [
           for (final c in GoalCategory.values)
             _chip(
               key: ValueKey('goal_category_${c.name}'),
@@ -79,11 +87,11 @@ extension _GoalEditorPageWidgets on _EditorState {
                 GoalCategory.other => 'Otro',
               },
               color: switch (c) {
-                GoalCategory.wellbeing => const Color(0xFFEEE9FF),
-                GoalCategory.study => const Color(0xFFE7F0FC),
-                GoalCategory.personal => const Color(0xFFFCEAF5),
-                GoalCategory.work => const Color(0xFFDDF4EC),
-                GoalCategory.other => const Color(0xFFF1F4F6),
+                GoalCategory.wellbeing => EunoraTokens.purple100,
+                GoalCategory.study => EunoraTokens.blue100,
+                GoalCategory.personal => EunoraTokens.pink100,
+                GoalCategory.work => EunoraTokens.amber100,
+                GoalCategory.other => EunoraTokens.neutral100,
               },
               selected: _category == c,
               onTap: () => _selectCategory(c),
@@ -91,88 +99,58 @@ extension _GoalEditorPageWidgets on _EditorState {
         ],
       ),
       const SizedBox(height: 16),
-      _label('Duración'),
+      _label('Plazo del objetivo'),
       const SizedBox(height: 8),
-      Wrap(
-        spacing: 6,
-        runSpacing: 6,
-        children: [
-          for (final d in GoalDuration.values)
-            SizedBox(
-              width: 60,
-              height: 48,
-              child: Material(
-                color: _duration == d ? const Color(0xFFE7F0FC) : Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(13),
-                  side: BorderSide(
-                    color: _duration == d
-                        ? const Color(0xFFA9C8F2)
-                        : _EditorState._border,
-                  ),
-                ),
-                child: InkWell(
-                  key: ValueKey('goal_duration_${d.name}'),
-                  onTap: d == GoalDuration.date
-                      ? _pickDate
-                      : () => _selectDuration(d),
-                  borderRadius: BorderRadius.circular(13),
-                  child: Center(
-                    child: Text(
-                      switch (d) {
-                        GoalDuration.thisWeek => 'Esta\nsemana',
-                        GoalDuration.thisMonth => 'Este\nmes',
-                        GoalDuration.date => 'Elegir\nfecha',
-                        GoalDuration.noDate => 'Sin\nfecha',
-                        GoalDuration.continuous => 'Continuo',
-                      },
-                      textAlign: TextAlign.center,
-                      style: _t(
-                        11,
-                        weight: _duration == d
-                            ? FontWeight.w600
-                            : FontWeight.w400,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-      if (_duration == GoalDuration.date && _date != null)
+      _deadlineChoices(),
+      if (_duration == GoalDuration.date && _date != null) ...[
+        const SizedBox(height: 6),
         Text(
-          'Fecha: ${_date!.day}/${_date!.month}/${_date!.year}',
-          style: _t(10, color: _EditorState._muted),
+          'Fecha objetivo: ${_date!.day}/${_date!.month}/${_date!.year}',
+          style: _t(12, color: _EditorState._muted),
         ),
+      ],
       const SizedBox(height: 7),
       Container(
-        padding: const EdgeInsets.all(9),
+        padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
           color: const Color(0xFFEEE9FF),
           borderRadius: BorderRadius.circular(17),
         ),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(
-              Icons.info_outline,
-              size: 20,
+            Image.asset(
+              'assets/icons/features/info.png',
+              width: 20,
+              height: 20,
               color: _EditorState._purple,
             ),
             const SizedBox(width: 7),
             Expanded(
               child: Text(
-                'Los objetivos continuos no necesitan una fecha final.',
-                style: _t(10),
+                switch (_duration) {
+                  GoalDuration.thisWeek =>
+                    'Esta semana es tu referencia para alcanzar el objetivo.',
+                  GoalDuration.thisMonth =>
+                    'Este mes es tu referencia para alcanzar el objetivo.',
+                  GoalDuration.date =>
+                    'Elige el día en que te gustaría alcanzar el objetivo.',
+                  GoalDuration.noDate =>
+                    'Quieres alcanzar un resultado, pero sin una fecha límite.',
+                  GoalDuration.continuous =>
+                    'Un objetivo continuo no tiene fecha final; puedes mantenerlo en el tiempo.',
+                },
+                key: const ValueKey('goal_deadline_explanation'),
+                style: _t(12),
               ),
             ),
           ],
         ),
       ),
       const SizedBox(height: 17),
-      _label('Pasos para lograrlo'),
+      _label('Tareas para lograrlo · Opcional'),
       Text(
-        'Convierte tu objetivo en acciones pequeñas',
+        'Divide tu objetivo en acciones concretas.',
         style: _t(9, color: _EditorState._muted),
       ),
       const SizedBox(height: 8),
@@ -188,16 +166,9 @@ extension _GoalEditorPageWidgets on _EditorState {
         border: const Color(0xFF9ADAC8),
       ),
       const SizedBox(height: 17),
-      Wrap(
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 7,
-        children: [
-          _label('Apoyo emocional'),
-          Text('· Opcional', style: _t(9, color: _EditorState._muted)),
-        ],
-      ),
+      _label('Mensaje de apoyo · Opcional'),
       Text(
-        'Elige una intención o un mensaje que te acompañe.',
+        'Escribe una frase que te acompañe mientras avanzas.',
         style: _t(9, color: _EditorState._muted),
       ),
       const SizedBox(height: 7),
@@ -207,22 +178,23 @@ extension _GoalEditorPageWidgets on _EditorState {
         key: const ValueKey('goal_message_field'),
       ),
       const SizedBox(height: 18),
-      SwitchListTile(
-        key: const ValueKey('goal_completed'),
-        contentPadding: EdgeInsets.zero,
-        title: Text(
-          'Objetivo completado',
-          style: EunoraTypography.bodyStyle.copyWith(color: _EditorState._ink),
-        ),
-        subtitle: Text(
-          'Actívalo cuando decidas finalizar este objetivo.',
-          style: EunoraTypography.captionStyle.copyWith(
-            color: _EditorState._muted,
+      if (widget.goal != null)
+        SwitchListTile(
+          key: const ValueKey('goal_completed'),
+          contentPadding: EdgeInsets.zero,
+          title: Text(
+            'Objetivo completado',
+            style: EunoraTypography.bodyStyle.copyWith(color: _EditorState._ink),
           ),
+          subtitle: Text(
+            'Actívalo cuando decidas finalizar este objetivo.',
+            style: EunoraTypography.captionStyle.copyWith(
+              color: _EditorState._muted,
+            ),
+          ),
+          value: _completed,
+          onChanged: _busy ? null : _setCompleted,
         ),
-        value: _completed,
-        onChanged: _busy ? null : _setCompleted,
-      ),
       FilledButton(
         key: const ValueKey('goal_save'),
         onPressed: _busy ? null : _save,
@@ -234,7 +206,7 @@ extension _GoalEditorPageWidgets on _EditorState {
           ),
         ),
         child: Text(
-          _busy ? 'Guardando...' : 'Guardar actividad',
+          _busy ? 'Guardando...' : 'Guardar objetivo',
           style: _t(15, weight: FontWeight.w600, color: Colors.white),
         ),
       ),
@@ -253,6 +225,47 @@ extension _GoalEditorPageWidgets on _EditorState {
       ],
     ],
   );
+
+  Widget _choiceGrid(List<Widget> choices) => LayoutBuilder(
+    builder: (context, constraints) {
+      final columns = constraints.maxWidth < 300 ||
+              MediaQuery.textScalerOf(context).scale(14) > 18
+          ? 2
+          : 3;
+      const spacing = 8.0;
+      final width = ((constraints.maxWidth - spacing * (columns - 1)) /
+              columns)
+          .floorToDouble();
+      return Wrap(
+        alignment: WrapAlignment.center,
+        spacing: spacing,
+        runSpacing: spacing,
+        children: [
+          for (final choice in choices) SizedBox(width: width, child: choice),
+        ],
+      );
+    },
+  );
+
+  Widget _deadlineChoices() => _choiceGrid([
+    for (final duration in GoalDuration.values)
+      _chip(
+        key: ValueKey('goal_duration_${duration.name}'),
+        text: switch (duration) {
+          GoalDuration.thisWeek => 'Esta semana',
+          GoalDuration.thisMonth => 'Este mes',
+          GoalDuration.date => 'Elegir fecha',
+          GoalDuration.noDate => 'Sin fecha',
+          GoalDuration.continuous => 'Continuo',
+        },
+        color: _duration == duration ? EunoraTokens.blue100 : Colors.white,
+        selected: _duration == duration,
+        minHeight: 44,
+        onTap: duration == GoalDuration.date
+            ? _pickDate
+            : () => _selectDuration(duration),
+      ),
+  ]);
 
   Widget _label(String text) => Text(
     text,
@@ -294,30 +307,49 @@ extension _GoalEditorPageWidgets on _EditorState {
     required Color color,
     required bool selected,
     required VoidCallback onTap,
-  }) => Material(
-    color: color,
-    borderRadius: BorderRadius.circular(15),
-    child: InkWell(
-      key: key,
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(15),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (selected) ...[
-              const Icon(Icons.check, size: 12),
-              const SizedBox(width: 4),
-            ],
-            Text(
-              text,
-              style: _t(
-                11,
-                weight: selected ? FontWeight.w600 : FontWeight.w400,
+    double minHeight = 36,
+  }) => Semantics(
+    button: true,
+    selected: selected,
+    child: Material(
+      color: color,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(50),
+        side: BorderSide(
+          color: selected ? EunoraTokens.purple400 : EunoraTokens.border,
+        ),
+      ),
+      child: InkWell(
+        key: key,
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(50),
+        child: Container(
+          constraints: BoxConstraints(minHeight: minHeight),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (selected) ...[
+                const Icon(
+                  Icons.check_rounded,
+                  size: 13,
+                  color: EunoraTokens.purple700,
+                ),
+                const SizedBox(width: 3),
+              ],
+              Flexible(
+                child: Text(
+                  text,
+                  textAlign: TextAlign.center,
+                  style: _t(
+                    11,
+                    weight: selected ? FontWeight.w600 : FontWeight.w400,
+                  ),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     ),
@@ -348,13 +380,13 @@ extension _GoalEditorPageWidgets on _EditorState {
             style: _t(12),
             decoration: const InputDecoration(
               border: InputBorder.none,
-              hintText: 'Escribe una tarea pequeña',
+              hintText: 'Ej. Redactar la introducción',
             ),
           ),
         ),
         IconButton(
           key: ValueKey('goal_step_remove_${step.id}'),
-          tooltip: 'Eliminar paso',
+          tooltip: 'Eliminar tarea',
           icon: const Icon(Icons.close, size: 17, color: _EditorState._muted),
           onPressed: () => _removeStep(index),
         ),

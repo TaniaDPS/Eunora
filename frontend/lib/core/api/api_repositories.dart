@@ -271,6 +271,10 @@ class ApiGoalsRepository extends GoalsRepository {
       Future.wait((await api.list('goals')).map(_goal));
 
   @override
+  Future<int> countActiveGoals() async =>
+      (await api.list('goals?state=active')).length;
+
+  @override
   Future<EunoraGoal?> loadGoal(String id) async {
     try {
       final row = await api.request('GET', 'goals/$id') as Json;

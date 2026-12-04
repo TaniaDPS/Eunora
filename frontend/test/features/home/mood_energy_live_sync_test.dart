@@ -1,4 +1,5 @@
 import 'package:eunora/app/app_dependencies.dart';
+import 'package:eunora/features/wellbeing/widgets/wellbeing_entry_card.dart';
 import 'package:eunora/features/wellbeing/wellbeing.dart';
 import 'package:eunora/features/home/data/demo/demo_home_repository.dart';
 import 'package:eunora/app/eunora_app.dart';
@@ -90,8 +91,9 @@ void main() {
       );
       expect(find.text('17:30'), findsOneWidget);
       expect(find.text('09:15'), findsOneWidget);
-      expect(find.text('Ánimo: Muy mal'), findsOneWidget);
-      expect(find.text('Energía: Muy alta'), findsOneWidget);
+      expect(find.text('Muy mal'), findsOneWidget);
+      expect(find.text('Energía 5 de 5'), findsOneWidget);
+      expect(find.byType(WellbeingEntryCard), findsNWidgets(2));
 
       await tester.tap(find.byKey(const ValueKey('wellbeing_period_2')));
       await tester.pumpAndSettle();

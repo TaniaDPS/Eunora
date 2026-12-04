@@ -2,6 +2,8 @@ import 'package:eunora/app/app_dependencies.dart';
 import 'package:eunora/features/analytics/analytics.dart';
 import 'package:eunora/features/wellbeing/wellbeing.dart';
 import 'package:eunora/features/home/home.dart';
+import 'package:eunora/features/goals/goals.dart';
+import 'package:eunora/features/focus/data/in_memory_focus_task_completion_store.dart';
 import 'package:eunora/app/eunora_app.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,13 +36,17 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Inicio: Ánimo y energía abre el registro y guarda valores', (
+  testWidgets('Inicio: Bienestar abre el registro y guarda valores', (
     tester,
   ) async {
     viewport(tester, const Size(360, 800));
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('home_metric_mood_energy')));
+    await tester.pumpAndSettle();
+    expect(find.byType(EunoraAnalyticsWellbeingPage), findsOneWidget);
+    final register = find.byKey(const ValueKey('wellbeing_register_mood'));
+    await tester.tap(register);
     await tester.pumpAndSettle();
     expect(find.byType(EunoraRegistrarAnimoEnergiaPage), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('mood_value_4')));
@@ -53,23 +59,62 @@ void main() {
     expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
     await tester.tap(save);
     await tester.pumpAndSettle();
-    expect(find.byType(EunoraHomePage), findsOneWidget);
+    expect(find.byType(EunoraAnalyticsWellbeingPage), findsOneWidget);
     expect(find.byType(EunoraRegistrarAnimoEnergiaPage), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('wellbeing_back')));
+    await tester.pumpAndSettle();
+    expect(find.byType(EunoraHomePage), findsOneWidget);
     expect(MoodEnergyStore.shared.latest?.mood, 4);
     expect(MoodEnergyStore.shared.latest?.energy, 3);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Inicio: Uso consciente abre 03.3 Bienestar y patrones', (
+  testWidgets('Inicio: Mis objetivos abre el listado y cuenta solo activos', (
     tester,
   ) async {
     viewport(tester, const Size(360, 800));
-    await tester.pumpWidget(app());
+    final goals = SharedGoalsRepository(
+      taskCompletionStore: InMemoryFocusTaskCompletionStore(),
+    );
+    const goal = EunoraGoal(
+      id: 'active',
+      title: 'Objetivo activo',
+      category: GoalCategory.study,
+      duration: GoalDuration.continuous,
+      steps: [],
+    );
+    await goals.saveGoal(goal);
+    await goals.saveGoal(
+      const EunoraGoal(
+        id: 'done',
+        title: 'Objetivo terminado',
+        category: GoalCategory.study,
+        duration: GoalDuration.continuous,
+        steps: [],
+        completed: true,
+      ),
+    );
+    await tester.pumpWidget(
+      EunoraApp(
+        dependencies: AppDependencies(
+          homeRepository: DemoHomeRepository(),
+          goalsRepository: goals,
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('home_metric_conscious_use')));
+    final count = find.byKey(const ValueKey('home_active_goal_count'));
+    expect(tester.widget<Text>(count).data, '1');
+    expect(find.text('Uso consciente'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('home_metric_goals')));
     await tester.pumpAndSettle();
-    expect(find.byType(EunoraAnalyticsWellbeingPage), findsOneWidget);
-    expect(find.text('Bienestar y patrones'), findsOneWidget);
+    expect(find.byType(EunoraAnalyticsGoalsPage), findsOneWidget);
+    expect(find.text('Objetivo activo'), findsOneWidget);
+    await goals.setGoalCompleted('active', true);
+    await tester.pumpAndSettle();
+    Navigator.of(tester.element(find.byType(EunoraAnalyticsGoalsPage))).pop();
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(count).data, '0');
     expect(tester.takeException(), isNull);
   });
 

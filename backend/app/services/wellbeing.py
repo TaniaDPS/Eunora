@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import delete, select
@@ -10,7 +10,7 @@ from app.db.base import utc_now
 from app.domain.enums import ConsentType
 from app.models.wellbeing import WellbeingCheckIn
 from app.schemas.wellbeing import WellbeingCheckInCreate
-from app.services.consents import consent_is_active
+from app.services.consents import latest_consent_event, resolve_consent_state
 from app.services.ownership import lock_owner
 
 RETENTION = timedelta(days=90)
@@ -46,12 +46,25 @@ async def save_check_in(
     db: AsyncSession, profile_id: UUID, check_in_id: UUID, payload: WellbeingCheckInCreate
 ) -> WellbeingCheckIn:
     await lock_owner(db, profile_id)
-    if not await consent_is_active(db, profile_id, ConsentType.WELLBEING_HISTORY):
-        raise AppError(403, "wellbeing_consent_required", "Active wellbeing consent is required")
     now = utc_now()
     if not now - RETENTION <= payload.recorded_at <= now + timedelta(seconds=2):
         raise AppError(422, "invalid_recorded_at", "Check-in must be within the last 90 days")
-    values = payload.model_dump()
+    # The same owner lock is used by consent mutations. A fresh grant cannot
+    # authorize an older capture or revive an upload from a previous grant.
+    event = await latest_consent_event(db, profile_id, ConsentType.WELLBEING_HISTORY)
+    state = resolve_consent_state(event, ConsentType.WELLBEING_HISTORY)
+    granted_at = state.occurred_at
+    if granted_at is not None and granted_at.tzinfo is None:
+        granted_at = granted_at.replace(tzinfo=UTC)
+    if (
+        not state.is_active
+        or granted_at is None
+        or payload.consent_event_at != granted_at
+        or payload.consent_notice_version != state.required_notice_version
+        or payload.recorded_at < granted_at
+    ):
+        raise AppError(403, "wellbeing_consent_required", "Active capture consent is required")
+    values = payload.model_dump(exclude={"consent_event_at", "consent_notice_version"})
     row = await db.get(WellbeingCheckIn, (check_in_id, profile_id))
     if row is not None:
         if any(getattr(row, key) != value for key, value in values.items()):

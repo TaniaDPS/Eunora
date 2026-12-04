@@ -58,6 +58,11 @@ def event_payload(consent_type, version=None, action=None):
         "consent_type": consent_type.value,
         "action": action or active_action(consent_type),
         "notice_version": version if version is not None else current_notice_version(consent_type),
+        **(
+            {"presented_notice_version": version or current_notice_version(consent_type)}
+            if consent_type == ConsentType.WELLBEING_HISTORY and action != "revoked"
+            else {}
+        ),
     }
 
 
@@ -219,7 +224,9 @@ async def test_current_event_is_created_in_the_service(consent_client, consent_t
 
     assert response.status_code == 201
     body = response.json()
-    assert {key: body[key] for key in payload} == payload
+    expected = {key: value for key, value in payload.items() if key != "presented_notice_version"}
+    assert {key: body[key] for key in expected} == expected
+    assert "presented_notice_version" not in body
     stored = h.store.get(ConsentEvent, UUID(body["id"]))
     assert stored is not None
     assert stored.profile_id == h.profile.id

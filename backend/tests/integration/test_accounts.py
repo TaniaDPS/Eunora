@@ -69,7 +69,7 @@ def test_accounts_migration_preserves_existing_profiles_and_is_reversible(migrat
         "nullable"
     ]
     with database.engine.connect() as db:
-        assert db.scalar(sa.text("SELECT version_num FROM alembic_version")) == "20261130_0025"
+        assert db.scalar(sa.text("SELECT version_num FROM alembic_version")) == "20261203_0026"
         assert (
             db.execute(sa.text("SELECT id, created_at FROM anonymous_profiles ORDER BY id")).all()
             == before

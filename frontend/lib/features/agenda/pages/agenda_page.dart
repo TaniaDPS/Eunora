@@ -5,6 +5,7 @@ import '../../habits/pages/agregar_habito_page.dart';
 
 import '../../../core/theme/eunora_tokens.dart';
 import '../../goals/domain/goals_data.dart';
+import '../../goals/pages/analytics_goal_editor_page.dart';
 import '../../../shared/widgets/eunora_bottom_nav.dart';
 import 'agenda_editor_page.dart';
 import 'agenda_edit_page.dart';
@@ -95,6 +96,7 @@ class _EunoraAgendaPageState extends State<EunoraAgendaPage> {
   }
 
   void _selectDate(DateTime date) {
+    if (_busy) return;
     setState(() {
       _selectedDate = DateUtils.dateOnly(date);
     });
@@ -102,6 +104,7 @@ class _EunoraAgendaPageState extends State<EunoraAgendaPage> {
   }
 
   Future<void> _chooseDate() async {
+    if (_busy) return;
     final today = DateUtils.dateOnly(DateTime.now());
 
     final selected = await showDatePicker(
@@ -236,28 +239,50 @@ class _EunoraAgendaPageState extends State<EunoraAgendaPage> {
     }
   }
 
-  Future<void> _edit(AgendaItem item) async {
-    if (_busy || _loading) return;
-    if (_store is ApiAgendaStore && item.habitId != null) {
-      final remote = _store;
-      await _mutate(() async {
-        final habit = (await remote.habits.loadHabits())
-            .where((h) => h.id == item.habitId)
-            .firstOrNull;
-        if (habit == null || !mounted) return;
-        await Navigator.push<bool>(
-          context,
-          MaterialPageRoute(
-            builder: (_) => EunoraAgregarHabitoPage(
-              habitRepository: remote.habits,
-              goalsRepository: widget.goalsRepository,
-              habit: habit,
-              onTabSelected: (_) {},
-            ),
-          ),
+  Future<void> _editHabit(AgendaItem item, {bool planning = false}) async {
+    final remote = _store;
+    final habitId = item.habitId;
+    if (remote is! ApiAgendaStore || habitId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('El hábito ya no está disponible.')),
+      );
+      return;
+    }
+    await _mutate(() async {
+      final habit = (await remote.habits.loadHabits())
+          .where((h) => h.id == habitId)
+          .firstOrNull;
+      if (!mounted) return;
+      if (habit == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('El hábito ya no está disponible.')),
         );
-        await remote.load();
-      });
+        return;
+      }
+      final saved = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => EunoraAgregarHabitoPage(
+            habitRepository: remote.habits,
+            goalsRepository: widget.goalsRepository ?? remote.goals,
+            habit: habit,
+            onTabSelected: (_) {},
+          ),
+        ),
+      );
+      if (!mounted || saved != true) return;
+      await remote.loadDay(_selectedDate);
+      if (!mounted || !planning) return;
+      if (remote.items.any((i) => i.habitId == habitId && i.time != null)) {
+        setState(() => scheduled = true);
+      }
+    });
+  }
+
+  Future<void> _edit(AgendaItem item) async {
+    if (_busy || _loading || _loadError) return;
+    if (item.source == AgendaSource.habit || item.habitId != null) {
+      await _editHabit(item);
       return;
     }
     final result = await Navigator.push<Object>(
@@ -283,6 +308,76 @@ class _EunoraAgendaPageState extends State<EunoraAgendaPage> {
       if (_store.usesServerData) return;
       await _mutate(() => _store.update(result));
     }
+  }
+
+  // Planificar abre el editor del elemento original, según su tipo.
+  Future<void> _plan(AgendaItem item) async {
+    if (_busy || _loading || _loadError) return;
+    if (item.source == AgendaSource.habit || item.habitId != null) {
+      await _editHabit(item, planning: true);
+      return;
+    }
+    final result = await Navigator.push<Object>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => EunoraAgendaEditorPage(
+          initial: item,
+          goalsRepository:
+              widget.goalsRepository ??
+              (_store is ApiAgendaStore ? _store.goals : null),
+          selectedDate: _selectedDate,
+          serverPlanning: _store.usesServerData,
+          planning: true,
+          onSave: _store.update,
+        ),
+      ),
+    );
+    if (!mounted || result == null) return;
+    if (result == 'delete') {
+      await _mutate(() => _store.remove(item.id));
+      return;
+    }
+    if (result is! AgendaItem) return;
+    setState(() {
+      scheduled = true;
+      _selectedDate = result.scheduledDate ?? _selectedDate;
+    });
+    if (_store.usesServerData) await _loadDay();
+  }
+
+  Future<void> _openOrigin(AgendaItem item) async {
+    if (_busy || _loading || _loadError) return;
+    if (item.source == AgendaSource.habit ||
+        item.habitId != null ||
+        item.goalId == null) {
+      await _edit(item);
+      return;
+    }
+    final repository =
+        widget.goalsRepository ??
+        (_store is ApiAgendaStore ? _store.goals : null);
+    if (repository == null) return;
+    await _mutate(() async {
+      final goal = await repository.loadGoal(item.goalId!);
+      if (!mounted) return;
+      if (goal == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('El objetivo ya no está disponible.')),
+        );
+        return;
+      }
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => EunoraGoalEditorPage(
+            repository: repository,
+            goal: goal,
+            onTabSelected: (_) {},
+          ),
+        ),
+      );
+      if (mounted && _store.usesServerData) await _loadDay();
+    });
   }
 
   Future<void> _toggle(AgendaItem item) async {
@@ -326,23 +421,31 @@ class _EunoraAgendaPageState extends State<EunoraAgendaPage> {
             AgendaHeader(
               title: 'Mi día',
               subtitle: _formatSelectedDate(_selectedDate),
-              trailing: IconButton(
-                key: const ValueKey('agenda_header_calendar'),
-                tooltip: 'Seleccionar fecha',
-                onPressed: _chooseDate,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-
-                icon: Image.asset(
-                  'assets/icons/navigation/calendar.png',
-                  width: 23,
-                  height: 23,
-                  color: EunoraTokens.purple600,
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, _, _) => const Icon(
-                    Icons.calendar_month_outlined,
+              // Reserva espacio para el título y la fecha en pantallas
+              // estrechas, incluso cuando el texto del botón necesita saltos.
+              trailing: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: _agendaScreenWidth(context) * 0.42,
+                ),
+                child: TextButton.icon(
+                  key: const ValueKey('agenda_header_calendar'),
+                  onPressed: _busy ? null : _chooseDate,
+                  label: const Text('Elegir fecha'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: EunoraTokens.purple600,
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                  ),
+                  icon: Image.asset(
+                    'assets/icons/navigation/calendar.png',
+                    width: 23,
+                    height: 23,
                     color: EunoraTokens.purple600,
-                    size: 23,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) => const Icon(
+                      Icons.calendar_month_outlined,
+                      color: EunoraTokens.purple600,
+                      size: 23,
+                    ),
                   ),
                 ),
               ),
@@ -393,10 +496,21 @@ class _EunoraAgendaPageState extends State<EunoraAgendaPage> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  'Actividades sin horario',
-                                  style: EunoraTypography.sectionTitleStyle
-                                      .copyWith(color: _ink),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        'Actividades sin horario',
+                                        style: EunoraTypography
+                                            .sectionTitleStyle
+                                            .copyWith(color: _ink),
+                                      ),
+                                    ),
+                                    if (_visible.isNotEmpty) ...[
+                                      const SizedBox(width: 8),
+                                      _addButton(),
+                                    ],
+                                  ],
                                 ),
                                 const SizedBox(height: 5),
                                 Text(
@@ -437,7 +551,8 @@ class _EunoraAgendaPageState extends State<EunoraAgendaPage> {
                                       ),
                                       item: item,
                                       onComplete: () => _toggle(item),
-                                      onPlan: () => _edit(item),
+                                      onPlan: () => _plan(item),
+                                      onOpen: () => _openOrigin(item),
                                     ),
                             ),
                         if (!scheduled && _visible.isNotEmpty) ...[

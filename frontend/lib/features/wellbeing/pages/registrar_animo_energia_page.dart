@@ -39,6 +39,14 @@ class _EunoraRegistrarAnimoEnergiaPageState
     'Muy alta',
   ];
 
+  static const _energyIcons = [
+    Icons.battery_1_bar,
+    Icons.battery_2_bar,
+    Icons.battery_3_bar,
+    Icons.battery_5_bar,
+    Icons.battery_full,
+  ];
+
   static const _moodIcons = [
     'assets/icons/emotions/bad.png',
     'assets/icons/emotions/tense.png',
@@ -51,47 +59,18 @@ class _EunoraRegistrarAnimoEnergiaPageState
   int? _mood;
   int? _energy;
   bool _saving = false;
-  bool _share = false;
-  String? _noticeVersion;
   bool _loaded = false;
+  String? _error;
 
   Future<void> _load() async {
     try {
       await widget.store.load();
-      if (!mounted) return;
-      setState(() => _loaded = true);
-      final notice = await widget.store.sharingNotice();
-      if (mounted) {
-        setState(
-          () => _noticeVersion = notice?['required_notice_version'] as String?,
-        );
-      }
     } catch (_) {
-      if (mounted) {
-        setState(() {
-          _loaded = true;
-        });
-      }
+      // Saving will report a local storage or session error if it persists.
+    } finally {
+      if (mounted) setState(() => _loaded = true);
     }
   }
-
-  String? _error;
-
-  void _sharingInfo() => showDialog<void>(
-    context: context,
-    builder: (c) => AlertDialog(
-      title: const Text('Tu historial de bienestar'),
-      content: Text(
-        'Si lo eliges, se guardan ánimo y energía (1–5), fecha y zona para consultar tu historial. Las notas permanecen en este dispositivo y no se usan para entrenamiento. Puedes revocar el consentimiento en Privacidad. La retención remota es de 90 días.${_noticeVersion == null ? '' : ' Aviso $_noticeVersion.'}',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(c),
-          child: const Text('Entendido'),
-        ),
-      ],
-    ),
-  );
 
   @override
   void initState() {
@@ -123,13 +102,7 @@ class _EunoraRegistrarAnimoEnergiaPageState
       _error = null;
     });
     try {
-      await widget.store.save(
-        mood: _mood!,
-        energy: _energy!,
-        note: _note.text,
-        share: _share,
-        noticeVersion: _noticeVersion,
-      );
+      await widget.store.save(mood: _mood!, energy: _energy!, note: _note.text);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -150,7 +123,7 @@ class _EunoraRegistrarAnimoEnergiaPageState
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: const Color.fromARGB(246, 247, 250, 249),
+    backgroundColor: _background,
     body: Stack(
       fit: StackFit.expand,
       children: [
@@ -158,7 +131,7 @@ class _EunoraRegistrarAnimoEnergiaPageState
         Positioned.fill(
           child: IgnorePointer(
             child: Opacity(
-              opacity: 0.10,
+              opacity: 0.85,
               child: Image.asset(
                 'assets/images/backgrounds/07_botanical_background.png',
                 fit: BoxFit.cover,
@@ -177,7 +150,7 @@ class _EunoraRegistrarAnimoEnergiaPageState
                 child: SingleChildScrollView(
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
+                  padding: const EdgeInsets.fromLTRB(18, 6, 18, 10),
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 440),
@@ -185,22 +158,24 @@ class _EunoraRegistrarAnimoEnergiaPageState
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           _header(context),
-                          const SizedBox(height: 23),
+                          const SizedBox(height: 10),
                           Text(
                             '¿Cómo te sientes hoy?',
+                            textAlign: TextAlign.center,
                             style: EunoraTypography.pageTitleStyle.copyWith(
                               color: _ink,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
-                          const SizedBox(height: 7),
+                          const SizedBox(height: 4),
                           Text(
                             'Registra cómo estás en este momento, sin juicios ni presión.',
+                            textAlign: TextAlign.center,
                             style: EunoraTypography.captionStyle.copyWith(
                               color: _muted,
                             ),
                           ),
-                          const SizedBox(height: 22),
+                          const SizedBox(height: 12),
 
                           _scaleCard(
                             title: 'Tu ánimo',
@@ -221,7 +196,7 @@ class _EunoraRegistrarAnimoEnergiaPageState
                             onSelect: (value) => setState(() => _mood = value),
                           ),
 
-                          const SizedBox(height: 14),
+                          const SizedBox(height: 10),
 
                           _scaleCard(
                             title: 'Tu energía',
@@ -231,56 +206,38 @@ class _EunoraRegistrarAnimoEnergiaPageState
                             tone: _teal,
                             background: const Color(0xFFF0FBF8),
                             keyPrefix: 'energy_value_',
-                            iconFor: (_) => const Icon(
-                              Icons.bolt_outlined,
-                              color: _teal,
-                              size: 23,
+                            iconFor: (i) => RotatedBox(
+                              quarterTurns: 1,
+                              child: Icon(
+                                _energyIcons[i],
+                                color: _teal,
+                                size: 23,
+                              ),
                             ),
                             onSelect: (value) =>
                                 setState(() => _energy = value),
                           ),
 
-                          const SizedBox(height: 14),
+                          const SizedBox(height: 10),
                           _noteCard(),
-                          const SizedBox(height: 12),
-                          const Text(
+                          const SizedBox(height: 8),
+                          Text(
                             'La nota se guarda solo en este dispositivo.',
+                            textAlign: TextAlign.center,
+                            style: EunoraTypography.captionStyle.copyWith(
+                              color: _muted,
+                            ),
                           ),
                           if (widget.store.api != null) ...[
-                            SwitchListTile(
-                              key: const ValueKey('wellbeing_share'),
-                              contentPadding: EdgeInsets.zero,
-                              activeThumbColor: _purple,
-                              secondary: IconButton(
-                                key: const Key('wellbeing-sharing-info'),
-                                tooltip: 'Información sobre tu historial',
-                                onPressed: _sharingInfo,
-                                icon: const Icon(
-                                  Icons.info_outline,
-                                  color: _purple,
-                                ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Puedes gestionar si compartes ánimo y energía desde Privacidad y permisos.',
+                              textAlign: TextAlign.center,
+                              style: EunoraTypography.captionStyle.copyWith(
+                                color: _muted,
                               ),
-                              title: const Text(
-                                'Guardar en mi historial de bienestar',
-                                style: EunoraTypography.bodyStyle,
-                              ),
-                              subtitle: Text(
-                                _noticeVersion == null
-                                    ? 'Puedes guardar en este dispositivo sin conexión.'
-                                    : 'Observa tu balance emocional en Analítica.',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: EunoraTypography.captionStyle.copyWith(
-                                  color: _muted,
-                                ),
-                              ),
-                              value: _share,
-                              onChanged: _saving || _noticeVersion == null
-                                  ? null
-                                  : (value) => setState(() => _share = value),
                             ),
-                          ] else
-                            const Text('Se guardará solo en este dispositivo.'),
+                          ],
                           if (_error != null) ...[
                             const SizedBox(height: 12),
                             Text(
@@ -291,7 +248,7 @@ class _EunoraRegistrarAnimoEnergiaPageState
                             ),
                           ],
 
-                          const SizedBox(height: 22),
+                          const SizedBox(height: 12),
                           SizedBox(
                             height: 48,
                             child: FilledButton(
@@ -317,15 +274,6 @@ class _EunoraRegistrarAnimoEnergiaPageState
                                       ),
                                     )
                                   : const Text('Guardar registro'),
-                            ),
-                          ),
-
-                          const SizedBox(height: 12),
-                          Text(
-                            'Tu registro es personal. Puedes volver a registrar cómo te sientes más tarde.',
-                            textAlign: TextAlign.center,
-                            style: EunoraTypography.captionStyle.copyWith(
-                              color: _muted,
                             ),
                           ),
                         ],
@@ -379,7 +327,7 @@ class _EunoraRegistrarAnimoEnergiaPageState
     required Widget Function(int) iconFor,
     required ValueChanged<int> onSelect,
   }) => Container(
-    padding: const EdgeInsets.fromLTRB(12, 16, 12, 17),
+    padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
     decoration: BoxDecoration(
       color: background,
       border: Border.all(color: tone.withValues(alpha: .24)),
@@ -397,7 +345,7 @@ class _EunoraRegistrarAnimoEnergiaPageState
           subtitle,
           style: EunoraTypography.captionStyle.copyWith(color: _muted),
         ),
-        const SizedBox(height: 15),
+        const SizedBox(height: 9),
         Row(
           children: [
             for (var i = 0; i < labels.length; i++) ...[
@@ -425,12 +373,12 @@ class _EunoraRegistrarAnimoEnergiaPageState
                       onTap: () => onSelect(i + 1),
                       borderRadius: BorderRadius.circular(12),
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        padding: const EdgeInsets.symmetric(vertical: 7),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             iconFor(i),
-                            const SizedBox(height: 7),
+                            const SizedBox(height: 5),
                             FittedBox(
                               fit: BoxFit.scaleDown,
                               child: Text(
@@ -458,7 +406,7 @@ class _EunoraRegistrarAnimoEnergiaPageState
   );
 
   Widget _noteCard() => Container(
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(10),
     decoration: BoxDecoration(
       color: Colors.white,
       border: Border.all(color: const Color(0xFFE4E9F0)),
@@ -471,11 +419,10 @@ class _EunoraRegistrarAnimoEnergiaPageState
           '¿Quieres agregar algo? (opcional)',
           style: EunoraTypography.secondaryStyle.copyWith(
             color: _ink,
-
             fontWeight: FontWeight.w600,
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         TextField(
           key: const ValueKey('mood_energy_note'),
           controller: _note,
@@ -487,6 +434,10 @@ class _EunoraRegistrarAnimoEnergiaPageState
             hintText: '¿Qué ocurrió o qué necesitas ahora?',
             hintStyle: EunoraTypography.captionStyle.copyWith(color: _muted),
             filled: true,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 8,
+            ),
             fillColor: _background,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),

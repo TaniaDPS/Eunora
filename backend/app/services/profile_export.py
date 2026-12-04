@@ -13,7 +13,7 @@ from app.schemas.privacy import ProfileExport
 
 # Explicit allowlists: never introspect columns into a personal export.
 COLLECTIONS: tuple[tuple[str, type[Any], str], ...] = (
-    ("account", m.Account, "email created_at"),
+    ("account", m.Account, "email created_at email_verified_at"),
     ("sessions", m.AnonymousSession, "created_at revoked_at"),
     (
         "intentions",

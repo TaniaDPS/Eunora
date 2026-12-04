@@ -72,24 +72,31 @@ class ApiAgendaStore extends AgendaSessionStore {
   static String timeValue(TimeOfDay value) =>
       '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}:00';
 
-  Future<AgendaItem> _task(
-    Json row,
-    DateTime day, {
-    required Map<String, GoalCategory?> goalCategories,
-    Json? planning,
-  }) async {
-    final goalId = row['goal_id'] as String;
-    if (!goalCategories.containsKey(goalId)) {
+  Future<EunoraGoal?> _relatedGoal(
+    String goalId,
+    Map<String, EunoraGoal?> cache,
+  ) async {
+    if (!cache.containsKey(goalId)) {
       try {
-        goalCategories[goalId] = (await goals.loadGoal(goalId))?.category;
+        cache[goalId] = await goals.loadGoal(goalId);
       } on SessionRecoveryException {
         rethrow;
       } on ApiException catch (error) {
         if (error.status == 401 || error.status == 403) rethrow;
-        // La categoría es opcional; conservar el respaldo de la etiqueta.
-        goalCategories[goalId] = null;
+        cache[goalId] = null;
       }
     }
+    return cache[goalId];
+  }
+
+  Future<AgendaItem> _task(
+    Json row,
+    DateTime day, {
+    required Map<String, EunoraGoal?> relatedGoals,
+    Json? planning,
+  }) async {
+    final goalId = row['goal_id'] as String;
+    final goal = await _relatedGoal(goalId, relatedGoals);
     final text = await local.readLabel(
       'tasks',
       row['client_task_id'] as String,
@@ -97,13 +104,21 @@ class ApiAgendaStore extends AgendaSessionStore {
     );
     final start = planning?['start_time'] as String?;
     final end = planning?['end_time'] as String?;
+    final clientId = planning?['client_agenda_item_id'] as String?;
+    final duration =
+        _duration(start, end) ??
+        (clientId == null
+            ? null
+            : (await local.read('agenda', clientId))['duration_minutes']
+                  as int?);
     return AgendaItem(
       id: planning?['id'] as String? ?? 'task:${row['id']}',
       title: text['title'] as String? ?? 'Tarea sin texto local',
       subtitle:
-          'Tarea de objetivo${planning == null ? ' · Sin planificar' : ''} · ${planning?['time_zone'] ?? AppConfig.timeZone}',
+          'Tarea${duration == null ? '' : ' · $duration min'}'
+          ' · Objetivo: ${goal?.title ?? 'No disponible'}',
       kind: AgendaActivityKind.values.firstWhere(
-        (v) => v.name == (goalCategories[goalId]?.name ?? text['kind']),
+        (v) => v.name == (goal?.category.name ?? text['kind']),
         orElse: () => AgendaActivityKind.study,
       ),
       source: planning == null
@@ -115,7 +130,7 @@ class ApiAgendaStore extends AgendaSessionStore {
       startTimeValue: start,
       endTimeValue: end,
       timeZone: planning?['time_zone'] as String? ?? AppConfig.timeZone,
-      durationMinutes: _duration(start, end),
+      durationMinutes: duration,
       completed: row['completed_at'] != null,
       scheduledDate: day,
     );
@@ -131,13 +146,13 @@ class ApiAgendaStore extends AgendaSessionStore {
   Future<AgendaItem> _item(
     Json row,
     DateTime day,
-    Map<String, GoalCategory?> goalCategories,
+    Map<String, EunoraGoal?> relatedGoals,
   ) async {
     if (row['source_kind'] == 'goal_task') {
       return _task(
         row['task'] as Json,
         day,
-        goalCategories: goalCategories,
+        relatedGoals: relatedGoals,
         planning: row,
       );
     }
@@ -148,10 +163,17 @@ class ApiAgendaStore extends AgendaSessionStore {
     );
     final start = row['start_time'] as String?;
     final end = row['end_time'] as String?;
+    final goalId = label['goal_id'] as String?;
+    final goal = goalId == null
+        ? null
+        : await _relatedGoal(goalId, relatedGoals);
+    final duration = _duration(start, end) ?? label['duration_minutes'] as int?;
     return AgendaItem(
       id: row['id'] as String,
       title: label['title'] as String? ?? 'Actividad sin texto local',
-      subtitle: '${label['subtitle'] ?? 'Actividad'} · ${row['time_zone']}',
+      subtitle:
+          'Actividad${duration == null ? '' : ' · $duration min'}'
+          '${goalId == null ? '' : ' · Objetivo: ${goal?.title ?? 'No disponible'}'}',
       kind: AgendaActivityKind.values.firstWhere(
         (v) => v.name == label['kind'],
         orElse: () => AgendaActivityKind.personal,
@@ -159,8 +181,7 @@ class ApiAgendaStore extends AgendaSessionStore {
       time: timeOf(start),
       completed: row['completed_at'] != null,
       scheduledDate: day,
-      durationMinutes:
-          _duration(start, end) ?? label['duration_minutes'] as int?,
+      durationMinutes: duration,
       goalId: label['goal_id'] as String?,
       timeZone: row['time_zone'] as String,
       startTimeValue: start,
@@ -168,18 +189,27 @@ class ApiAgendaStore extends AgendaSessionStore {
     );
   }
 
-  Future<AgendaItem> _habit(Json row, DateTime day) async {
+  Future<AgendaItem> _habit(
+    Json row,
+    DateTime day,
+    Map<String, EunoraGoal?> relatedGoals,
+  ) async {
     final label = await local.readLabel(
       'habits',
       row['client_habit_id'] as String,
       row,
     );
     final flexible = row['frequency_type'] == 'times_per_week';
+    final goalId = row['goal_id'] as String?;
+    final goal = goalId == null
+        ? null
+        : await _relatedGoal(goalId, relatedGoals);
     return AgendaItem(
       id: 'habit:${row['id']}:${localDate(day)}',
       title: label['title'] as String? ?? 'Hábito sin texto local',
       subtitle:
-          'Hábito${flexible ? ' flexible' : ''} · ${row['completed_this_week']}/${row['target_this_week']} esta semana · ${row['time_zone']}',
+          'Hábito${flexible ? ' flexible' : ''} · ${row['completed_this_week']}/${row['target_this_week']} esta semana'
+          '${goalId == null ? '' : ' · Objetivo: ${goal?.title ?? 'No disponible'}'}',
       kind: AgendaActivityKind.wellbeing,
       source: AgendaSource.habit,
       habitId: row['id'] as String,
@@ -214,7 +244,7 @@ class ApiAgendaStore extends AgendaSessionStore {
   ) async {
     day = DateUtils.dateOnly(day);
     final loaded = <AgendaItem>[];
-    final goalCategories = <String, GoalCategory?>{};
+    final relatedGoals = <String, EunoraGoal?>{};
     var offset = 0;
     var counts = <String, int>{};
     while (true) {
@@ -227,7 +257,7 @@ class ApiAgendaStore extends AgendaSessionStore {
       );
       for (final section in ['scheduled_items', 'unscheduled_items']) {
         for (final row in (page[section] as List).cast<Json>()) {
-          loaded.add(await _item(row, day, goalCategories));
+          loaded.add(await _item(row, day, relatedGoals));
         }
       }
       for (final section in [
@@ -236,11 +266,11 @@ class ApiAgendaStore extends AgendaSessionStore {
         'flexible_habits',
       ]) {
         for (final row in (page[section] as List).cast<Json>()) {
-          loaded.add(await _habit(row, day));
+          loaded.add(await _habit(row, day, relatedGoals));
         }
       }
       for (final row in (page['unplanned_tasks'] as List).cast<Json>()) {
-        loaded.add(await _task(row, day, goalCategories: goalCategories));
+        loaded.add(await _task(row, day, relatedGoals: relatedGoals));
       }
       offset += 100;
       if (counts.values.every((total) => total <= offset)) break;
@@ -316,7 +346,13 @@ class ApiAgendaStore extends AgendaSessionStore {
         'Edita el horario del hábito desde Mis hábitos.',
       );
     }
-    if (item.taskId == null) await _saveLabel(clientId, item);
+    if (item.taskId == null) {
+      await _saveLabel(clientId, item);
+    } else {
+      await local.write('agenda', clientId, {
+        'duration_minutes': item.durationMinutes,
+      });
+    }
     final existing = (await api.list('agenda/items'))
         .where((row) => row['client_agenda_item_id'] == clientId)
         .firstOrNull;
@@ -362,10 +398,20 @@ class ApiAgendaStore extends AgendaSessionStore {
     final item = updated;
     if (item.source == AgendaSource.unplannedTask) return add(item);
     if (item.source == AgendaSource.habit) {
-      throw const ApiException(
-        422,
-        'Edita el horario del hábito desde Mis hábitos.',
+      final habitId = item.habitId;
+      final time = item.time;
+      if (habitId == null || time == null) {
+        throw const ApiException(422, 'Elige un horario para el hábito.');
+      }
+      // Modificar únicamente el horario recurrente; no tocar frecuencia,
+      // objetivo, etiquetas ni registros de cumplimiento.
+      await api.request(
+        'PATCH',
+        'habits/$habitId',
+        body: {'scheduled_time': timeValue(time)},
       );
+      await load();
+      return;
     }
     final row = await api.request('GET', 'agenda/items/${item.id}') as Json;
     if (row['goal_task_id'] != item.taskId) {
@@ -378,8 +424,13 @@ class ApiAgendaStore extends AgendaSessionStore {
       throw const ApiException(409, 'Esta planificación está archivada.');
     }
     final schedule = _schedule(item);
+    final clientId = row['client_agenda_item_id'] as String;
     if (item.source == AgendaSource.activity) {
-      await _saveLabel(row['client_agenda_item_id'] as String, item);
+      await _saveLabel(clientId, item);
+    } else {
+      await local.write('agenda', clientId, {
+        'duration_minutes': item.durationMinutes,
+      });
     }
     await api.request('PATCH', 'agenda/items/${item.id}', body: schedule);
     await load();

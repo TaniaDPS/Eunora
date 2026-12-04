@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
+from app.core.config import settings
 from app.core.errors import AppError, ConflictError
 from app.core.google_auth import verify_google_id_token
 from app.core.security import hash_session_token
@@ -27,6 +28,7 @@ from app.schemas.accounts import (
     GoogleAccountSession,
     GoogleLogin,
 )
+from app.services import account_email
 from app.services.consents import validate_notice_version
 from app.services.ownership import lock_owner
 
@@ -70,9 +72,15 @@ async def register(db: AsyncSession, owner: UUID, payload: EmailRegistration) ->
         )
     if await db.get(Account, owner) is not None:
         raise ConflictError("Este perfil ya tiene una cuenta vinculada.")
+    verified_at = (
+        await account_email.consume_registration_proof(db, owner, payload.email)
+        if settings.email_auth_enabled
+        else None
+    )
     account = Account(
         profile_id=owner,
         email=payload.email,
+        email_verified_at=verified_at,
         password_hash=await _password_job(password_hash, payload.password.get_secret_value()),
     )
     if payload.display_name is not None:
@@ -103,12 +111,22 @@ async def session_for(db: AsyncSession, account: Account, token: str) -> Account
 
 async def login(db: AsyncSession, payload: EmailLogin) -> AccountSession:
     account = await db.scalar(select(Account).where(Account.email == payload.email))
+    if account is not None:
+        # Serialize password checks with reset, so an old password cannot create a new session.
+        await lock_owner(db, account.profile_id)
+        account = await db.get(Account, account.profile_id, populate_existing=True)
     valid = await _password_job(
         password_matches,
         payload.password.get_secret_value(),
         account.password_hash if account else None,
     )
     if account is None or not valid:
+        if settings.auth_detailed_errors:
+            if account is None:
+                raise AppError(401, "account_not_found", "Este correo no está registrado.")
+            if account.google_sub is not None:
+                raise AppError(401, "account_uses_google", "Inicia sesión con Google.")
+            raise AppError(401, "incorrect_password", "La contraseña es incorrecta.")
         raise AppError(401, "invalid_credentials", "Correo o contraseña incorrectos.")
     return await session_for(db, account, payload.client_session_token)
 

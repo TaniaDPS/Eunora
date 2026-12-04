@@ -40,7 +40,7 @@ void main() {
               completed: true,
             );
           },
-          onOpenConsciousUse: () async {
+          onOpenGoals: () async {
             await habits.setCompleted(
               habitId: 'sync',
               date: today,
@@ -63,7 +63,7 @@ void main() {
       isTrue,
     );
 
-    await tester.tap(find.byKey(const ValueKey('home_metric_conscious_use')));
+    await tester.tap(find.byKey(const ValueKey('home_metric_goals')));
     await tester.pumpAndSettle();
     expect(find.text('0/1'), findsOneWidget);
     expect(

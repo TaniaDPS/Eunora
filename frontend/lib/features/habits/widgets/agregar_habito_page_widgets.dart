@@ -27,7 +27,7 @@ extension _AgregarHabitoPageWidgets on _EunoraAgregarHabitoPageState {
             ),
             const SizedBox(height: 2),
             Text(
-              'Una acción que quieras repetir',
+              'Una acción que repites en el tiempo',
               style: _text(12, color: _EunoraAgregarHabitoPageState._muted),
             ),
           ],
@@ -89,6 +89,11 @@ extension _AgregarHabitoPageWidgets on _EunoraAgregarHabitoPageState {
               style: _text(10, color: _EunoraAgregarHabitoPageState._muted),
             ),
           ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Puedes crear un hábito independiente o vincularlo a un objetivo.',
+          style: _text(10, color: _EunoraAgregarHabitoPageState._muted),
         ),
         const SizedBox(height: 7),
         Material(
@@ -157,7 +162,12 @@ extension _AgregarHabitoPageWidgets on _EunoraAgregarHabitoPageState {
   Widget _frequencySection() => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      _fieldLabel('¿Con qué frecuencia?'),
+      _fieldLabel('¿Con qué frecuencia quieres repetirlo?'),
+      const SizedBox(height: 4),
+      Text(
+        'Elige los días o la cantidad de veces por semana.',
+        style: _text(10, color: _EunoraAgregarHabitoPageState._muted),
+      ),
       const SizedBox(height: 9),
       Row(
         children: [
@@ -186,7 +196,12 @@ extension _AgregarHabitoPageWidgets on _EunoraAgregarHabitoPageState {
           ),
           child: Row(
             children: [
-              Text('$_targetPerWeek veces por semana', style: _text(11)),
+              Text(
+                _targetPerWeek == 1
+                    ? '1 vez por semana'
+                    : '$_targetPerWeek veces por semana',
+                style: _text(11),
+              ),
               Expanded(
                 child: Slider(
                   key: const ValueKey('add_habit_weekly_target'),
@@ -285,7 +300,7 @@ extension _AgregarHabitoPageWidgets on _EunoraAgregarHabitoPageState {
   Widget _agendaSection() => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      _fieldLabel('¿Quieres añadirlo a tu agenda?'),
+      _fieldLabel('¿Quieres asignarle un horario?'),
       const SizedBox(height: 8),
 
       Row(
@@ -293,7 +308,7 @@ extension _AgregarHabitoPageWidgets on _EunoraAgregarHabitoPageState {
           Expanded(
             child: _agendaChoice(
               title: 'Sin horario',
-              detail: 'Aparecerá entre tus actividades pendientes.',
+              detail: 'Puedes hacerlo sin una hora fija.',
               selected: !_withSchedule,
               iconAsset: 'assets/icons/features/plan.png',
               onTap: _selectWithoutSchedule,
@@ -307,7 +322,7 @@ extension _AgregarHabitoPageWidgets on _EunoraAgregarHabitoPageState {
               title: 'Elegir horario',
               detail: _withSchedule && _scheduledTime != null
                   ? 'Hora: ${_timeLabel(_scheduledTime!)}'
-                  : 'Se reflejará en tu agenda.',
+                  : 'Elige una hora para repetirlo.',
               selected: _withSchedule,
               iconAsset: 'assets/icons/features/clock.png',
               onTap: _selectWithSchedule,
@@ -430,7 +445,7 @@ extension _AgregarHabitoPageWidgets on _EunoraAgregarHabitoPageState {
               HabitFrequency.specificDays =>
                 'Podrás marcarlo como realizado los días que elijas.',
               HabitFrequency.timesPerWeek =>
-                'Podrás completar tu objetivo semanal a tu ritmo.',
+                'Podrás cumplir tu frecuencia semanal a tu ritmo.',
             },
             maxLines: 2,
             style: _text(10),

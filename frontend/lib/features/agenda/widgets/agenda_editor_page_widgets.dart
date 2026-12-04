@@ -15,7 +15,9 @@ extension _AgendaEditorPageView on _EunoraAgendaEditorPageState {
         : 'Agrega algo que quieras cuidar hoy';
     final selectedGoal = _goals.where((goal) => goal.id == _goalId);
     final goalTitle = selectedGoal.isEmpty
-        ? 'Seleccionar un objetivo'
+        ? (_goalId == null
+              ? 'Sin objetivo relacionado'
+              : 'Objetivo no disponible')
         : selectedGoal.first.title;
 
     return Scaffold(
@@ -41,10 +43,14 @@ extension _AgendaEditorPageView on _EunoraAgendaEditorPageState {
                           TextField(
                             key: const ValueKey('agenda_activity_title'),
                             controller: _title,
-                            readOnly: widget.serverPlanning && _taskId != null,
+                            readOnly: _categoryReadOnly,
                             decoration: InputDecoration(
                               hintText: 'Leer un libro',
-                              suffixIcon: const Icon(Icons.edit_outlined),
+                              suffixIcon: Icon(
+                                _categoryReadOnly
+                                    ? Icons.lock_outline
+                                    : Icons.edit_outlined,
+                              ),
                               filled: true,
                               fillColor: Colors.white,
                               contentPadding: const EdgeInsets.symmetric(
@@ -65,108 +71,41 @@ extension _AgendaEditorPageView on _EunoraAgendaEditorPageState {
                               ),
                             ),
                           ),
-                          const SizedBox(height: 26),
-                          ...[
-                            _Label(
-                              _categoryReadOnly
-                                  ? 'Categoría del objetivo · Solo lectura'
-                                  : '¿Qué tipo de actividad es?',
-                            ),
-                            const SizedBox(height: 10),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                for (final kind in AgendaActivityKind.values)
-                                  AgendaChoiceChip(
-                                    key: ValueKey('agenda_kind_${kind.name}'),
-                                    label: kind.label,
-                                    selected: _selectedKind == kind,
-                                    selectedColor: const [
-                                      EunoraTokens.purple100,
-                                      EunoraTokens.blue100,
-                                      EunoraTokens.pink100,
-                                      EunoraTokens.amber100,
-                                      EunoraTokens.neutral100,
-                                    ][kind.index],
-                                    alwaysColored: true,
-                                    onTap: _categoryReadOnly
-                                        ? null
-                                        : () => _selectKind(kind),
-                                  ),
-                              ],
-                            ),
-                          ],
-                          const SizedBox(height: 25),
-                          const _Label('¿Cuándo quieres hacerlo?'),
-                          const SizedBox(height: 9),
+                          const SizedBox(height: 20),
                           Row(
                             children: [
-                              Expanded(
-                                child: _TimeOption(
-                                  key: const ValueKey('agenda_choose_time'),
-                                  label:
-                                      _time?.format(context) ??
-                                      'Elegir horario',
-                                  iconPath: 'assets/icons/features/clock.png',
-                                  backgroundColor: Colors.white,
-                                  selected: _time != null,
-                                  onTap: _chooseTime,
-                                ),
+                              const Expanded(
+                                child: _Label('Objetivo relacionado'),
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: _TimeOption(
-                                  key: const ValueKey('agenda_no_time'),
-                                  label: 'Sin horario',
-                                  backgroundColor: EunoraTokens.teal100,
-                                  selected: _time == null,
-                                  onTap: _clearTime,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 29),
-                          const _Label('Duración estimada'),
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              for (final value in const [15, 30, 45, 60]) ...[
-                                if (value != 15) const SizedBox(width: 10),
-                                Expanded(
-                                  child: AgendaChoiceChip(
-                                    key: ValueKey('agenda_duration_$value'),
-                                    label: value == 60 ? 'Otra' : '$value min',
-                                    selected: _duration == value,
-                                    selectedColor: EunoraTokens.blue100,
-                                    onTap: () => _selectDuration(value),
+                              if (!_goalReadOnly)
+                                const Text(
+                                  'Opcional',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: EunoraTokens.muted,
                                   ),
                                 ),
-                              ],
                             ],
                           ),
-                          const SizedBox(height: 28),
-                          const _Label('Vincular a un objetivo'),
                           const SizedBox(height: 8),
                           Material(
-                            color: Colors.white,
+                            color: EunoraTokens.amber50,
                             borderRadius: BorderRadius.circular(14),
                             child: InkWell(
                               key: const ValueKey('agenda_select_goal'),
-                              onTap:
-                                  widget.serverPlanning &&
-                                      widget.initial != null
-                                  ? null
-                                  : _chooseGoal,
+                              onTap: _goalReadOnly ? null : _chooseGoal,
                               borderRadius: BorderRadius.circular(14),
                               child: Container(
-                                height: 54,
+                                constraints: const BoxConstraints(
+                                  minHeight: 54,
+                                ),
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 12,
+                                  vertical: 10,
                                 ),
                                 decoration: BoxDecoration(
                                   border: Border.all(
-                                    color: EunoraTokens.border,
+                                    color: EunoraTokens.amber300,
                                   ),
                                   borderRadius: BorderRadius.circular(14),
                                 ),
@@ -174,25 +113,31 @@ extension _AgendaEditorPageView on _EunoraAgendaEditorPageState {
                                   children: [
                                     Image.asset(
                                       'assets/icons/features/goal.png',
-                                      width: 32,
-                                      height: 32,
+                                      width: 29,
+                                      height: 29,
                                       fit: BoxFit.contain,
+                                      color: const Color(0xFF9B8548),
+                                      colorBlendMode: BlendMode.srcIn,
                                     ),
                                     const SizedBox(width: 12),
                                     Expanded(
                                       child: Text(
                                         goalTitle,
+                                        maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
-                                          color: EunoraTokens.ink,
+                                          color: EunoraTokens.amber700,
                                           fontSize: 13,
-                                          fontWeight: FontWeight.w500,
+                                          fontWeight: FontWeight.w600,
                                         ),
                                       ),
                                     ),
-                                    const Icon(
-                                      Icons.chevron_right,
-                                      color: EunoraTokens.muted,
+                                    Icon(
+                                      _goalReadOnly
+                                          ? Icons.lock_outline
+                                          : Icons.chevron_right,
+                                      color: EunoraTokens.amber700,
+                                      size: 20,
                                     ),
                                   ],
                                 ),
@@ -240,6 +185,229 @@ extension _AgendaEditorPageView on _EunoraAgendaEditorPageState {
                                   ? null
                                   : _selectTask,
                             ),
+                          ],
+                          const SizedBox(height: 26),
+                          ...[
+                            _Label(
+                              _categoryReadOnly
+                                  ? (_isHabit
+                                        ? 'Categoría del hábito'
+                                        : 'Categoría del objetivo · Solo lectura')
+                                  : '¿Qué tipo de actividad es?',
+                            ),
+                            const SizedBox(height: 10),
+                            LayoutBuilder(
+                              builder: (context, constraints) => Wrap(
+                                alignment: WrapAlignment.center,
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  for (final kind in AgendaActivityKind.values)
+                                    SizedBox(
+                                      width:
+                                          (constraints.maxWidth >= 420
+                                                  ? (constraints.maxWidth -
+                                                            32) /
+                                                        5
+                                                  : (constraints.maxWidth -
+                                                            16) /
+                                                        3)
+                                              .floorToDouble(),
+                                      child: AgendaChoiceChip(
+                                        key: ValueKey(
+                                          'agenda_kind_${kind.name}',
+                                        ),
+                                        label: kind.label,
+                                        selected: _selectedKind == kind,
+                                        selectedColor: const [
+                                          EunoraTokens.purple100,
+                                          EunoraTokens.blue100,
+                                          EunoraTokens.pink100,
+                                          EunoraTokens.amber100,
+                                          EunoraTokens.neutral100,
+                                        ][kind.index],
+                                        alwaysColored: true,
+                                        onTap: _categoryReadOnly
+                                            ? null
+                                            : () => _selectKind(kind),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 25),
+                          const _Label('¿Cuándo quieres hacerlo?'),
+                          if (widget.planning && !_isHabit) ...[
+                            const SizedBox(height: 9),
+                            SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton.icon(
+                                key: const ValueKey('agenda_plan_date'),
+                                onPressed: _chooseDate,
+                                icon: Image.asset(
+                                  'assets/icons/navigation/calendar.png',
+                                  width: 20,
+                                  height: 20,
+                                  color: EunoraTokens.teal700,
+                                  fit: BoxFit.contain,
+                                ),
+                                label: Text(
+                                  MaterialLocalizations.of(context)
+                                      .formatMediumDate(_date),
+                                  textAlign: TextAlign.center,
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  backgroundColor: Colors.white,
+                                  foregroundColor: EunoraTokens.teal700,
+                                  side: const BorderSide(
+                                    color: EunoraTokens.border,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(15),
+                                  ),
+                                  minimumSize: const Size(0, 50),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 10,
+                                  ),
+                                  textStyle: EunoraTypography.secondaryStyle
+                                      .copyWith(fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                            ),
+                          ],
+                          if (_isHabit) ...[
+                            const SizedBox(height: 9),
+                            const Text(
+                              'El horario se aplicará a los días de tu hábito, sin cambiar su frecuencia ni sus cumplimientos.',
+                            ),
+                          ],
+                          const SizedBox(height: 9),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _TimeOption(
+                                  key: const ValueKey('agenda_choose_time'),
+                                  label:
+                                      _time?.format(context) ??
+                                      'Elegir horario',
+                                  iconPath: 'assets/icons/features/clock.png',
+                                  selected: _time != null,
+                                  onTap: _chooseTime,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: _TimeOption(
+                                  key: const ValueKey('agenda_no_time'),
+                                  label: 'Sin horario',
+                                  selected: _time == null,
+                                  onTap: _clearTime,
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (!_isHabit) ...[
+                            const SizedBox(height: 24),
+                            const _Label('Duración estimada'),
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                for (final value in const [15, 30, 45, 60]) ...[
+                                  if (value != 15) const SizedBox(width: 10),
+                                  Expanded(
+                                    child: AgendaChoiceChip(
+                                      key: ValueKey('agenda_duration_$value'),
+                                      label: value == 60
+                                          ? 'Otra'
+                                          : '$value min',
+                                      selected: value == 60
+                                          ? _custom
+                                          : !_custom && _duration == value,
+                                      selectedColor: EunoraTokens.blue100,
+                                      onTap: () => _selectDuration(value),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            if (_custom) ...[
+                              const SizedBox(height: 14),
+                              const _Label('Duración personalizada'),
+                              const SizedBox(height: 6),
+                              TextField(
+                                key: const ValueKey('agenda_custom_duration'),
+                                controller: _customDuration,
+                                keyboardType: TextInputType.number,
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.digitsOnly,
+                                ],
+                                style: EunoraTypography.cardTitleStyle.copyWith(
+                                  color: EunoraTokens.ink,
+                                ),
+                                decoration: InputDecoration(
+                                  filled: true,
+                                  fillColor: Colors.white,
+                                  isDense: true,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 12,
+                                  ),
+                                  suffixIconConstraints: const BoxConstraints(
+                                    minHeight: 40,
+                                  ),
+                                  suffixIcon: Container(
+                                    alignment: Alignment.center,
+                                    width: 54,
+                                    height: 34,
+                                    margin: const EdgeInsets.all(3),
+                                    decoration: BoxDecoration(
+                                      color: EunoraTokens.purple50,
+                                      borderRadius: BorderRadius.circular(7),
+                                      border: Border.all(
+                                        color: EunoraTokens.purple100,
+                                      ),
+                                    ),
+                                    child: const Text(
+                                      'min',
+                                      style: TextStyle(
+                                        color: EunoraTokens.ink,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(9),
+                                    borderSide: const BorderSide(
+                                      color: EunoraTokens.border,
+                                    ),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(9),
+                                    borderSide: const BorderSide(
+                                      color: EunoraTokens.purple600,
+                                    ),
+                                  ),
+                                  errorBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(9),
+                                    borderSide: const BorderSide(
+                                      color: EunoraTokens.coral600,
+                                    ),
+                                  ),
+                                  focusedErrorBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(9),
+                                    borderSide: const BorderSide(
+                                      color: EunoraTokens.coral600,
+                                    ),
+                                  ),
+                                  helperText: 'Ingresa una duración en minutos',
+                                  errorText: _durationError,
+                                  errorMaxLines: 2,
+                                ),
+                                onChanged: (_) => _updateCustomDurationError(),
+                              ),
+                            ],
                           ],
                           if (widget.unexpected) ...[
                             const SizedBox(height: 22),
@@ -304,7 +472,24 @@ extension _AgendaEditorPageView on _EunoraAgendaEditorPageState {
                               : 'Guardar actividad',
                           onPressed: _save,
                         ),
-                        if (!editing) ...[
+                        if (_canDelete) ...[
+                          const SizedBox(height: 6),
+                          TextButton.icon(
+                            key: const ValueKey('agenda_edit_delete'),
+                            onPressed: _delete,
+                            icon: Image.asset(
+                              'assets/icons/actions/trash.png',
+                              width: 22,
+                              height: 22,
+                              color: EunoraTokens.coral600,
+                              fit: BoxFit.contain,
+                            ),
+                            label: Text(_deleteLabel),
+                            style: TextButton.styleFrom(
+                              foregroundColor: EunoraTokens.coral600,
+                            ),
+                          ),
+                        ] else ...[
                           const SizedBox(height: 6),
                           TextButton(
                             key: const ValueKey('agenda_cancel'),
@@ -313,18 +498,6 @@ extension _AgendaEditorPageView on _EunoraAgendaEditorPageState {
                               foregroundColor: EunoraTokens.purple600,
                             ),
                             child: const Text('Cancelar'),
-                          ),
-                        ] else if (!widget.serverPlanning ||
-                            widget.initial?.source !=
-                                AgendaSource.unplannedTask) ...[
-                          const SizedBox(height: 6),
-                          TextButton.icon(
-                            onPressed: () => Navigator.pop(context, 'delete'),
-                            icon: const Icon(Icons.delete_outline),
-                            label: const Text('Quitar de la agenda'),
-                            style: TextButton.styleFrom(
-                              foregroundColor: EunoraTokens.coral600,
-                            ),
                           ),
                         ],
                       ],
@@ -345,14 +518,12 @@ class _TimeOption extends StatelessWidget {
     super.key,
     required this.label,
     required this.selected,
-    required this.backgroundColor,
     required this.onTap,
     this.iconPath,
   }) : icon = null;
 
   final String label;
   final bool selected;
-  final Color backgroundColor;
   final VoidCallback onTap;
   final IconData? icon;
   final String? iconPath;
@@ -371,11 +542,10 @@ class _TimeOption extends StatelessWidget {
           height: 50,
           padding: const EdgeInsets.symmetric(horizontal: 6),
           decoration: BoxDecoration(
-            color: backgroundColor,
+            color: selected ? EunoraTokens.teal100 : Colors.white,
             borderRadius: BorderRadius.circular(15),
             border: Border.all(
-              color: selected ? EunoraTokens.ink : EunoraTokens.border,
-              width: selected ? 2 : 1,
+              color: selected ? EunoraTokens.teal400 : EunoraTokens.border,
             ),
           ),
           child: Row(
@@ -401,8 +571,8 @@ class _TimeOption extends StatelessWidget {
                     label,
                     maxLines: 1,
                     style: EunoraTypography.secondaryStyle.copyWith(
-                      color: EunoraTokens.teal700,
-                      fontWeight: FontWeight.w500,
+                      color: selected ? EunoraTokens.teal700 : EunoraTokens.ink,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                     ),
                   ),
                 ),

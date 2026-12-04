@@ -84,7 +84,7 @@ class _EunoraShellState extends State<EunoraShell> {
     } else if (section == 'Tiempos') {
       _openFocusTimes();
     } else if (section == 'Bienestar') {
-      _openConsciousUse();
+      _openWellbeing();
     } else if (section == 'Progreso') {
       _openProgressFromShortcut();
     }
@@ -131,7 +131,7 @@ class _EunoraShellState extends State<EunoraShell> {
     );
   }
 
-  Future<void> _openConsciousUse() async {
+  Future<void> _openWellbeing() async {
     if (!mounted) return;
 
     await Navigator.of(context).push<void>(
@@ -146,11 +146,12 @@ class _EunoraShellState extends State<EunoraShell> {
     );
   }
 
-  Future<void> _openMoodEnergy() async {
-    await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (_) => EunoraRegistrarAnimoEnergiaPage(
-          store: widget.dependencies.moodEnergyStore,
+  Future<void> _openGoals() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => EunoraAnalyticsGoalsPage(
+          repository: widget.dependencies.goalsRepository,
+          homeRepository: widget.dependencies.homeRepository,
           onTabSelected: _selectTab,
         ),
       ),
@@ -292,10 +293,11 @@ class _EunoraShellState extends State<EunoraShell> {
           : null,
       onTabSelected: _selectTab,
       onOpenFocusTimes: _openFocusTimes,
-      onOpenMoodEnergy: _openMoodEnergy,
+      onOpenMoodEnergy: _openWellbeing,
       moodEnergyStore: widget.dependencies.moodEnergyStore,
       userStore: widget.dependencies.userStore,
-      onOpenConsciousUse: _openConsciousUse,
+      onOpenGoals: _openGoals,
+      goalsRepository: widget.dependencies.goalsRepository,
       onOpenAgenda: _openAgenda,
       onOpenPause: _openPause,
       onOpenIntention: _openIntention,

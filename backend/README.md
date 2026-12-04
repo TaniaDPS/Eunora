@@ -65,7 +65,7 @@ Consulta [Versionamiento de consentimientos](docs/consent-versioning.md) y [Lím
 
 ## Migraciones vigentes
 
-El head es **`20261130_0025`**; readiness exige esa revisión. Para inspeccionar los scripts locales sin conectarte a PostgreSQL:
+El head es **`20261203_0026`**; readiness exige esa revisión. Para inspeccionar los scripts locales sin conectarte a PostgreSQL:
 
 ```powershell
 .\.venv\Scripts\python.exe -m alembic heads
@@ -144,7 +144,7 @@ La configuración, las cuotas iniciales, la estrategia para múltiples
 workers y los códigos HTTP 429 y 503 se documentan en
 [Control contra abuso y cuotas](docs/rate-limiting.md).
 
-La migración Alembic vigente es `20261130_0025`.
+La migración Alembic vigente es `20261203_0026`.
 
 P-09 reutiliza `POST /api/v1/usage-metrics` para los agregados Android. El campo
 opcional `coverage_complete` distingue cobertura completa (`true`), parcial
@@ -154,7 +154,7 @@ entrenamiento válido. `unknown` sigue siendo una categoría observada distinta
 de un hueco de captura. El nuevo campo participa en la idempotencia; omitirlo
 conserva la huella de los clientes anteriores. La migración no presupone cobertura
 para los registros existentes. Al desplegar, migrar y actualizar
-`EXPECTED_DB_REVISION` a la revisión vigente `20261130_0025`.
+`EXPECTED_DB_REVISION` a la revisión vigente `20261203_0026`.
 
 ## Objetivos y tareas (BE-S24)
 
@@ -260,7 +260,7 @@ ejecuciones. La migración `20261110_0018` añade la tabla sin modificar datos a
 
 Cinco operaciones protegidas bajo `/api/v1/wellbeing-check-ins`: creación idempotente
 con UUID cliente, detalle, historia por rango, exportación numérica paginada y borrado.
-El propósito independiente `wellbeing_history` exige aviso vigente `wellbeing-v1`.
+El propósito independiente `wellbeing_history` exige aviso vigente `wellbeing-v2`.
 Los valores son enteros estrictos 1–5; las notas permanecen en el dispositivo.
 Retención remota de 90 días, con limpieza diaria en el servicio Compose
 `wellbeing-retention`. La migración `20261110_0019` conserva datos anteriores;
@@ -294,4 +294,4 @@ sin duplicarla. Las ediciones y borrados de producto admiten `If-Match` con el
 
 ## Configuración de Google
 
-Para Docker Compose local, actualiza `EXPECTED_DB_REVISION=20261130_0025` en tu archivo `backend/.env` local e incorpora `GOOGLE_CLIENT_ID` con el ID OAuth Web de la app. No copies secretos de Railway. Las migraciones 0024 y 0025 agregan la identidad Google y el nombre de perfiles registrados, respectivamente. Ver [contrato de cuentas](docs/auth-email.md).
+Para Docker Compose local, actualiza `EXPECTED_DB_REVISION=20261203_0026` en tu archivo `backend/.env` local e incorpora `GOOGLE_CLIENT_ID` con el ID OAuth Web de la app. No copies secretos de Railway. Las migraciones 0024 y 0025 agregan la identidad Google y el nombre de perfiles registrados, respectivamente. Ver [contrato de cuentas](docs/auth-email.md).

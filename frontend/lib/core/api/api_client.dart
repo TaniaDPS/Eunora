@@ -28,7 +28,8 @@ String newSessionToken() {
 }
 
 class ApiException implements Exception {
-  const ApiException(this.status, this.message, {this.retryAfter});
+  const ApiException(this.status, this.message, {this.retryAfter, this.code});
+  final String? code;
   final int? status;
   final String message;
   final Duration? retryAfter;
@@ -96,6 +97,25 @@ class ApiTransport {
       );
     }
     if (response.statusCode >= 400) {
+      final authError = data is Map ? data['error'] : null;
+      final code = authError is Map ? authError['code'] : null;
+      if ((path == 'auth/login' && response.statusCode == 401) ||
+          (path == 'auth/password-reset/request' &&
+              (response.statusCode == 409 || response.statusCode == 503))) {
+        final message = switch (code) {
+          'account_not_found' => 'Este correo no está registrado.',
+          'incorrect_password' => 'La contraseña es incorrecta.',
+          'account_uses_google' =>
+            'Esta cuenta utiliza Google. Inicia sesión con Google.',
+          'email_not_verified' => 'Tu correo no está verificado. Inicia sesión y verifícalo desde Cuenta y acceso.',
+          'email_unavailable' =>
+            'No pudimos enviar el correo. Intenta más tarde.',
+          _ => null,
+        };
+        if (message != null && code is String) {
+          throw ApiException(response.statusCode, message, code: code);
+        }
+      }
       if (response.statusCode == 401) {
         throw const ApiException(
           401,
@@ -105,6 +125,11 @@ class ApiTransport {
       throw ApiException(
         response.statusCode,
         'No pudimos completar la operación (${response.statusCode}).',
+        code:
+            path.startsWith('wellbeing-check-ins/') &&
+                code == 'wellbeing_consent_required'
+            ? 'wellbeing_consent_required'
+            : null,
         retryAfter: _retryAfter(response.headers['retry-after']),
       );
     }

@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials
 
 from app.api.dependencies import (
@@ -11,17 +11,24 @@ from app.api.dependencies import (
 )
 from app.api.rate_limits import enforce_rate_limit
 from app.api.responses import error_responses
+from app.core.config import settings
 from app.core.errors import AppError
 from app.models.accounts import Account
 from app.schemas.accounts import (
     AccountRead,
     AccountSession,
+    EmailCodeAccepted,
+    EmailCodeConfirm,
+    EmailCodeRequest,
     EmailLogin,
     EmailRegistration,
+    EmailVerificationStatus,
     GoogleAccountSession,
     GoogleLogin,
+    PasswordResetAuthorization,
+    PasswordResetConfirm,
 )
-from app.services import accounts
+from app.services import account_email, accounts
 
 
 async def auth_limit(request: Request, response: Response, db: DatabaseSession) -> None:
@@ -34,6 +41,7 @@ async def auth_limit(request: Request, response: Response, db: DatabaseSession) 
         subject=f"ip:{request.client.host}",
         max_requests=10,
         window_seconds=60,
+        force=settings.auth_detailed_errors,
     )
 
 
@@ -77,3 +85,101 @@ async def me(profile: CurrentProfile, db: DatabaseSession) -> AccountRead:
             404, "account_not_found", "Este perfil todavía no tiene una cuenta vinculada."
         )
     return accounts.account_read(account)
+
+
+async def email_limit(
+    db: DatabaseSession, request: Request, email: str, *, issue: bool, purpose: str
+) -> None:
+    account_email.require_enabled()
+    if request.client is None:
+        raise AppError(503, "client_unavailable", "No pudimos verificar el cliente.")
+    scope = f"email-{purpose}-issue" if issue else f"email-{purpose}-confirm"
+    for subject, maximum in (
+        (f"email:{email}", 4 if issue else 20),
+        (f"ip:{request.client.host}", 12 if issue else 40),
+    ):
+        await enforce_rate_limit(
+            db,
+            scope=scope,
+            subject=subject,
+            max_requests=maximum,
+            window_seconds=3600,
+            force=True,
+        )
+
+
+@router.get("/email-verification/status", response_model=EmailVerificationStatus, responses=ERRORS)
+async def email_verification_status(
+    profile: CurrentProfile, db: DatabaseSession
+) -> EmailVerificationStatus:
+    account = await db.get(Account, profile.id)
+    return EmailVerificationStatus(
+        enabled=settings.email_auth_enabled,
+        verified=await account_email.verification_status(db, profile.id),
+        via_google=account is not None and account.google_sub is not None,
+    )
+
+
+@router.post(
+    "/email-verification/request",
+    response_model=EmailCodeAccepted,
+    status_code=202,
+    responses=ERRORS,
+)
+async def email_verification_request(
+    payload: EmailCodeRequest, profile: CurrentProfile, db: DatabaseSession, request: Request
+) -> EmailCodeAccepted:
+    await email_limit(db, request, payload.email, issue=True, purpose="verify")
+    await account_email.request_verification(db, profile.id, payload.email)
+    return EmailCodeAccepted(message="Enviamos un código a tu correo.")
+
+
+@router.post("/email-verification/confirm", response_model=EmailCodeAccepted, responses=ERRORS)
+async def email_verification_confirm(
+    payload: EmailCodeConfirm, profile: CurrentProfile, db: DatabaseSession, request: Request
+) -> EmailCodeAccepted:
+    await email_limit(db, request, payload.email, issue=False, purpose="verify")
+    await account_email.confirm_verification(db, profile.id, payload)
+    return EmailCodeAccepted(message="Correo verificado.")
+
+
+@router.post(
+    "/password-reset/request",
+    response_model=EmailCodeAccepted,
+    status_code=202,
+    responses=ERRORS,
+)
+async def password_reset_request(
+    payload: EmailCodeRequest, db: DatabaseSession, request: Request, background: BackgroundTasks
+) -> EmailCodeAccepted:
+    await email_limit(db, request, payload.email, issue=True, purpose="reset")
+    if settings.auth_detailed_errors:
+        await account_email.request_reset(db, payload.email)
+        return EmailCodeAccepted(message="Enviamos un código a tu correo.")
+    # All account-dependent work runs after the generic response, including
+    # the global issuance quota. Do not pass the request-scoped session.
+    background.add_task(
+        account_email.process_reset_request,
+        account_email.reset_session_factory(db),
+        payload.email,
+    )
+    return EmailCodeAccepted(
+        message="Si tu cuenta admite recuperación, recibirás un código en tu correo."
+    )
+
+
+@router.post("/password-reset/verify", response_model=PasswordResetAuthorization, responses=ERRORS)
+async def password_reset_verify(
+    payload: EmailCodeConfirm, db: DatabaseSession, request: Request
+) -> PasswordResetAuthorization:
+    await email_limit(db, request, payload.email, issue=False, purpose="reset")
+    return PasswordResetAuthorization(reset_token=await account_email.verify_reset(db, payload))
+
+
+@router.post("/password-reset/confirm", response_model=EmailCodeAccepted, responses=ERRORS)
+async def password_reset_confirm(
+    payload: PasswordResetConfirm, db: DatabaseSession, request: Request
+) -> EmailCodeAccepted:
+    await email_limit(db, request, payload.email, issue=False, purpose="reset")
+    await account_email.confirm_reset(db, payload)
+    return EmailCodeAccepted(message="Contraseña actualizada. Inicia sesión nuevamente.")
