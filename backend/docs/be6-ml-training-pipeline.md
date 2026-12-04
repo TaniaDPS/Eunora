@@ -259,7 +259,9 @@ try {
 
 El guard existente comprueba imagen, tmpfs, loopback y propiedad del puerto;
 rechaza `DATABASE_URL` y overrides externos. La fixture BE-6 crea el esquema ORM
-solo dentro del PostgreSQL 16 efímero y exige ausencia de `alembic_version`.
+en un schema privado aleatorio dentro del PostgreSQL 16 efímero y exige ausencia
+de `alembic_version` en ese schema. Así no comparte tablas ni depende del orden
+de las pruebas de migración existentes.
 No aplica migraciones. `alembic heads` verifica estáticamente `20261130_0025`;
 no se ejecuta upgrade/downgrade/check contra una base persistente. Resultados
 concretos de la entrega, archivos y SHA final se registran en el PR.
@@ -270,7 +272,7 @@ Resultados de esta entrega (las corridas se solapan; no deben sumarse):
 | --- | --- |
 | Regresiones focalizadas: ML, reglas, BE-1/BE-2, consentimiento y privacidad | 885 passed, 38.37 s |
 | Reverificación final: aceptación, extracción histórica y artefactos/runtime | 279 passed, 11.94 s |
-| PostgreSQL 16 desechable: extracción, relaciones y consentimientos | 18 passed, 2.83 s |
+| PostgreSQL 16 desechable: extracción, relaciones y consentimientos | 18 passed, 3.20 s |
 | Ruff | Sin errores |
 | Formato Ruff | 247 archivos conformes |
 | Mypy | 123 archivos sin errores |

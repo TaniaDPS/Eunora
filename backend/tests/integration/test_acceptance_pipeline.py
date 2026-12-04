@@ -1,10 +1,12 @@
 """PostgreSQL 16 disposable schema only. No Alembic upgrades or external DBs."""
 
 from datetime import timedelta
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import delete, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.schema import CreateSchema, DropSchema
 
 from app.db.base import Base
 from app.domain.enums import ConsentAction, ConsentType, FeedbackRating, InterventionStatus
@@ -18,22 +20,30 @@ from tests.integration.conftest import _integration_url
 pytestmark = pytest.mark.integration
 
 
-@pytest.fixture(scope="session")
-async def integration_engine():
-    # Override the shared migration fixture: this task forbids applying migrations.
-    # The isolation guard requires a loopback postgres:16-alpine tmpfs container.
-    engine = create_async_engine(_integration_url())
-    async with engine.begin() as connection:
-        version = await connection.scalar(text("SHOW server_version_num"))
-        assert 160000 <= int(version) < 170000
-        await connection.run_sync(Base.metadata.create_all)
-    yield engine
-    await engine.dispose()
+@pytest.fixture(scope="module")
+async def acceptance_engine():
+    # An independent schema avoids sharing tables with existing migration tests,
+    # regardless of collection order. The guard requires a local tmpfs container.
+    schema = f"be6_acceptance_{uuid4().hex}"
+    engine = create_async_engine(
+        _integration_url(), connect_args={"options": f"-csearch_path={schema}"}
+    )
+    try:
+        async with engine.begin() as connection:
+            version = await connection.scalar(text("SHOW server_version_num"))
+            assert 160000 <= int(version) < 170000
+            await connection.execute(CreateSchema(schema))
+            await connection.run_sync(Base.metadata.create_all)
+        yield engine
+    finally:
+        async with engine.begin() as connection:
+            await connection.execute(DropSchema(schema, cascade=True, if_exists=True))
+        await engine.dispose()
 
 
 @pytest.fixture
-async def evidence(integration_engine):
-    factory = async_sessionmaker(integration_engine, expire_on_commit=False)
+async def evidence(acceptance_engine):
+    factory = async_sessionmaker(acceptance_engine, expire_on_commit=False)
     async with factory() as db:
         e = acceptance_entities()
         db.add_all([e.profile, *e.consents, e.intention, e.metric, e.intervention, e.response])
@@ -85,7 +95,7 @@ async def test_postgres_read_only_relations_and_separate_feedback(evidence, acti
     assert result.row.intervention_accepted == label
     assert result.subject_digest is not None
     assert await db.scalar(text("SHOW transaction_read_only")) == "on"
-    assert await db.scalar(text("SELECT to_regclass('public.alembic_version')")) is None
+    assert await db.scalar(text("SELECT to_regclass('alembic_version')")) is None
 
 
 @pytest.mark.parametrize("kind", [ConsentType.USAGE_METRICS_PROCESSING, ConsentType.MODEL_TRAINING])
