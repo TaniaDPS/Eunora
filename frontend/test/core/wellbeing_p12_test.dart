@@ -105,13 +105,11 @@ class Harness {
     restart();
   }
   void restart() => store = MoodEnergyStore(api: api);
-  Future<void> share() => store.save(
-    mood: 4,
-    energy: 2,
-    note: 'NOTA PRIVADA',
-    share: true,
-    noticeVersion: 'wellbeing-v1',
-  );
+  Future<void> share() {
+    // Simulate an authorization previously granted from Privacy/onboarding.
+    server.active = true;
+    return store.save(mood: 4, energy: 2, note: 'NOTA PRIVADA');
+  }
 }
 
 void main() {
@@ -133,30 +131,48 @@ void main() {
     return h;
   }
 
-  for (final alreadyGranted in [false, true]) {
-    test(
-      'confirmed consent survives notice failure and restart (existing=$alreadyGranted)',
-      () async {
-        final h = await setup();
-        h.server.active = alreadyGranted;
-        h.server.failNoticeAtRead = 2;
-        await h.share();
-        expect(h.server.requests.where((r) => r.method == 'PUT'), isEmpty);
-        h.restart();
-        await h.store.load();
-        final pending = h.store.latest!;
-        expect(pending.pending, true);
-        expect(pending.consentEventAt, h.server.grant);
-        expect(pending.consentNoticeVersion, 'wellbeing-v1');
-        await h.store.retrySync();
-        expect(h.store.latest!.synced, true);
-        expect(h.store.latest!.id, pending.id);
-        expect(h.store.latest!.note, 'NOTA PRIVADA');
-        expect(h.server.consentWrites.length, alreadyGranted ? 0 : 1);
-        expect(h.server.rows.length, 1);
-      },
-    );
+  test('existing consent survives notice failure and restart', () async {
+    final h = await setup();
+    h.server.failNoticeAtRead = 2;
+    await h.share();
+    expect(h.server.requests.where((r) => r.method == 'PUT'), isEmpty);
+    h.restart();
+    await h.store.load();
+    final pending = h.store.latest!;
+    expect(pending.pending, true);
+    expect(pending.consentEventAt, h.server.grant);
+    expect(pending.consentNoticeVersion, 'wellbeing-v1');
+    await h.store.retrySync();
+    expect(h.store.latest!.synced, true);
+    expect(h.store.latest!.id, pending.id);
+    expect(h.store.latest!.note, 'NOTA PRIVADA');
+    expect(h.server.consentWrites, isEmpty);
+    expect(h.server.rows.length, 1);
+  });
+
+  for (final active in [false, true]) {
+    test('save respects existing consent (active=$active)', () async {
+      final h = await setup();
+      h.server.active = active;
+      await h.store.save(mood: 4, energy: 2, note: 'NOTA PRIVADA');
+      h.restart();
+      await h.store.load();
+      expect(h.store.latest!.note, 'NOTA PRIVADA');
+      expect(h.store.latest!.synced, active);
+      expect(h.server.rows.length, active ? 1 : 0);
+      expect(h.server.consentWrites, isEmpty);
+    });
   }
+
+  test('expired consent is never renewed by saving a record', () async {
+    final h = await setup();
+    h.server.active = true;
+    h.server.current = false;
+    await h.store.save(mood: 4, energy: 2, note: 'NOTA PRIVADA');
+    expect(h.store.latest!.pending, false);
+    expect(h.server.rows, isEmpty);
+    expect(h.server.consentWrites, isEmpty);
+  });
 
   test(
     'revocation after a notice failure cancels the durable authorization',
@@ -171,7 +187,7 @@ void main() {
       h.server.active = true;
       h.server.grant = '2026-11-10T13:00:00Z';
       await h.store.retrySync();
-      expect(h.server.consentWrites.length, 1);
+      expect(h.server.consentWrites, isEmpty);
       expect(h.server.requests.where((r) => r.method == 'PUT'), isEmpty);
     },
   );
@@ -186,33 +202,23 @@ void main() {
     await h.store.retrySync();
     expect(h.store.latest!.pending, false);
     expect(h.server.requests.where((r) => r.method == 'PUT').length, 1);
-    expect(h.server.consentWrites.length, 1);
+    expect(h.server.consentWrites, isEmpty);
   });
 
   test('explicit renewal authorizes only the newly selected record', () async {
     final h = await setup();
     h.server.losePut = true;
     await h.share();
-    h.server.current = false;
     h.server.noticeVersion = 'wellbeing-v2';
     h.server.grant = '2026-11-10T13:00:00Z';
-    await h.store.save(
-      mood: 5,
-      energy: 5,
-      note: 'NOTA PRIVADA',
-      share: true,
-      noticeVersion: 'wellbeing-v2',
-    );
+    // Simulate explicit renewal from Privacy, not from save().
+    h.server.current = true;
+    await h.store.save(mood: 5, energy: 5, note: 'NOTA PRIVADA');
     expect(h.store.entries.first.pending, false);
     expect(h.store.entries.first.synced, false);
     expect(h.store.latest!.synced, true);
     expect(h.server.requests.where((r) => r.method == 'PUT').length, 2);
-    expect(
-      h.server.consentWrites.map(
-        (r) => (jsonDecode(r.body) as Json)['notice_version'],
-      ),
-      ['wellbeing-v1', 'wellbeing-v2'],
-    );
+    expect(h.server.consentWrites, isEmpty);
   });
 
   test(
@@ -233,7 +239,7 @@ void main() {
       expect(h.store.latest!.pending, false);
       expect(h.store.latest!.note, 'NOTA PRIVADA');
       expect(h.server.requests.where((r) => r.method == 'PUT').length, 1);
-      expect(h.server.consentWrites.length, 1);
+      expect(h.server.consentWrites, isEmpty);
     },
   );
 
@@ -248,7 +254,7 @@ void main() {
       await h.store.retrySync();
       expect(h.store.latest!.pending, false);
       expect(h.server.requests.where((r) => r.method == 'PUT').length, 1);
-      expect(h.server.consentWrites.length, 1);
+      expect(h.server.consentWrites, isEmpty);
     },
   );
 
@@ -274,7 +280,7 @@ void main() {
   );
 
   test(
-    'local refusal survives restart and sends no wellbeing requests',
+    'unavailable consent leaves the record local even after reconnecting',
     () async {
       final h = await setup();
       h.server.requests.clear();
@@ -284,7 +290,13 @@ void main() {
       await h.store.load();
       expect(h.store.latest!.mood, 5);
       expect(h.store.latest!.note, 'privada');
-      expect(h.server.requests, isEmpty);
+      expect(h.store.latest!.pending, false);
+      expect(h.server.requests.where((r) => r.method == 'PUT'), isEmpty);
+      h.server.offline = false;
+      h.server.active = true;
+      await h.store.retrySync();
+      expect(h.server.rows, isEmpty);
+      expect(h.server.consentWrites, isEmpty);
     },
   );
 

@@ -1,6 +1,8 @@
 import 'package:eunora/app/app_dependencies.dart';
 import 'package:eunora/features/home/data/demo/demo_home_repository.dart';
 import 'package:eunora/features/intentions/intentions.dart';
+import 'package:eunora/features/onboarding/pages/onboarding_accompaniment_page.dart';
+import 'package:eunora/features/onboarding/widgets/onboarding_progress.dart';
 import 'package:eunora/features/home/data/intention_backed_home_repository.dart';
 import 'package:eunora/app/eunora_app.dart';
 import 'package:flutter/material.dart';
@@ -45,14 +47,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Mi intención'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('intention_area_descanso')));
+    expect(find.byType(EunoraOnboardingAccompanimentPage), findsOneWidget);
+    expect(find.byType(EunoraOnboardingProgress), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('intention-sleep')));
     await tester.pumpAndSettle();
-    final suggestion = find.byKey(const ValueKey('intention_suggestion_1'));
+    final suggestion = find.byKey(const ValueKey('onboarding-statement-1'));
     await tester.ensureVisible(suggestion);
     await tester.tap(suggestion);
     await tester.pump();
     expect(find.byKey(const ValueKey('intention_save')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('intention_choose')));
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Elegir intención'));
     await tester.pumpAndSettle();
 
     final selected = await intentions.loadSelection();
@@ -75,7 +79,10 @@ void main() {
     expect(find.byKey(const ValueKey('intention_custom_choice')), findsNothing);
     expect(find.byKey(const ValueKey('intention_custom_text')), findsNothing);
     expect(find.byKey(const ValueKey('intention_save')), findsNothing);
-    expect(find.byKey(const ValueKey('intention_choose')), findsOneWidget);
+    expect(
+      find.widgetWithText(ElevatedButton, 'Elegir intención'),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -95,11 +102,11 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('home_current_intention')));
     await tester.pumpAndSettle();
     expect(find.byType(EunoraMiIntencionPage), findsOneWidget);
-    final suggestion = find.byKey(const ValueKey('intention_suggestion_1'));
+    final suggestion = find.byKey(const ValueKey('onboarding-statement-1'));
     await tester.ensureVisible(suggestion);
     await tester.tap(suggestion);
     await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('intention_choose')));
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Elegir intención'));
     await tester.pumpAndSettle();
 
     expect(find.byType(EunoraMiIntencionPage), findsNothing);
@@ -108,6 +115,54 @@ void main() {
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Volver conserva la intención guardada sin confirmar', (
+    tester,
+  ) async {
+    viewport(tester, const Size(360, 800));
+    final intentions = InMemoryIntentionRepository();
+    await intentions.saveSelection(
+      const IntentionSelection(
+        categoryId: 'enfoque',
+        title: 'Estudiar con más calma y atención',
+      ),
+    );
+    await tester.pumpWidget(
+      EunoraApp(
+        dependencies: AppDependencies(
+          homeRepository: DemoHomeRepository(),
+          intentionRepository: intentions,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('home_current_intention')));
+    await tester.pumpAndSettle();
+    expect(find.text('Estudiar con más calma y atención'), findsOneWidget);
+    expect(
+      tester
+          .widget<ElevatedButton>(
+            find.widgetWithText(ElevatedButton, 'Elegir intención'),
+          )
+          .onPressed,
+      isNotNull,
+    );
+    await tester.tap(find.byKey(const ValueKey('intention-sleep')));
+    await tester.pumpAndSettle();
+    final choice = find.byKey(const ValueKey('onboarding-statement-0'));
+    await tester.ensureVisible(choice);
+    await tester.tap(choice);
+    await tester.pumpAndSettle();
+    final back = find.byKey(const ValueKey('accompaniment-back-button'));
+    await tester.ensureVisible(back);
+    await tester.tap(back);
+    await tester.pumpAndSettle();
+    expect(
+      (await intentions.loadSelection())?.title,
+      'Estudiar con más calma y atención',
+    );
+    expect(find.byType(EunoraMiIntencionPage), findsNothing);
   });
 
   for (final size in <Size>[
@@ -127,7 +182,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('intention_choose')), findsOneWidget);
+      expect(
+        find.widgetWithText(ElevatedButton, 'Elegir intención'),
+        findsOneWidget,
+      );
       expect(find.byKey(const ValueKey('intention_save')), findsNothing);
       expect(tester.takeException(), isNull);
     });

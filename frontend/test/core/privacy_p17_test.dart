@@ -232,13 +232,29 @@ void main() {
         jsonEncode({
           'version': 'eunora-profile-export-v1',
           'profile_id': owner,
-          'data': {},
+          'data': {
+            'wellbeing_check_ins': [
+              {'id': 'remote-check-in', 'mood': 5, 'energy': 2},
+            ],
+          },
         }),
         200,
       );
     });
     final plain = await h.privacy.exportJson();
     expect(plain, isNot(contains('PRIVATE-')));
+    final decoded = jsonDecode(plain) as Json;
+    final local = (decoded['device'] as Json)['wellbeing_check_ins'] as List;
+    expect(local.single['id'], '1');
+    expect(local.single['mood'], 3);
+    expect(local.single['energy'], 4);
+    expect((local.single as Json).containsKey('note'), isFalse);
+    expect(
+      ((decoded['remote'] as Json)['data'] as Json)['wellbeing_check_ins'],
+      [
+        {'id': 'remote-check-in', 'mood': 5, 'energy': 2},
+      ],
+    );
     final optedIn = await h.privacy.exportJson(includeLocalTexts: true);
     expect(optedIn, contains('PRIVATE-NOTE'));
     expect(optedIn, contains('PRIVATE-TITLE'));

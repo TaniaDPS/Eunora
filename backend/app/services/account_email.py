@@ -8,9 +8,11 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import select, update
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from starlette.concurrency import run_in_threadpool
 
+from app.api.rate_limits import enforce_rate_limit
 from app.core import gmail_mail
 from app.core.config import settings
 from app.core.errors import AppError, ConflictError, NotFoundError
@@ -72,6 +74,19 @@ async def _issue(
             "Espera un minuto antes de solicitar otro código.",
             headers={"Retry-After": "60"},
         )
+    # The caller holds the owner lock and has checked eligibility. A resend
+    # during cooldown or an ineligible account must not consume this quota.
+    # Reserve before generating/sending; a provider failure may still have
+    # accepted the message, so the reservation is not refunded.
+    await enforce_rate_limit(
+        db,
+        scope="email-code-daily",
+        subject="global",
+        max_requests=100,
+        window_seconds=86_400,
+        force=True,
+    )
+    now = utc_now()
     code = f"{secrets.randbelow(1_000_000):06d}"
     row = previous or AccountVerificationCode(profile_id=owner, purpose=purpose)
     row.email_digest = _email_digest(email)
@@ -208,13 +223,34 @@ async def request_reset(db: AsyncSession, email: str) -> str | None:
         await _issue(db, account.profile_id, RESET, email)
         return None
     try:
-        # Delivery is deferred until the HTTP response has been sent, so external
-        # Gmail latency does not expose whether the address is registered.
+        # The public route already sent its generic response. Commit the
+        # challenge before delivery, and release the owner lock first.
         return await _issue(db, account.profile_id, RESET, email, send_now=False)
     except AppError as exc:
         if exc.status_code != 429:
             raise
         return None
+
+
+def reset_session_factory(db: AsyncSession) -> async_sessionmaker[AsyncSession]:
+    bind = db.bind
+    if not isinstance(bind, AsyncEngine):
+        raise AppError(
+            503, "rate_limit_unavailable", "Request protection is temporarily unavailable"
+        )
+    return async_sessionmaker(bind, expire_on_commit=False)
+
+
+async def process_reset_request(factory: async_sessionmaker[AsyncSession], email: str) -> None:
+    """Process public recovery after responding, with its own database session."""
+    try:
+        async with factory() as db:
+            code = await request_reset(db, email)
+        if code is not None:
+            await run_in_threadpool(deliver_reset, email, code)
+    except (AppError, SQLAlchemyError):
+        # No addresses, provider responses or database exception details in logs.
+        logger.warning("Password reset request temporarily unavailable")
 
 
 def deliver_reset(email: str, code: str) -> None:

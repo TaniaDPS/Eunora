@@ -24,9 +24,9 @@ class EunoraProfileConsentRow extends StatelessWidget {
     final (title, description, icon, notice) = switch (type) {
       'wellbeing_history' => (
         'Historial de bienestar',
-        'Solo los registros que elijas. Nunca tus notas.',
+        'Comparte ánimo y energía al guardar. Nunca tus notas.',
         'features/info',
-        'Opcional: ánimo y energía 1–5, fecha y zona. Solo se envían los registros elegidos. Sin notas ni entrenamiento. Retención remota de 90 días; revocar detiene nuevos envíos y conserva la historia hasta borrado o vencimiento.',
+        'Opcional: ánimo y energía 1–5, fecha y zona. Con tu autorización vigente, al guardar un nuevo registro se comparten estos valores. Los registros anteriores que guardaste solo en el dispositivo no se envían automáticamente. Sin notas ni entrenamiento. Retención remota de 90 días; revocar detiene nuevos envíos y conserva la historia hasta borrado o vencimiento.',
       ),
       'model_training' => (
         'Ayudar a mejorar las intervenciones',

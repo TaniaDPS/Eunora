@@ -67,15 +67,31 @@ Los códigos tienen seis dígitos, caducan a los diez minutos de la emisión y
 se bloquean tras cinco intentos fallidos. Un reenvío reemplaza el anterior;
 hay 60 segundos de espera. El limitador PostgreSQL existente se aplica incluso
 en desarrollo para estas rutas: 4 solicitudes/hora por correo, 12/hora por IP, por finalidad;
-100/día global; confirmaciones 20/hora por correo y 40/hora por IP, por finalidad. Se mantiene
-el límite general de autenticación cuando está habilitado.
+confirmaciones 20/hora por correo y 40/hora por IP, por finalidad. Estas cuotas
+se aplican a solicitudes, incluso cuando no generan correo. Se mantiene el
+límite general de autenticación cuando está habilitado.
+
+La cuota de emisión global (100 códigos por día UTC, compartida entre ambas
+finalidades) se reserva atómicamente en PostgreSQL después de validar la
+eligibilidad y el intervalo de reenvío, bajo el bloqueo del perfil y antes de
+generar el código. Las solicitudes de recuperación para correos inexistentes,
+cuentas Google o cuentas no verificadas, las verificaciones no elegibles y los
+reenvíos durante el intervalo no descuentan esa cuota. Una reserva no se
+reembolsa si falla Gmail o la escritura posterior: la entrega podría haber
+sido aceptada por el proveedor y el límite debe seguir siendo conservador.
 
 Por defecto, la recuperación responde de forma genérica sin confirmar existencia de cuenta.
-El envío se despacha después de responder, dentro del proceso API, sin una cola
-persistente. Si falla o reinicia el proceso, el usuario deberá solicitar otro
-código después del intervalo. Verificación de correo informa fallos de envío.
-No se promete una entrega efectiva ni protección absoluta frente a diferencias
-de tiempo de las consultas a la base de datos.
+La recuperación pública aplica los límites por IP y correo antes de devolver
+202; la búsqueda de la cuenta, comprobación de elegibilidad, reserva global,
+generación y envío ocurren después de responder, con una sesión de BD propia,
+dentro del proceso API y sin una cola persistente. Agotar la cuota global o
+estar en el intervalo de reenvío no cambia la respuesta pública ni añade
+Retry-After. Una caída del limitador de solicitudes previo a la respuesta
+puede devolver 503 independientemente de la cuenta. Si falla el trabajo en
+segundo plano o reinicia el proceso, el usuario deberá solicitar otro código
+(después del intervalo si se llegó a emitir). La verificación autenticada
+informa fallos de envío y cuotas. No se promete entrega efectiva ni protección
+absoluta frente a todos los canales laterales de un sistema distribuido.
 
 ## Validación y despliegue
 
@@ -83,6 +99,12 @@ de tiempo de las consultas a la base de datos.
 2. Comprobar `alembic current` y `/api/v1/ready`.
 3. Ejecutar Ruff, mypy, inventario y pytest con `EMAIL_AUTH_ENABLED=false` (los
    tests específicos activan la opción temporalmente y simulan Gmail).
+   `tests/integration/test_account_email.py` usa PostgreSQL migrado, sin
+   simular el limitador ni los bloqueos. Comprueba consumo único de códigos y
+   autorizaciones, login y rotación concurrentes con reset, y las cuotas por
+   solicitud y emisión. El CI `backend-tests-postgres` lo recoge mediante
+   `-m integration`. Para ejecutarlo localmente, utilizar el runner aislado
+   documentado en el README raíz; nunca apuntar a la base de Railway.
 4. Probar en una base de datos local la configuración habilitada y el flujo real.
 5. Integrar Flutter, comprobar Google, acceso tradicional y perfil anónimo.
 6. Mantener Railway desactivado hasta probar APK, migración, credenciales y CI.
@@ -105,7 +127,8 @@ o 429 durante el intervalo de reenvío. La aceptación no garantiza la entrega
 en la bandeja de entrada. Las cuotas existentes permanecen activas y el límite
 general de autenticación se fuerza incluso en desarrollo.
 
-Esta opción revela la existencia de cuentas y facilita su enumeración. Mantener
-`false` en Railway por defecto; activar únicamente tras aceptar expresamente
-el riesgo de privacidad. Con `false` se conserva el contrato genérico previo.
+Esta opción revela la existencia de cuentas y facilita su enumeración. Está
+limitada a desarrollo o pruebas controladas. Railway debe mantener
+`AUTH_DETAILED_ERRORS=false`: con `APP_ENV=production` el backend rechaza
+arrancar si se configura `true`. Con `false` se conserva el contrato genérico.
 No se modifican tablas, pruebas de identidad ni la autorización de un solo uso.

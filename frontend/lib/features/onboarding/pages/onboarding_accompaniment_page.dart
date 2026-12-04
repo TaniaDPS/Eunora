@@ -62,6 +62,9 @@ class EunoraOnboardingAccompanimentPage extends StatefulWidget {
     this.confirmation,
     this.onConfirm,
     this.confirmationBusy = false,
+    this.intentionOnly = false,
+    this.intentionSaving = false,
+    this.intentionError,
   });
 
   final EunoraAccompanimentFinished? onFinished;
@@ -72,6 +75,9 @@ class EunoraOnboardingAccompanimentPage extends StatefulWidget {
   final Widget? confirmation;
   final VoidCallback? onConfirm;
   final bool confirmationBusy;
+  final bool intentionOnly;
+  final bool intentionSaving;
+  final String? intentionError;
 
   static const purple = Color(0xFF8A78C7);
   static const title = Color(0xFF26385A);
@@ -89,6 +95,7 @@ class _EunoraOnboardingAccompanimentPageState
   EunoraCareIntention _intention = EunoraCareIntention.focus;
   bool _emotionLoggingEnabled = true;
   String? _intentionTitle;
+  final Map<EunoraCareIntention, String> _editSelections = {};
   bool _frequencyStep = false;
   final _scroll = ScrollController();
 
@@ -101,6 +108,9 @@ class _EunoraOnboardingAccompanimentPageState
       _intention = initial.intention;
       _intentionTitle = initial.intentionTitle;
       _emotionLoggingEnabled = initial.emotionLoggingEnabled;
+      if (widget.intentionOnly && _intentionTitle != null) {
+        _editSelections[_intention] = _intentionTitle!;
+      }
     }
   }
 
@@ -116,6 +126,7 @@ class _EunoraOnboardingAccompanimentPageState
   }
 
   void _back() {
+    if (widget.intentionSaving) return;
     if (_frequencyStep) {
       _showFrequency(false);
     } else {
@@ -124,7 +135,11 @@ class _EunoraOnboardingAccompanimentPageState
   }
 
   void _selectStatement(String title) {
-    setState(() => _intentionTitle = title);
+    if (widget.intentionSaving) return;
+    setState(() {
+      _intentionTitle = title;
+      if (widget.intentionOnly) _editSelections[_intention] = title;
+    });
     widget.onPreferencesChanged?.call(_preferences);
   }
 
@@ -143,10 +158,10 @@ class _EunoraOnboardingAccompanimentPageState
   }
 
   void _selectIntention(EunoraCareIntention value) {
-    if (_intention == value) return;
+    if (_intention == value || widget.intentionSaving) return;
     setState(() {
       _intention = value;
-      _intentionTitle = null;
+      _intentionTitle = widget.intentionOnly ? _editSelections[value] : null;
     });
     widget.onPreferencesChanged?.call(_preferences);
   }
@@ -160,7 +175,7 @@ class _EunoraOnboardingAccompanimentPageState
   Widget build(BuildContext context) {
     final area = findIntentionArea(_intention.categoryId)!;
     return PopScope(
-      canPop: !_frequencyStep,
+      canPop: !_frequencyStep && !widget.intentionSaving,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && _frequencyStep) _showFrequency(false);
       },
@@ -211,13 +226,14 @@ class _EunoraOnboardingAccompanimentPageState
                                     ? (compact ? 9 : 16)
                                     : (compact ? 8 : 12),
                               ),
-                              Center(
-                                child: EunoraOnboardingProgress(
-                                  currentStep: widget.confirmation != null
-                                      ? 6
-                                      : (_frequencyStep ? 5 : 4),
+                              if (!widget.intentionOnly)
+                                Center(
+                                  child: EunoraOnboardingProgress(
+                                    currentStep: widget.confirmation != null
+                                        ? 6
+                                        : (_frequencyStep ? 5 : 4),
+                                  ),
                                 ),
-                              ),
                               SizedBox(
                                 height: confirmation
                                     ? (compact ? 24 : 36)
@@ -230,6 +246,8 @@ class _EunoraOnboardingAccompanimentPageState
                                       ? 'Tus elecciones'
                                       : _frequencyStep
                                       ? '¿Cómo quieres que te acompañe?'
+                                      : widget.intentionOnly
+                                      ? 'Mi intención'
                                       : '¿Qué quieres cuidar?',
                                   textAlign: TextAlign.center,
                                   style: EunoraTypography.pageTitleStyle
@@ -356,6 +374,16 @@ class _EunoraOnboardingAccompanimentPageState
                                   ),
                                 ],
                               ],
+                              if (widget.intentionOnly &&
+                                  widget.intentionError != null) ...[
+                                const SizedBox(height: 8),
+                                Text(
+                                  widget.intentionError!,
+                                  style: EunoraTypography.captionStyle.copyWith(
+                                    color: Colors.red.shade700,
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         ),
@@ -379,6 +407,14 @@ class _EunoraOnboardingAccompanimentPageState
                                 ? widget.confirmationBusy
                                       ? null
                                       : widget.onConfirm
+                                : widget.intentionOnly
+                                ? widget.intentionSaving ||
+                                          _intentionTitle == null
+                                      ? null
+                                      : () => widget.onFinished?.call(
+                                          context,
+                                          _preferences,
+                                        )
                                 : !_frequencyStep
                                 ? _intentionTitle == null
                                       ? null
@@ -402,6 +438,10 @@ class _EunoraOnboardingAccompanimentPageState
                                   ? widget.confirmationBusy
                                         ? 'Guardando…'
                                         : 'Guardar y comenzar'
+                                  : widget.intentionOnly
+                                  ? widget.intentionSaving
+                                        ? 'Guardando…'
+                                        : 'Elegir intención'
                                   : _frequencyStep
                                   ? 'Guardar y continuar'
                                   : 'Continuar',

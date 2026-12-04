@@ -67,6 +67,8 @@ class EunoraGoal {
 /// Contrato compartido entre Inicio, Enfoque y Analítica.
 abstract class GoalsRepository extends ChangeNotifier {
   Future<List<EunoraGoal>> loadGoals();
+  Future<int> countActiveGoals() async =>
+      (await loadGoals()).where((goal) => !goal.isCompleted).length;
   Future<EunoraGoal?> loadGoal(String id);
   Future<void> saveGoal(EunoraGoal goal);
   Future<void> deleteGoal(String id);

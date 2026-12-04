@@ -43,6 +43,9 @@ VERSION = "categories-provisional-v1"
 PROTECTED_OPERATIONS = [
     ("POST", "/auth/register", "account"),
     ("GET", "/auth/me", None),
+    ("GET", "/auth/email-verification/status", None),
+    ("POST", "/auth/email-verification/request", "email_code_request"),
+    ("POST", "/auth/email-verification/confirm", "email_code_confirm"),
     ("GET", "/catalog/labels", None),
     ("POST", "/support/context", "support"),
     ("GET", "/analytics/report", None),
@@ -135,6 +138,8 @@ def payload(kind):
     return {
         "display_name": {"display_name": "Apodo"},
         "account": {"email": "persona@example.org", "password": "Una clave privada de 16"},
+        "email_code_request": {"email": "persona@example.org"},
+        "email_code_confirm": {"email": "persona@example.org", "code": "123456"},
         "support": {"trigger": "start"},
         "wellbeing": {
             "recorded_at": NOW.isoformat(),
@@ -350,7 +355,13 @@ def seed_owner(store, index):
 
 
 @pytest.fixture
-async def owners_client():
+async def owners_client(monkeypatch):
+    # SQLite owner-isolation tests must not inherit runtime authentication flags.
+    # Email-auth tests explicitly enable the feature and mock the PostgreSQL limiter.
+    monkeypatch.setattr(settings, "app_env", "test")
+    monkeypatch.setattr(settings, "rate_limit_enabled", False)
+    monkeypatch.setattr(settings, "email_auth_enabled", False)
+    monkeypatch.setattr(settings, "auth_detailed_errors", False)
     engine = create_engine("sqlite://")
 
     @event.listens_for(engine, "connect")
@@ -470,6 +481,9 @@ def test_authentication_inventory_preserves_public_routes():
         ("/ready", "get"),
         ("/sessions/anonymous", "post"),
         ("/auth/login", "post"),
+        ("/auth/password-reset/request", "post"),
+        ("/auth/password-reset/verify", "post"),
+        ("/auth/password-reset/confirm", "post"),
     ):
         assert not schema["paths"]["/api/v1" + path][method].get("security")
 

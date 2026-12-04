@@ -14,6 +14,7 @@ def valid_production_config(
     variables = (
         "APP_ENV",
         "APP_DEBUG",
+        "AUTH_DETAILED_ERRORS",
         "DB_ECHO",
         "POSTGRES_DB",
         "POSTGRES_USER",
@@ -76,6 +77,7 @@ def test_production_accepts_cgnat_proxy_network(
     ("field", "value"),
     [
         ("app_debug", True),
+        ("auth_detailed_errors", True),
         ("db_echo", True),
         ("postgres_db", "invalid"),
         ("postgres_user", "invalid"),

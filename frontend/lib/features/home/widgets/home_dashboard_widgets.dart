@@ -5,6 +5,7 @@ extension _HomeDashboardWidgets on _EunoraHomePageState {
     HomeDashboard dashboard,
     List<AgendaActivity> activities,
     double intentionHeight,
+    String message,
   ) {
     final intention = dashboard.currentIntention;
     final metrics = dashboard.metrics;
@@ -41,7 +42,7 @@ extension _HomeDashboardWidgets on _EunoraHomePageState {
 
         // The intention grows with its text. The remaining canvas moves down
         // by exactly the added height, without changing other shortcuts.
-        _at(17, 72, 324, intentionHeight, _intentionCard(intention)),
+        _at(17, 72, 324, intentionHeight, _intentionCard(intention, message)),
         Positioned.fill(
           top: extraHeight,
           child: Stack(
@@ -101,16 +102,17 @@ extension _HomeDashboardWidgets on _EunoraHomePageState {
               _metric(
                 184,
                 301,
-                HomeFormatters.labelOrEmpty(metrics.consciousUseLabel),
-                'Uso consciente',
-                'assets/icons/status/aware.png',
+                _activeGoals?.toString() ?? '—',
+                'Mis objetivos',
+                'assets/icons/features/goal.png',
                 iconX: 12,
                 iconY: 13,
                 iconW: 23,
                 iconH: 22,
                 textX: 45,
-                onTap: _openConsciousUse,
-                tapKey: const ValueKey('home_metric_conscious_use'),
+                onTap: _openGoals,
+                tapKey: const ValueKey('home_metric_goals'),
+                valueKey: const ValueKey('home_active_goal_count'),
               ),
 
               _at(
@@ -216,14 +218,27 @@ extension _HomeDashboardWidgets on _EunoraHomePageState {
       ? 'Aún no tienes una intención'
       : intention.title ?? 'Texto de intención no disponible';
 
-  String _intentionMessage(ActiveIntention? intention) =>
-      HomeFormatters.labelOrEmpty(intention?.supportingMessage) == '—'
-      ? (intention == null
-            ? 'Puedes crear una cuando quieras'
-            : intention.title == null
-            ? 'Puedes revisarla o elegir otra intención'
-            : 'Tu intención te acompaña durante el día')
-      : intention!.supportingMessage!.trim();
+  String _intentionMessage(
+    ActiveIntention? intention,
+    String? contextualMessage,
+  ) {
+    final message = contextualMessage?.trim();
+    if (message != null && message.isNotEmpty) return message;
+    if (intention == null) return 'Puedes crear una cuando quieras';
+    if (intention.title == null) {
+      return 'Puedes revisarla o elegir otra intención';
+    }
+    // In connected mode, only the contextual selector supplies personal text.
+    // Use neutral intention guidance when no personal message is available.
+    // This does not bypass the contextual selector's frequency limit.
+    if (widget.contextSupport != null) {
+      return 'Tu intención te acompaña durante el día';
+    }
+    final fallback = intention.supportingMessage?.trim();
+    return fallback == null || fallback.isEmpty || fallback == '—'
+        ? 'Tu intención te acompaña durante el día'
+        : fallback;
+  }
 
   TextStyle get _intentionLabelStyle =>
       _style(11, FontWeight.w500, color: _EunoraHomePageState._green);
@@ -242,15 +257,14 @@ extension _HomeDashboardWidgets on _EunoraHomePageState {
   double _intentionCardHeight(
     BuildContext context,
     ActiveIntention? intention,
+    String message,
   ) {
-    double measure(String text, TextStyle style, {int? maxLines}) {
+    double measure(String text, TextStyle style) {
       final painter = TextPainter(
         text: TextSpan(text: text, style: style),
         textDirection: Directionality.of(context),
         textScaler: MediaQuery.textScalerOf(context),
         locale: Localizations.maybeLocaleOf(context),
-        maxLines: maxLines,
-        ellipsis: maxLines == null ? null : '…',
       )..layout(maxWidth: 245);
       final height = painter.height;
       painter.dispose();
@@ -258,19 +272,20 @@ extension _HomeDashboardWidgets on _EunoraHomePageState {
     }
 
     final requiredHeight =
-        32 +
-        6 +
+        30 +
+        3 +
         measure('Tu intención actual', _intentionLabelStyle) +
         measure(_intentionTitle(intention), _intentionTitleStyle) +
-        measure(
-          _intentionMessage(intention),
-          _intentionMessageStyle,
-          maxLines: 2,
-        );
-    return requiredHeight > 96 ? requiredHeight.ceilToDouble() : 96.0;
+        3 +
+        measure(message, _intentionMessageStyle);
+    // Preserve 15 units of bottom padding even when the icon is taller.
+    const minimumHeight = 70.0;
+    return requiredHeight > minimumHeight
+        ? requiredHeight.ceilToDouble()
+        : minimumHeight;
   }
 
-  Widget _intentionCard(ActiveIntention? intention) => Stack(
+  Widget _intentionCard(ActiveIntention? intention, String message) => Stack(
     children: [
       Positioned.fill(child: _card(radius: 18)),
       _at(13, 17, 38, 38, _circle(const Color(0xFFDDF4EC), radius: 19)),
@@ -308,9 +323,9 @@ extension _HomeDashboardWidgets on _EunoraHomePageState {
             ),
             const SizedBox(height: 3),
             Text(
-              _intentionMessage(intention),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
+              message,
+              key: const ValueKey('home_intention_message'),
+              softWrap: true,
               style: _intentionMessageStyle,
             ),
           ],
@@ -338,6 +353,7 @@ extension _HomeDashboardWidgets on _EunoraHomePageState {
     double textX = 47,
     VoidCallback? onTap,
     Key? tapKey,
+    Key? valueKey,
   }) => Positioned(
     left: x,
     top: y,
@@ -371,6 +387,7 @@ extension _HomeDashboardWidgets on _EunoraHomePageState {
           width: 165 - textX - 5,
           child: Text(
             value,
+            key: valueKey,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: _style(14, FontWeight.w600),

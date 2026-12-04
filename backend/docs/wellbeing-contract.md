@@ -38,10 +38,13 @@ de terceros. La exportación integral del resto del producto pertenece a P-17.
 
 En modo API el almacenamiento se particiona por servidor y perfil. En modos
 locales se particiona por modo. Se conserva UUID/instante/zona/valores/nota antes
-del envío opcional. Guardar sin compartir no hace solicitudes de bienestar.
+del envío opcional. Guardar consulta el consentimiento vigente; sin autorización no hace escrituras de bienestar.
 
-Cada registro exige elegir compartir sus números después de leer el aviso actual;
-conceder el propósito no envía retroactivamente registros locales. La cola conserva
+La autorización se gestiona desde onboarding y Privacidad. Al guardar se consulta
+el consentimiento vigente y solo se envían los nuevos registros autorizados.
+Guardar nunca concede ni renueva el propósito. Si no se puede comprobar el
+consentimiento, el registro queda local sin cola de envío. Conceder el propósito
+no envía retroactivamente registros locales. La cola conserva
 payload e identificador tras respuesta perdida y comprueba la confirmación remota.
 Una revocación o un nuevo evento de concesión cancela el envío pendiente anterior;
 reintentar nunca concede por sí solo el propósito. Un error mantiene visible el
@@ -49,11 +52,14 @@ registro local y el estado pendiente. Los borrados pendientes solo conservan UUI
 y se reintentan aun después de revocar. Se conserva la posibilidad de borrado remoto
 si una escritura perdió su respuesta.
 
-Bienestar → Gestionar registros permite consultar todas las páginas del servidor,
-combinar por UUID sin sustituir notas, revisar estado, borrar cualquier fecha y
-copiar un JSON. La exportación del dispositivo funciona sin red; la exportación
-combinada primero recupera la historia remota y falla explícitamente si no puede
-obtenerla. Incluir notas exige una elección adicional y no las transmite a la API.
+Bienestar → Ver historial carga los registros locales y consulta automáticamente
+las páginas del servidor, combina por UUID sin sustituir notas y permite borrar
+registros de cualquier fecha con confirmación. Reintenta las operaciones pendientes
+al abrir el historial y ofrece Reintentar únicamente cuando no pudo actualizarlo.
+La descarga se centraliza en Perfil → Datos y privacidad: la copia reúne el
+snapshot remoto y el historial numérico local del perfil. Incluir textos y notas
+exige una elección explícita y no los transmite a la API. La descarga general
+requiere acceso al servidor; consultar el historial local no requiere conexión.
 La zona del nuevo registro usa `EUNORA_TIME_ZONE` (predeterminada America/Santiago),
 igual que la configuración existente de la app; no se afirma detección automática.
 

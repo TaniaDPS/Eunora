@@ -126,6 +126,9 @@ class Settings(BaseSettings):
         if self.app_env != "production":
             return self
 
+        if self.auth_detailed_errors:
+            raise ValueError("production requires AUTH_DETAILED_ERRORS=false")
+
         if self.app_debug or self.db_echo:
             raise ValueError("production forbids APP_DEBUG=true and DB_ECHO=true")
 

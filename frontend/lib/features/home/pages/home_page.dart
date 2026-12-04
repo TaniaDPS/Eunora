@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/eunora_typography.dart';
 import '../../../core/theme/eunora_tokens.dart';
 import '../../auth/auth.dart';
+import '../../goals/domain/goals_data.dart';
 import '../../../shared/widgets/eunora_bottom_nav.dart';
 import '../../wellbeing/wellbeing.dart';
 import '../domain/home_dashboard.dart';
@@ -27,7 +28,8 @@ class EunoraHomePage extends StatefulWidget {
     this.onOpenMoodEnergy,
     this.moodEnergyStore,
     this.userStore,
-    this.onOpenConsciousUse,
+    this.onOpenGoals,
+    this.goalsRepository,
     this.onOpenAgenda,
     this.onOpenPause,
     this.onOpenIntention,
@@ -42,7 +44,8 @@ class EunoraHomePage extends StatefulWidget {
   final Future<void> Function()? onOpenMoodEnergy;
   final MoodEnergyStore? moodEnergyStore;
   final EunoraUserStore? userStore;
-  final Future<void> Function()? onOpenConsciousUse;
+  final Future<void> Function()? onOpenGoals;
+  final GoalsRepository? goalsRepository;
   final Future<void> Function()? onOpenAgenda;
   final Future<void> Function()? onOpenPause;
   final Future<void> Function()? onOpenIntention;
@@ -65,6 +68,8 @@ class _EunoraHomePageState extends State<EunoraHomePage>
   bool _loading = true;
   bool _loadFailed = false;
   int _requestVersion = 0;
+  int _goalRequest = 0;
+  int? _activeGoals;
   final Set<String> _savingActivityIds = <String>{};
 
   String _homeIdForAgendaId(String id) {
@@ -177,6 +182,7 @@ class _EunoraHomePageState extends State<EunoraHomePage>
     WidgetsBinding.instance.addObserver(this);
     widget.userStore?.addListener(_handleUserChanged);
     widget.agendaStore?.addListener(_handleAgendaChanged);
+    widget.goalsRepository?.addListener(_loadGoalCount);
     _loadToday(showLoading: false);
   }
 
@@ -184,6 +190,7 @@ class _EunoraHomePageState extends State<EunoraHomePage>
   void dispose() {
     widget.userStore?.removeListener(_handleUserChanged);
     widget.agendaStore?.removeListener(_handleAgendaChanged);
+    widget.goalsRepository?.removeListener(_loadGoalCount);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -201,6 +208,12 @@ class _EunoraHomePageState extends State<EunoraHomePage>
     if (oldWidget.userStore != widget.userStore) {
       oldWidget.userStore?.removeListener(_handleUserChanged);
       widget.userStore?.addListener(_handleUserChanged);
+    }
+    if (oldWidget.goalsRepository != widget.goalsRepository) {
+      oldWidget.goalsRepository?.removeListener(_loadGoalCount);
+      widget.goalsRepository?.addListener(_loadGoalCount);
+      _activeGoals = null;
+      _loadGoalCount();
     }
     if (oldWidget.repository != widget.repository) {
       _dashboard = null;
@@ -224,7 +237,23 @@ class _EunoraHomePageState extends State<EunoraHomePage>
     }
   }
 
+  Future<void> _loadGoalCount() async {
+    final request = ++_goalRequest;
+    final repository = widget.goalsRepository;
+    int? count;
+    try {
+      if (repository != null) {
+        count = await repository.countActiveGoals();
+      }
+    } catch (_) {
+      // A missing count must not look like zero or prevent Home loading.
+    }
+    if (!mounted || request != _goalRequest) return;
+    setState(() => _activeGoals = count);
+  }
+
   Future<void> _loadToday({bool showLoading = true}) async {
+    _loadGoalCount();
     final requestVersion = ++_requestVersion;
     final repository = widget.repository;
     if (showLoading) {
@@ -267,8 +296,8 @@ class _EunoraHomePageState extends State<EunoraHomePage>
     await _loadToday(showLoading: false);
   }
 
-  Future<void> _openConsciousUse() async {
-    final open = widget.onOpenConsciousUse;
+  Future<void> _openGoals() async {
+    final open = widget.onOpenGoals;
     if (open == null) return;
     await open();
     if (!mounted) return;
@@ -279,9 +308,7 @@ class _EunoraHomePageState extends State<EunoraHomePage>
     final open = widget.onOpenMoodEnergy;
     if (open == null) return;
     await open();
-    // El mismo Home vuelve a renderizar el último registro tras cerrar
-    // la pantalla de valoración; no depende del texto estático del demo.
-    if (mounted) setState(() {});
+    if (mounted) await _loadToday(showLoading: false);
   }
 
   Future<void> _openAgenda() async {
@@ -471,16 +498,40 @@ class _EunoraHomePageState extends State<EunoraHomePage>
               builder: (context, constraints) {
                 final width = constraints.maxWidth;
                 final scale = width / 360;
-                final intentionHeight = _intentionCardHeight(
-                  context,
-                  dashboard.currentIntention,
-                );
-                final canvasHeight =
-                    (activities.isEmpty
-                        ? 549.0
-                        : 445.0 + activities.length * 54.0 + 22.0) +
-                    intentionHeight -
-                    96;
+                Widget canvas(String? contextualMessage) {
+                  final message = _intentionMessage(
+                    dashboard.currentIntention,
+                    contextualMessage,
+                  );
+                  final intentionHeight = _intentionCardHeight(
+                    context,
+                    dashboard.currentIntention,
+                    message,
+                  );
+                  final canvasHeight =
+                      (activities.isEmpty
+                          ? 549.0
+                          : 445.0 + activities.length * 54.0 + 22.0) +
+                      intentionHeight -
+                      96;
+                  return SizedBox(
+                    width: width,
+                    height: canvasHeight * scale,
+                    child: FittedBox(
+                      fit: BoxFit.fill,
+                      child: SizedBox(
+                        width: 360,
+                        height: canvasHeight,
+                        child: _homeCanvas(
+                          dashboard,
+                          activities,
+                          intentionHeight,
+                          message,
+                        ),
+                      ),
+                    ),
+                  );
+                }
 
                 return Stack(
                   fit: StackFit.expand,
@@ -490,38 +541,18 @@ class _EunoraHomePageState extends State<EunoraHomePage>
                         Expanded(
                           child: SingleChildScrollView(
                             physics: const ClampingScrollPhysics(),
-                            child: Column(
-                              children: [
-                                if (widget.contextSupport != null)
-                                  Padding(
-                                    padding: const EdgeInsets.all(12),
-                                    child: ContextSupportCard(
-                                      key: ValueKey(
-                                        dashboard.currentIntention?.id,
-                                      ),
-                                      repository: widget.contextSupport!,
-                                      trigger: 'start',
-                                      messageOnly: true,
+                            child: widget.contextSupport == null
+                                ? canvas(null)
+                                : ContextSupportCard(
+                                    key: ValueKey(
+                                      dashboard.currentIntention?.id,
                                     ),
+                                    repository: widget.contextSupport!,
+                                    trigger: 'start',
+                                    messageOnly: true,
+                                    messageBuilder: (_, message) =>
+                                        canvas(message),
                                   ),
-                                SizedBox(
-                                  width: width,
-                                  height: canvasHeight * scale,
-                                  child: FittedBox(
-                                    fit: BoxFit.fill,
-                                    child: SizedBox(
-                                      width: 360,
-                                      height: canvasHeight,
-                                      child: _homeCanvas(
-                                        dashboard,
-                                        activities,
-                                        intentionHeight,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
                           ),
                         ),
                         SizedBox(

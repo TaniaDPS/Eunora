@@ -103,6 +103,10 @@ class MoodEnergyStore extends ChangeNotifier {
   Future<void> _tail = Future.value();
   final Set<String> _deleting = {};
   String? syncMessage;
+  bool _syncFailed = false;
+  bool get hasSyncError => _syncFailed;
+  bool get hasPendingSync =>
+      _deleting.isNotEmpty || _entries.any((entry) => entry.pending);
   String? analyticsMessage;
   String calendarTimeZone = AppConfig.timeZone;
   DateTime localTime(DateTime instant) => persistent
@@ -137,6 +141,8 @@ class MoodEnergyStore extends ChangeNotifier {
       _entries.clear();
       _deleting.clear();
       _scope = key;
+      _syncFailed = false;
+      syncMessage = null;
       calendarTimeZone = AppConfig.timeZone;
     }
     if (key == null) return;
@@ -190,11 +196,11 @@ class MoodEnergyStore extends ChangeNotifier {
     await _persist();
   });
 
-  Future<Json?> sharingNotice() async {
+  Future<Json?> sharingNotice({String? expectedProfileId}) async {
     if (api == null) return null;
-    return (await ApiSettings(
-      api!,
-    ).consents()).singleWhere((s) => s['consent_type'] == 'wellbeing_history');
+    return (await ApiSettings(api!)
+            .consents(expectedProfileId: expectedProfileId))
+        .singleWhere((s) => s['consent_type'] == 'wellbeing_history');
   }
 
   Future<void> retrySync() => _serial(() async {
@@ -204,9 +210,10 @@ class MoodEnergyStore extends ChangeNotifier {
   });
 
   Future<void> _sync() async {
+    _syncFailed = false;
     if (api == null) return;
-    final profile = await api!.sessions.localProfileId();
     try {
+      final profile = await _sharingProfile();
       // Deletion remains possible after revocation; it never resends values.
       for (final id in _deleting.toList()) {
         await api!.request(
@@ -217,7 +224,7 @@ class MoodEnergyStore extends ChangeNotifier {
         _deleting.remove(id);
         await _persist();
       }
-      final consent = await sharingNotice();
+      final consent = await sharingNotice(expectedProfileId: profile);
       if (consent?['is_active'] != true || consent?['is_current'] != true) {
         for (var i = 0; i < _entries.length; i++) {
           final entry = _entries[i];
@@ -266,6 +273,7 @@ class MoodEnergyStore extends ChangeNotifier {
       syncMessage =
           'Sincronización confirmada. Las notas siguen en este dispositivo.';
     } catch (error) {
+      _syncFailed = true;
       syncMessage =
           'Guardado en este dispositivo. Sincronización pendiente; reintenta. $error';
     }
@@ -334,6 +342,7 @@ class MoodEnergyStore extends ChangeNotifier {
     _deleting.clear();
     _scope = null;
     syncMessage = null;
+    _syncFailed = false;
     analyticsMessage = null;
     notifyListeners();
   }
@@ -359,20 +368,27 @@ class MoodEnergyStore extends ChangeNotifier {
     _ => 'Sin registro',
   };
 
-  /// Always persist locally before attempting the optional numeric upload.
+  /// The current owner must still match the loaded local partition.
+  Future<String> _sharingProfile() async {
+    final profile = await api!.sessions.localProfileId();
+    if (profile == null ||
+        api!.sessions.canStartNew ||
+        _scope != 'eunora.wellbeing.${api!.transport.baseUrl}.$profile') {
+      throw const SessionRecoveryException('El perfil cambió.');
+    }
+    return profile;
+  }
+
+  /// Persist locally first. Only an existing, current consent authorizes
+  /// sharing this new record. Saving never grants or renews consent.
   Future<void> save({
     required int mood,
     required int energy,
     String? note,
     DateTime? recordedAt,
-    bool share = false,
-    String? noticeVersion,
   }) => _serial(() async {
     if (mood < 1 || mood > 5 || energy < 1 || energy > 5) {
       throw ArgumentError('Ánimo y energía deben estar entre 1 y 5.');
-    }
-    if (share && (api == null || noticeVersion == null)) {
-      throw StateError('Revisa primero el aviso de bienestar.');
     }
     await _load();
     final entry = MoodEnergyEntry(
@@ -381,8 +397,6 @@ class MoodEnergyStore extends ChangeNotifier {
       mood: mood,
       energy: energy,
       note: note?.trim().isEmpty == true ? null : note?.trim(),
-      pending: share,
-      remotePossible: share,
     );
     _entries.add(entry);
     try {
@@ -392,34 +406,44 @@ class MoodEnergyStore extends ChangeNotifier {
       rethrow;
     }
     syncMessage = 'Guardado solo en este dispositivo.';
-    if (share) {
+    if (api != null) {
       try {
-        final confirmation = await ApiSettings(
-          api!,
-        ).setConsent('wellbeing_history', true, noticeVersion: noticeVersion!);
-        final grant = confirmation['occurred_at'];
-        if (confirmation['consent_type'] != 'wellbeing_history' ||
-            (confirmation['action'] ?? confirmation['last_action']) !=
-                'granted' ||
-            confirmation['notice_version'] != noticeVersion ||
-            grant is! String ||
-            DateTime.tryParse(grant) == null) {
-          throw const FormatException(
-            'El servidor no confirmó la autorización del registro.',
+        final profile = await _sharingProfile();
+        final consent = await sharingNotice(expectedProfileId: profile);
+        final grant = consent?['occurred_at'];
+        final version = consent?['notice_version'];
+        if (consent?['is_active'] == true &&
+            consent?['is_current'] == true &&
+            version is String &&
+            version == consent?['required_notice_version'] &&
+            grant is String &&
+            DateTime.tryParse(grant) != null) {
+          final index = _entries.indexOf(entry);
+          _entries[index] = MoodEnergyEntry(
+            id: entry.id,
+            recordedAt: entry.recordedAt,
+            timeZone: entry.timeZone,
+            mood: entry.mood,
+            energy: entry.energy,
+            note: entry.note,
+            pending: true,
+            remotePossible: true,
+            consentEventAt: grant,
+            consentNoticeVersion: version,
           );
+          try {
+            // Persist the exact grant before attempting any upload.
+            await _persist();
+          } catch (_) {
+            _entries[index] = entry;
+            rethrow;
+          }
+          await _sync();
         }
-        _entries[_entries.indexOf(entry)] = entry.withStatus(
-          pending: true,
-          synced: false,
-          consentEventAt: grant,
-          consentNoticeVersion: noticeVersion,
-        );
-        // Durable authorization precedes _sync's current-consent refresh. Retry
-        // only checks this binding; it never creates or substitutes a grant.
-        await _persist();
-        await _sync();
       } catch (_) {
-        syncMessage = 'Guardado localmente. No pudimos confirmar el consentimiento; revisa el aviso antes de reintentar.';
+        // If the authorization could not be checked, keep the entry local.
+        // A later grant must not silently authorize this earlier entry.
+        syncMessage = 'Registro guardado en el dispositivo. No pudimos comprobar tu autorización para compartir.';
       }
     }
     notifyListeners();
