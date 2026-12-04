@@ -1,0 +1,176 @@
+"""PostgreSQL 16 disposable schema only. No Alembic upgrades or external DBs."""
+
+from datetime import timedelta
+
+import pytest
+from sqlalchemy import delete, text
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app.db.base import Base
+from app.domain.enums import ConsentAction, ConsentType, FeedbackRating, InterventionStatus
+from app.ml.acceptance import SourceRegistry
+from app.models import AnonymousProfile, ConsentEvent, InterventionFeedback
+from app.services.acceptance_dataset import AcceptanceExclusion, iter_acceptance_rows
+from tests.acceptance_support import PSEUDO, acceptance_entities, registry_for
+from tests.dataset_support import AS_OF, CAPTURED
+from tests.integration.conftest import _integration_url
+
+pytestmark = pytest.mark.integration
+
+
+@pytest.fixture(scope="session")
+async def integration_engine():
+    # Override the shared migration fixture: this task forbids applying migrations.
+    # The isolation guard requires a loopback postgres:16-alpine tmpfs container.
+    engine = create_async_engine(_integration_url())
+    async with engine.begin() as connection:
+        version = await connection.scalar(text("SHOW server_version_num"))
+        assert 160000 <= int(version) < 170000
+        await connection.run_sync(Base.metadata.create_all)
+    yield engine
+    await engine.dispose()
+
+
+@pytest.fixture
+async def evidence(integration_engine):
+    factory = async_sessionmaker(integration_engine, expire_on_commit=False)
+    async with factory() as db:
+        e = acceptance_entities()
+        db.add_all([e.profile, *e.consents, e.intention, e.metric, e.intervention, e.response])
+        await db.commit()
+        owner_id = e.profile.id
+        yield e, db
+        await db.rollback()
+        await db.execute(delete(AnonymousProfile).where(AnonymousProfile.id == owner_id))
+        await db.commit()
+
+
+async def extract(e, db, **changes):
+    return [
+        result
+        async for result in iter_acceptance_rows(
+            db,
+            PSEUDO,
+            as_of=AS_OF,
+            registry=changes.pop("registry", registry_for(e)),
+            data_origin="synthetic",
+            batch_size=1,
+            **changes,
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    "action,label",
+    [
+        (InterventionStatus.ACCEPTED, 1),
+        (InterventionStatus.REJECTED, 0),
+        (InterventionStatus.INTENTIONAL_USE, 0),
+    ],
+)
+async def test_postgres_read_only_relations_and_separate_feedback(evidence, action, label):
+    e, db = evidence
+    e.intervention.status = e.response.action = action
+    db.add(
+        InterventionFeedback(
+            profile_id=e.profile.id,
+            intervention_id=e.intervention.id,
+            rating=FeedbackRating.INCORRECT,
+            false_positive=True,
+        )
+    )
+    await db.commit()
+    await db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
+    (result,) = await extract(e, db)
+    assert result.row.intervention_accepted == label
+    assert result.subject_digest is not None
+    assert await db.scalar(text("SHOW transaction_read_only")) == "on"
+    assert await db.scalar(text("SELECT to_regclass('public.alembic_version')")) is None
+
+
+@pytest.mark.parametrize("kind", [ConsentType.USAGE_METRICS_PROCESSING, ConsentType.MODEL_TRAINING])
+async def test_postgres_revoked_then_granted_remains_excluded(evidence, kind):
+    e, db = evidence
+    original = next(item for item in e.consents if item.consent_type == kind)
+    for offset, action in ((2, ConsentAction.REVOKED), (3, ConsentAction.GRANTED)):
+        db.add(
+            ConsentEvent(
+                profile_id=e.profile.id,
+                consent_type=kind,
+                action=action,
+                notice_version=original.notice_version,
+                occurred_at=CAPTURED + timedelta(minutes=offset),
+            )
+        )
+    await db.commit()
+    (result,) = await extract(e, db)
+    assert result.row is None and result.exclusion == AcceptanceExclusion.REVOKED
+
+
+@pytest.mark.parametrize("kind", [ConsentType.USAGE_METRICS_PROCESSING, ConsentType.MODEL_TRAINING])
+@pytest.mark.parametrize("state", ["missing", "outdated", "late"])
+async def test_postgres_consent_must_be_current_at_both_times(evidence, kind, state):
+    e, db = evidence
+    consent = next(item for item in e.consents if item.consent_type == kind)
+    if state == "missing":
+        await db.delete(consent)
+    elif state == "outdated":
+        consent.notice_version = "old-version"
+    else:
+        consent.occurred_at = CAPTURED + timedelta(minutes=1)
+    await db.commit()
+    (result,) = await extract(e, db)
+    assert result.row is None
+
+
+async def test_postgres_mismatched_owner_response_and_deleted_owner(evidence):
+    e, db = evidence
+    other = AnonymousProfile()
+    db.add(other)
+    await db.flush()
+    e.response.profile_id = other.id
+    await db.commit()
+    (result,) = await extract(e, db)
+    assert result.exclusion == AcceptanceExclusion.RESPONSE
+    e.response.profile_id = e.profile.id
+    e.intervention.profile_id = other.id
+    await db.commit()
+    (result,) = await extract(e, db)
+    assert result.exclusion == AcceptanceExclusion.INTERVENTION
+    await db.delete(other)
+    await db.delete(e.profile)
+    await db.commit()
+    assert await extract(e, db) == []
+
+
+@pytest.mark.parametrize(
+    "change,reason",
+    [
+        ("coverage", AcceptanceExclusion.COVERAGE),
+        ("accumulated", AcceptanceExclusion.ACCUMULATED),
+        ("pending", AcceptanceExclusion.RESPONSE),
+        ("unknown_origin", AcceptanceExclusion.ORIGIN),
+        ("version", AcceptanceExclusion.VERSION),
+        ("snapshot", AcceptanceExclusion.SNAPSHOT),
+    ],
+)
+async def test_postgres_eligibility_failures(evidence, change, reason):
+    e, db = evidence
+    options = {}
+    if change == "coverage":
+        e.metric.coverage_complete = None
+    elif change == "accumulated":
+        e.metric.strategy_version = "rules-session-v1"
+    elif change == "pending":
+        await db.delete(e.response)
+        e.intervention.status = InterventionStatus.PENDING
+        e.intervention.responded_at = None
+    elif change == "version":
+        e.metric.feature_version = "incompatible"
+    elif change == "snapshot":
+        e.metric.feature_snapshot = {}
+    else:
+        options["registry"] = SourceRegistry(version="eunora-source-registry-v1", entries=())
+    await db.commit()
+    (result,) = await extract(e, db, **options)
+    assert result.row is None and result.exclusion == reason

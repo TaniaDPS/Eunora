@@ -14,6 +14,7 @@ from warnings import catch_warnings, simplefilter
 
 # scikit-learn does not ship typing metadata; keep ignores local to its imports.
 from sklearn.compose import ColumnTransformer  # type: ignore[import-untyped]
+from sklearn.dummy import DummyClassifier  # type: ignore[import-untyped]
 from sklearn.ensemble import RandomForestClassifier  # type: ignore[import-untyped]
 from sklearn.exceptions import ConvergenceWarning  # type: ignore[import-untyped]
 from sklearn.linear_model import LogisticRegression  # type: ignore[import-untyped]
@@ -46,7 +47,7 @@ from app.ml.dataset import (
     TrainingSample,
 )
 
-type ModelName = Literal["random_forest", "logistic_regression"]
+type ModelName = Literal["random_forest", "logistic_regression", "majority_class"]
 type FeatureRow = tuple[FeatureValue, ...]
 
 
@@ -408,6 +409,8 @@ def build_model_pipeline(
             class_weight=config.lr_class_weight,
             random_state=config.random_state,
         )
+    elif model == "majority_class":
+        estimator = DummyClassifier(strategy="most_frequent", random_state=config.random_state)
     else:
         raise TrainingDataError("Unsupported training model.")
     preprocessor = ColumnTransformer(
@@ -485,6 +488,17 @@ def _fit_evaluate(
     validation: tuple[int, ...],
     threshold: float,
 ) -> tuple[ModelMetrics, ConfusionMatrix]:
+    probabilities = fit_predict_probabilities(pipeline, matrix, train, validation)
+    return _metrics([matrix.labels[index] for index in validation], probabilities, threshold)
+
+
+def fit_predict_probabilities(
+    pipeline: Pipeline,
+    matrix: TrainingMatrix,
+    train: tuple[int, ...],
+    validation: tuple[int, ...],
+) -> list[float]:
+    """Fit transforms and estimator on training only; evaluate held-out rows."""
     with catch_warnings():
         # Convergence problems must be addressed, never silently ignored.
         simplefilter("error", ConvergenceWarning)
@@ -492,11 +506,10 @@ def _fit_evaluate(
             [matrix.rows[index] for index in train],
             [matrix.labels[index] for index in train],
         )
-    probabilities = [
+    return [
         float(row[1])
         for row in pipeline.predict_proba([matrix.rows[index] for index in validation])
     ]
-    return _metrics([matrix.labels[index] for index in validation], probabilities, threshold)
 
 
 def _interpret(pipeline: Pipeline, model: ModelName) -> tuple[FeatureImportance, ...]:

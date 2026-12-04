@@ -1,5 +1,7 @@
 # Bienestar Digital API
 
+Pipeline offline de aceptación de intervenciones: [contrato y ejecución BE-6](docs/be6-ml-training-pipeline.md).
+
 Guía operativa vigente: [arranque y verificación del monorepo](../README.md). Las secciones de contratos y antecedentes conservan la documentación del componente anterior.
 
 Backend de una aplicación de bienestar digital, autoconsciencia y recuperación del foco. Relaciona intenciones y sesiones de foco con métricas de uso agregadas para ofrecer intervenciones que el usuario puede aceptar, posponer o descartar.
