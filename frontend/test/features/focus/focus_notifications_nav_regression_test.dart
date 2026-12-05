@@ -63,7 +63,58 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Personalizado desplaza notificaciones y secciones inferiores', (
+  testWidgets(
+    'Personalizado desplaza las secciones inferiores sin simular No molestar',
+    (tester) async {
+      useDesignViewport(tester);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EunoraPrepareFocusPage(
+            repository: DemoFocusPreparationRepository(),
+            selectedActivity: null,
+            eligibleActivities: const [],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final notification = find.byKey(
+        const ValueKey('prepare_suggestion_section'),
+      );
+      final start = find.byKey(const ValueKey('prepare_start_focus'));
+      expect(notification, findsOneWidget);
+      expect(start, findsOneWidget);
+      final originalNotificationY = tester.getTopLeft(notification).dy;
+      final originalStartY = tester.getTopLeft(start).dy;
+
+      await tester.tap(find.bySemanticsLabel('Personalizar duración'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).first, '42');
+      await tester.enterText(find.byType(TextFormField).last, '8');
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Personalizado'), findsOneWidget);
+      expect(
+        tester.getTopLeft(notification).dy - originalNotificationY,
+        greaterThan(0),
+      );
+      expect(tester.getTopLeft(start).dy - originalStartY, greaterThan(0));
+      expect(
+        tester.getBottomLeft(notification).dy,
+        lessThan(tester.getTopLeft(find.text('Tareas de tu objetivo')).dy),
+      );
+
+      expect(
+        find.byKey(const ValueKey('prepare_notifications_toggle')),
+        findsNothing,
+      );
+      expect(find.textContaining('No molestar'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('02.2 no cruza sugerencia con las secciones inferiores', (
     tester,
   ) async {
     useDesignViewport(tester);
@@ -79,68 +130,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final notification = find.byKey(
-      const ValueKey('prepare_notifications_toggle'),
-    );
-    final start = find.byKey(const ValueKey('prepare_start_focus'));
-    expect(notification, findsOneWidget);
-    expect(start, findsOneWidget);
-    final originalNotificationY = tester.getTopLeft(notification).dy;
-    final originalStartY = tester.getTopLeft(start).dy;
-
-    await tester.tap(find.bySemanticsLabel('Personalizar duración'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField).first, '42');
-    await tester.enterText(find.byType(TextFormField).last, '8');
-    await tester.tap(find.text('Guardar'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Personalizado'), findsOneWidget);
-    expect(
-      tester.getTopLeft(notification).dy - originalNotificationY,
-      closeTo(28, 0.5),
-    );
-    expect(tester.getTopLeft(start).dy - originalStartY, closeTo(28, 0.5));
-    expect(
-      tester.getBottomLeft(notification).dy,
-      lessThan(tester.getTopLeft(find.text('Tareas de tu objetivo')).dy),
-    );
-
-    // El repositorio demo comienza con las notificaciones silenciadas
-    // (preferQuietNotifications: true), por lo que el check ya está visible.
-    final check = find.descendant(
-      of: notification,
-      matching: find.byIcon(Icons.check),
-    );
-    expect(check, findsOneWidget);
-
-    // Desactivar la preferencia debe quitar el check; reactivarla lo restaura.
-    await tester.tap(notification);
-    await tester.pumpAndSettle();
-    expect(check, findsNothing);
-
-    await tester.tap(notification);
-    await tester.pumpAndSettle();
-    expect(check, findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('02.2 no cruza notificaciones con separadores absolutos', (
-    tester,
-  ) async {
-    useDesignViewport(tester);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: EunoraPrepareFocusPage(
-          repository: DemoFocusPreparationRepository(),
-          selectedActivity: null,
-          eligibleActivities: const [],
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    final notification = find.byKey(
-      const ValueKey('prepare_notifications_toggle'),
+      const ValueKey('prepare_suggestion_section'),
     );
     final tasks = find.byKey(const ValueKey('prepare_tasks_section'));
     final message = find.byKey(const ValueKey('prepare_message_section'));

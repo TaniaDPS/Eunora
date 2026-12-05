@@ -121,7 +121,7 @@ void main() {
           await tester.tap(duration(preset));
           await tester.pump();
         }
-        final edit = find.text('Editar ›');
+        final edit = find.byKey(const ValueKey('prepare_message_field'));
         await tester.ensureVisible(edit);
         await tester.tap(edit);
         await tester.pumpAndSettle();
@@ -218,6 +218,37 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('refresh failure keeps local choices and offers retry', (
+    tester,
+  ) async {
+    final repository = PendingPreparationRepository();
+    await mount(tester, repository);
+    repository.complete(0, 'Inicial');
+    await tester.pumpAndSettle();
+    await tester.tap(duration('Profundo'));
+    await tester.pump();
+    pause(tester);
+    resume(tester);
+    await tester.pump();
+    repository.requests[1].completeError(StateError('Sin conexión'));
+    await tester.pumpAndSettle();
+    expect(find.text('Actividad vigente'), findsOneWidget);
+    expect(
+      tester.widget<Semantics>(duration('Profundo')).properties.selected,
+      true,
+    );
+    expect(find.text('“Texto local leído 0”'), findsOneWidget);
+    expect(find.text('Reintentar'), findsOneWidget);
+    await tester.ensureVisible(find.text('Reintentar'));
+    await tester.tap(find.text('Reintentar'));
+    await tester.pump();
+    repository.complete(2, 'Recuperado');
+    await tester.pumpAndSettle();
+    expect(find.text('Recuperado'), findsOneWidget);
+    expect(find.text('“Texto local leído 0”'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'dispose unregisters the observer and ignores pending completion',

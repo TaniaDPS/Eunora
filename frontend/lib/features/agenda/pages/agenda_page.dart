@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/api/api_agenda_store.dart';
+import '../../../core/api/api_client.dart';
 import '../../habits/pages/agregar_habito_page.dart';
 
 import '../../../core/theme/eunora_tokens.dart';
 import '../../goals/domain/goals_data.dart';
+import '../../messages_interventions/domain/messages_interventions.dart';
 import '../../goals/pages/analytics_goal_editor_page.dart';
 import '../../../shared/widgets/eunora_bottom_nav.dart';
 import 'agenda_editor_page.dart';
@@ -37,11 +39,13 @@ class EunoraAgendaPage extends StatefulWidget {
     this.onTabSelected,
     this.store,
     this.goalsRepository,
+    this.messagesRepository,
   });
 
   final ValueChanged<int>? onTabSelected;
   final AgendaSessionStore? store;
   final GoalsRepository? goalsRepository;
+  final MessagesInterventionsRepository? messagesRepository;
 
   @override
   State<EunoraAgendaPage> createState() => _EunoraAgendaPageState();
@@ -65,7 +69,7 @@ class _EunoraAgendaPageState extends State<EunoraAgendaPage> {
 
     _store = widget.store ?? AgendaSessionStore();
     _items = _store.items;
-    _selectedDate = DateUtils.dateOnly(DateTime.now());
+    _selectedDate = _store.calendarToday;
     _store.addListener(_storeChanged);
     if (_store.usesServerData) _loadDay();
   }
@@ -105,7 +109,7 @@ class _EunoraAgendaPageState extends State<EunoraAgendaPage> {
 
   Future<void> _chooseDate() async {
     if (_busy) return;
-    final today = DateUtils.dateOnly(DateTime.now());
+    final today = _store.calendarToday;
 
     final selected = await showDatePicker(
       context: context,
@@ -156,12 +160,12 @@ class _EunoraAgendaPageState extends State<EunoraAgendaPage> {
   }
 
   String get _agendaListTitle =>
-      DateUtils.isSameDay(_selectedDate, DateTime.now())
+      DateUtils.isSameDay(_selectedDate, _store.calendarToday)
       ? 'Agenda de hoy'
       : 'Agenda del día';
 
   DateTime _dateOf(AgendaItem item) =>
-      DateUtils.dateOnly(item.scheduledDate ?? DateTime.now());
+      DateUtils.dateOnly(item.scheduledDate ?? _store.calendarToday);
 
   List<AgendaItem> get _dayItems => _items
       .where((item) => DateUtils.isSameDay(_dateOf(item), _selectedDate))
@@ -291,7 +295,9 @@ class _EunoraAgendaPageState extends State<EunoraAgendaPage> {
         builder: (_) => _store.usesServerData
             ? EunoraAgendaEditorPage(
                 initial: item,
-                goalsRepository: widget.goalsRepository,
+                goalsRepository:
+                    widget.goalsRepository ??
+                    (_store is ApiAgendaStore ? _store.goals : null),
                 serverPlanning: true,
                 onSave: _store.update,
               )
@@ -371,6 +377,7 @@ class _EunoraAgendaPageState extends State<EunoraAgendaPage> {
         MaterialPageRoute(
           builder: (_) => EunoraGoalEditorPage(
             repository: repository,
+            messagesRepository: widget.messagesRepository,
             goal: goal,
             onTabSelected: (_) {},
           ),
@@ -391,15 +398,18 @@ class _EunoraAgendaPageState extends State<EunoraAgendaPage> {
     try {
       await operation();
       if (mounted) setState(() {});
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'No pudimos guardar el cambio de agenda. Intenta nuevamente.',
-            ),
-          ),
-        );
+        final message =
+            error is ApiException &&
+                [
+                  'habit_future_date',
+                  'habit_completion_invalid',
+                ].contains(error.code)
+            ? error.message
+            : 'No pudimos guardar el cambio de agenda. Intenta nuevamente.';
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
       }
     } finally {
       if (mounted) setState(() => _busy = false);

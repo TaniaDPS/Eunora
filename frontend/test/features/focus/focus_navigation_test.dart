@@ -8,6 +8,7 @@ import 'package:eunora/app/eunora_shell.dart';
 import 'package:eunora/features/focus/pages/focus_page.dart';
 import 'package:eunora/features/focus/widgets/focus_activity_tile.dart';
 import 'package:eunora/features/goals/goals.dart';
+import 'package:eunora/features/messages_interventions/messages_interventions.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/api_product_p06_test.dart'
@@ -76,6 +77,15 @@ void main() {
         ),
       );
       final initial = (await h.goals.loadGoals()).single;
+      final messages = EmptyMessagesInterventionsRepository();
+      await messages.saveMessage(
+        const EunoraMessage(
+          id: 'support-test',
+          text: 'Avanzar a mi ritmo',
+          triggers: {EunoraMessageTrigger.home},
+          active: true,
+        ),
+      );
       await tester.pumpWidget(
         MaterialApp(
           home: EunoraShell(
@@ -83,6 +93,7 @@ void main() {
               api: h.api,
               homeRepository: EmptyHomeRepository(),
               goalsRepository: h.goals,
+              messagesInterventionsRepository: messages,
             ),
           ),
         ),
@@ -103,7 +114,7 @@ void main() {
         find.byType(EunoraFocusPage),
       );
       expect(focus.goalsRepository, same(h.goals));
-      await tap(find.text('Elegir otro objetivo de mi agenda'));
+      await tap(find.text('Elegir otro objetivo o actividad'));
       final taskTile = find.widgetWithText(FocusActivityTile, 'Tarea inicial');
       final goalTile = find.widgetWithText(
         FocusActivityTile,
@@ -132,11 +143,12 @@ void main() {
       );
       expect(
         (taskRow.contentPadding! as EdgeInsetsDirectional).start,
-        greaterThan((goalRow.contentPadding! as EdgeInsetsDirectional).start),
+        (goalRow.contentPadding! as EdgeInsetsDirectional).start,
       );
       await tap(
         find.descendant(of: taskTile, matching: find.text('Tarea inicial')),
       );
+      await tap(find.byKey(const ValueKey('focus_picker_confirm')));
       expect(find.text('Tarea inicial'), findsOneWidget);
 
       await tap(find.text('Crear un nuevo objetivo'));
@@ -155,20 +167,25 @@ void main() {
       await tester.ensureVisible(
         find.byKey(const ValueKey('goal_message_field')),
       );
-      await tester.enterText(
-        find.byKey(const ValueKey('goal_message_field')),
-        'Avanzar a mi ritmo',
-      );
+      await tap(find.byKey(const ValueKey('goal_message_field')));
+      await tap(find.byKey(const ValueKey('goal_support_support-test')));
       await tap(find.byKey(const ValueKey('goal_save')));
       expect(find.byType(EunoraFocusPage), findsOneWidget);
       expect(find.text('0 de 2 objetivos completados'), findsOneWidget);
-      await tap(find.text('Elegir otro objetivo de mi agenda'));
-      await tap(find.text('Objetivo nuevo'));
+      await tap(find.text('Elegir otro objetivo o actividad'));
+      await tap(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text('Objetivo nuevo'),
+        ),
+      );
+      await tap(find.byKey(const ValueKey('focus_picker_confirm')));
       expect(find.text('Objetivo nuevo'), findsOneWidget);
       final created = (await h.goals.loadGoals()).firstWhere(
         (g) => g.title == 'Objetivo nuevo',
       );
       expect(created.supportMessage, 'Avanzar a mi ritmo');
+      expect(created.supportMessageId, 'support-test');
 
       await tap(find.text('Ver objetivos ›'));
       expect(
@@ -179,11 +196,14 @@ void main() {
             .repository,
         same(h.goals),
       );
-      await tap(find.byKey(ValueKey('goals_card_${created.id}')));
-      final message = tester.widget<TextField>(
-        find.byKey(const ValueKey('goal_message_field')),
+      await tap(find.byKey(ValueKey('goal_edit_${created.id}')));
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('goal_message_field')),
+          matching: find.text('Avanzar a mi ritmo'),
+        ),
+        findsOneWidget,
       );
-      expect(message.controller!.text, 'Avanzar a mi ritmo');
       await tester.enterText(
         find.byKey(const ValueKey('goal_title_field')),
         'Objetivo actualizado',

@@ -11,6 +11,7 @@ import '../../features/agenda/domain/agenda_item.dart';
 import '../../features/intentions/domain/intention_repository.dart';
 import '../../features/intentions/domain/intention_catalog.dart';
 import '../config/app_config.dart';
+import '../calendar_zone.dart';
 import 'api_client.dart';
 import 'api_interventions.dart';
 import 'api_focus_sessions.dart';
@@ -50,13 +51,17 @@ class ApiHabitRepository implements HabitRepository {
   @override
   Future<List<Habit>> loadHabits() async {
     final result = <Habit>[];
-    final today = DateTime.now();
-    final from = DateTime.utc(
-      today.year,
-      today.month,
-      today.day,
-    ).subtract(const Duration(days: 365));
+    final instant = DateTime.now();
     for (final row in await api.list('habits')) {
+      final today = CalendarZone.dateAt(
+        instant,
+        row['time_zone'] as String? ?? AppConfig.timeZone,
+      );
+      final from = DateTime.utc(
+        today.year,
+        today.month,
+        today.day,
+      ).subtract(const Duration(days: 365));
       final id = row['id'] as String;
       final label = await local.readLabel(
         'habits',
@@ -262,6 +267,7 @@ class ApiGoalsRepository extends GoalsRepository {
       steps: steps,
       deadline: DateTime.tryParse(label['deadline'] as String? ?? ''),
       supportMessage: label['support_message'] as String?,
+      supportMessageId: label['support_message_id'] as String?,
       completed: row['completed_at'] != null,
     );
   }
@@ -304,6 +310,7 @@ class ApiGoalsRepository extends GoalsRepository {
       'duration': goal.duration.name,
       'deadline': goal.deadline?.toIso8601String(),
       'support_message': goal.supportMessage,
+      'support_message_id': goal.supportMessageId,
     });
     final row =
         existing ??
@@ -542,7 +549,7 @@ class ApiHomeRepository implements HomeRepository {
   final ApiFocusSessions? focusSessions;
   @override
   Future<HomeDashboard> loadToday() async {
-    final now = DateTime.now();
+    final now = agendaStore.calendarToday;
     final projection = await agendaStore.readDay(now);
     final habits = await api.request(
       'GET',
@@ -612,9 +619,10 @@ class ApiHomeRepository implements HomeRepository {
     required bool completed,
   }) async {
     if (activityId.startsWith('habit:')) {
-      final projection = await agendaStore.readDay(DateTime.now());
+      final projection = await agendaStore.readDay(agendaStore.calendarToday);
       final item = projection.items.firstWhere((item) => item.id == activityId);
       if (item.completed != completed) {
+        if (completed) agendaStore.validateHabitCompletion(item);
         await agendaStore.habits.setCompleted(
           habitId: item.habitId!,
           date: item.scheduledDate!,
@@ -637,6 +645,10 @@ class ApiMessagesRepository extends MessagesInterventionsRepository {
     api.operations?.register(
       'message.save',
       (p) => saveMessage(messageFromPayload(p)),
+    );
+    api.operations?.register(
+      'message.delete',
+      (p) => deleteMessage(p['id'] as String),
     );
     api.operations?.register(
       'message.active',
@@ -700,6 +712,17 @@ class ApiMessagesRepository extends MessagesInterventionsRepository {
         'goal_id': message.goalId,
       },
     );
+    api.productChanged(() => contextSupport?.refresh());
+    api.productChanged(notifyListeners);
+  }
+
+  @override
+  Future<void> deleteMessage(String messageId) async {
+    if (api.operations != null && !api.operations!.executing) {
+      await api.operations!.run('message.delete', {'id': messageId});
+      return;
+    }
+    await api.request('DELETE', 'personal-messages/$messageId');
     api.productChanged(() => contextSupport?.refresh());
     api.productChanged(notifyListeners);
   }

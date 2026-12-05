@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/eunora_typography.dart';
+import '../../../core/calendar_zone.dart';
+import '../../../core/api/api_client.dart';
 import '../../../shared/widgets/eunora_bottom_nav.dart';
+import '../../../core/theme/eunora_tokens.dart';
 import '../domain/habit.dart';
 import '../domain/habit_repository.dart';
 import '../../goals/domain/goals_data.dart';
@@ -97,12 +100,17 @@ class _EunoraMisHabitosPageState extends State<EunoraMisHabitosPage> {
     }
   }
 
-  DateTime get _today => habitDay(DateTime.now());
+  DateTime _todayFor(Habit habit) {
+    final now = DateTime.now();
+    final zone = habit.timeZone;
+    return zone == null ? habitDay(now) : CalendarZone.dateAt(now, zone);
+  }
+
   List<Habit> get _active => _habits.where((h) => h.active).toList();
   List<Habit> get _todayHabits => _active.where((habit) {
     if (habit.frequency == HabitFrequency.daily) return true;
     if (habit.frequency == HabitFrequency.specificDays) {
-      return habit.scheduledDays.contains(_today.weekday);
+      return habit.scheduledDays.contains(_todayFor(habit).weekday);
     }
     return false;
   }).toList();
@@ -113,7 +121,7 @@ class _EunoraMisHabitosPageState extends State<EunoraMisHabitosPage> {
 
   Future<void> _toggle(Habit habit) async {
     if (_updating.contains(habit.id)) return;
-    final day = _today;
+    final day = _todayFor(habit);
     setState(() => _updating.add(habit.id));
     try {
       await widget.repository.setCompleted(
@@ -122,13 +130,18 @@ class _EunoraMisHabitosPageState extends State<EunoraMisHabitosPage> {
         completed: !habit.isCompletedOn(day),
       );
       if (mounted) await _load();
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('No pudimos guardar el cumplimiento. Reintenta.'),
-          ),
-        );
+        final message =
+            error is ApiException &&
+                [
+                  'habit_future_date',
+                  'habit_completion_invalid',
+                ].contains(error.code)
+            ? error.message
+            : 'No pudimos guardar el cumplimiento. Reintenta.';
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
       }
     } finally {
       if (mounted) setState(() => _updating.remove(habit.id));
@@ -150,12 +163,14 @@ class _EunoraMisHabitosPageState extends State<EunoraMisHabitosPage> {
   }
 
   Future<void> _archiveHabit(Habit habit) async {
+    if (_updating.contains(habit.id)) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
+        backgroundColor: EunoraTokens.coral50,
         title: const Text('¿Archivar hábito?'),
-        content: const Text(
-          'Dejará de aparecer en tus hábitos activos. Sus cumplimientos se conservan.',
+        content: Text(
+          '«${habit.title}» dejará de aparecer en tus hábitos y en tu agenda. Ya no podrás volver a acceder a este hábito. Sus registros de cumplimiento se conservarán. El objetivo relacionado, si existe, se conservará sin cambios.',
         ),
         actions: [
           TextButton(
@@ -163,13 +178,18 @@ class _EunoraMisHabitosPageState extends State<EunoraMisHabitosPage> {
             child: const Text('Cancelar'),
           ),
           FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: EunoraTokens.coral600,
+              foregroundColor: Colors.white,
+            ),
             onPressed: () => Navigator.pop(c, true),
             child: const Text('Archivar'),
           ),
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || _updating.contains(habit.id)) return;
+    setState(() => _updating.add(habit.id));
     try {
       await widget.repository.archiveHabit(habit.id);
       if (mounted) await _load();
@@ -181,18 +201,21 @@ class _EunoraMisHabitosPageState extends State<EunoraMisHabitosPage> {
           ),
         );
       }
+    } finally {
+      if (mounted) setState(() => _updating.remove(habit.id));
     }
   }
 
   void _history(Habit habit) {
+    final today = _todayFor(habit);
     final since = DateTime.utc(
-      _today.year,
-      _today.month,
-      _today.day,
+      today.year,
+      today.month,
+      today.day,
     ).subtract(const Duration(days: 365));
     final dates =
         habit.completedDates
-            .where((d) => !d.isBefore(habitDay(since)) && !d.isAfter(_today))
+            .where((d) => !d.isBefore(habitDay(since)) && !d.isAfter(today))
             .toList()
           ..sort((a, b) => b.compareTo(a));
     showDialog<void>(

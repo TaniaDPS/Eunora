@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../../shared/widgets/eunora_goal_picker.dart';
+
 import '../../../core/theme/eunora_typography.dart';
 import '../../../shared/widgets/eunora_bottom_nav.dart';
+import '../../../shared/widgets/eunora_schedule_option.dart';
 import '../../../shared/widgets/organization_concepts_help.dart';
 import '../../goals/domain/goals_data.dart';
 import '../domain/habit.dart';
@@ -57,7 +60,6 @@ class _EunoraAgregarHabitoPageState extends State<EunoraAgregarHabitoPage> {
   bool _loadingGoals = false;
   bool _goalsFailed = false;
 
-  bool _active = true;
   bool _withSchedule = false;
   TimeOfDay? _scheduledTime;
   bool _saving = false;
@@ -76,7 +78,6 @@ class _EunoraAgregarHabitoPageState extends State<EunoraAgregarHabitoPage> {
       _targetPerWeek = habit.targetPerWeek.clamp(1, 7);
       _relatedGoalId = habit.relatedGoalId;
       _category = habit.category;
-      _active = habit.active;
       final parts = habit.scheduledTime?.split(':');
       if (parts != null && parts.length >= 2) {
         _scheduledTime = TimeOfDay(
@@ -126,14 +127,6 @@ class _EunoraAgregarHabitoPageState extends State<EunoraAgregarHabitoPage> {
     GoalCategory.personal => 'Personal',
     GoalCategory.work => 'Trabajo',
     GoalCategory.other => 'Personal',
-  };
-
-  String _goalCategory(GoalCategory category) => switch (category) {
-    GoalCategory.wellbeing => 'Bienestar',
-    GoalCategory.study => 'Estudio',
-    GoalCategory.personal => 'Personal',
-    GoalCategory.work => 'Trabajo',
-    GoalCategory.other => 'Otro',
   };
 
   int get _target => switch (_frequency) {
@@ -197,7 +190,7 @@ class _EunoraAgregarHabitoPageState extends State<EunoraAgregarHabitoPage> {
         // Ambas opciones de Figma pertenecen a la agenda:
         // "Sin horario" queda como pendiente y "Elegir horario" lleva una hora.
         agendaLinked: widget.habit?.agendaLinked ?? true,
-        active: _active,
+        active: widget.habit?.active ?? true,
       );
 
       await widget.habitRepository.saveHabit(habit);
@@ -272,13 +265,14 @@ class _EunoraAgregarHabitoPageState extends State<EunoraAgregarHabitoPage> {
               children: [
                 Expanded(
                   child: SingleChildScrollView(
+                    key: const ValueKey('habit_editor_scroll'),
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
                     padding: EdgeInsets.fromLTRB(
                       horizontal,
                       12,
                       horizontal,
-                      18 + MediaQuery.viewInsetsOf(context).bottom,
+                      18,
                     ),
                     child: Center(
                       child: ConstrainedBox(
@@ -287,10 +281,6 @@ class _EunoraAgregarHabitoPageState extends State<EunoraAgregarHabitoPage> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             _header(),
-                            const SizedBox(height: 12),
-                            OrganizationConceptsHelp(
-                              isCreating: widget.habit == null,
-                            ),
                             const SizedBox(height: 15),
 
                             _fieldLabel('¿Qué quieres repetir?'),
@@ -308,20 +298,6 @@ class _EunoraAgregarHabitoPageState extends State<EunoraAgregarHabitoPage> {
                             const SizedBox(height: 15),
 
                             _information(),
-                            const SizedBox(height: 11),
-
-                            _activeSwitch(),
-
-                            if (_error != null) ...[
-                              const SizedBox(height: 10),
-                              Text(
-                                _error!,
-                                style: _text(11, color: Colors.red.shade700),
-                              ),
-                            ],
-
-                            const SizedBox(height: 26),
-                            _saveButton(),
                           ],
                         ),
                       ),
@@ -329,6 +305,7 @@ class _EunoraAgregarHabitoPageState extends State<EunoraAgregarHabitoPage> {
                   ),
                 ),
 
+                _footer(horizontal),
                 SizedBox(
                   height: 56,
                   child: EunoraBottomNav(
@@ -345,41 +322,24 @@ class _EunoraAgregarHabitoPageState extends State<EunoraAgregarHabitoPage> {
   }
 
   Future<void> _selectGoal() async {
-    final result = await showModalBottomSheet<String?>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: _background,
-      builder: (context) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(18, 4, 18, 22),
-          children: [
-            Text(
-              'Elige un objetivo',
-              style: _text(17, weight: FontWeight.w600),
-            ),
-            const SizedBox(height: 10),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Sin objetivo'),
-              trailing: _relatedGoalId == null
-                  ? const Icon(Icons.check_circle, color: _teal)
-                  : null,
-              onTap: () => Navigator.pop(context, ''),
-            ),
-            for (final goal in _goals)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(goal.title),
-                subtitle: Text(_goalCategory(goal.category)),
-                trailing: goal.id == _relatedGoalId
-                    ? const Icon(Icons.check_circle, color: _teal)
-                    : null,
-                onTap: () => Navigator.pop(context, goal.id),
-              ),
-          ],
+    if (_loadingGoals) return;
+    FocusScope.of(context).unfocus();
+    await _loadGoals();
+    if (!mounted) return;
+    if (_goalsFailed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No se pudieron cargar los objetivos. Reintenta.'),
         ),
-      ),
+      );
+      return;
+    }
+    final result = await showEunoraGoalPicker(
+      context: context,
+      goals: _goals,
+      selectedId: _relatedGoalId,
+      noneValue: '',
+      keyPrefix: 'habit_goal',
     );
 
     if (!mounted || result == null) return;
@@ -419,6 +379,4 @@ class _EunoraAgregarHabitoPageState extends State<EunoraAgregarHabitoPage> {
       });
     }
   }
-
-  void _setActive(bool value) => setState(() => _active = value);
 }

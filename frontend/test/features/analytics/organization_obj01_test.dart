@@ -1,3 +1,5 @@
+import 'package:eunora/core/theme/eunora_tokens.dart';
+import 'package:eunora/shared/widgets/eunora_compact_selector.dart';
 import 'package:eunora/features/focus/data/in_memory_focus_task_completion_store.dart';
 import 'package:eunora/features/goals/goals.dart';
 import 'package:eunora/features/habits/data/in_memory_habit_repository.dart';
@@ -43,7 +45,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.help_rounded), findsOneWidget);
     expect(find.text('¿Objetivo, tarea o hábito?'), findsNothing);
-    expect(find.byKey(const ValueKey('organization_concepts_dialog')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('organization_concepts_dialog')),
+      findsNothing,
+    );
     await tester.enterText(
       find.byKey(const ValueKey('goal_title_field')),
       'Terminar un informe',
@@ -55,12 +60,16 @@ void main() {
     for (final title in ['Intención', 'Objetivo', 'Tarea', 'Hábito']) {
       expect(find.text(title), findsOneWidget);
     }
-    await tester.tap(find.byKey(const ValueKey('organization_concepts_understood')));
+    await tester.tap(
+      find.byKey(const ValueKey('organization_concepts_understood')),
+    );
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.help_outline_rounded), findsOneWidget);
     expect(
-      tester.widget<TextField>(find.byKey(const ValueKey('goal_title_field')))
-          .controller!.text,
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('goal_title_field')))
+          .controller!
+          .text,
       'Terminar un informe',
     );
     final preferences = await SharedPreferences.getInstance();
@@ -77,53 +86,75 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Ayuda sobre organización'), findsOneWidget);
+    expect(find.byIcon(Icons.help_outline_rounded), findsOneWidget);
+    final habitHelp = find.byKey(const ValueKey('organization_concepts_help'));
+    final habitTitle = find.text('Crear hábito');
+    expect(
+      tester.getCenter(habitHelp).dx,
+      greaterThan(tester.getCenter(habitTitle).dx),
+    );
+    expect(
+      tester.getCenter(habitHelp).dy,
+      closeTo(tester.getCenter(habitTitle).dy, 2),
+    );
     expect(find.text('¿Objetivo, tarea o hábito?'), findsNothing);
     await tapKey(tester, 'organization_concepts_help');
-    expect(find.byKey(const ValueKey('organization_concepts_dialog')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('organization_concepts_understood')));
+    expect(
+      find.byKey(const ValueKey('organization_concepts_dialog')),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('organization_concepts_understood')),
+    );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('OBJ01: editing has the help beside the title and closes safely', (
-    tester,
-  ) async {
-    viewport(tester);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: EunoraGoalEditorPage(
-          repository: goalsRepository(),
-          onTabSelected: (_) {},
-          goal: const EunoraGoal(
-            id: 'existing-goal',
-            title: 'Leer un libro',
-            category: GoalCategory.personal,
-            duration: GoalDuration.noDate,
-            steps: [],
-            supportMessage: 'Sigue a tu ritmo',
+  testWidgets(
+    'OBJ01: editing has the help beside the title and closes safely',
+    (tester) async {
+      viewport(tester);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EunoraGoalEditorPage(
+            repository: goalsRepository(),
+            onTabSelected: (_) {},
+            goal: const EunoraGoal(
+              id: 'existing-goal',
+              title: 'Leer un libro',
+              category: GoalCategory.personal,
+              duration: GoalDuration.noDate,
+              steps: [],
+              supportMessage: 'Sigue a tu ritmo',
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final help = find.byKey(const ValueKey('organization_concepts_help'));
-    final title = find.text('Editar objetivo');
-    expect(tester.getCenter(help).dx, greaterThan(tester.getCenter(title).dx));
-    expect(tester.getCenter(help).dy, closeTo(tester.getCenter(title).dy, 2));
-    await tapKey(tester, 'organization_concepts_help');
-    expect(find.byType(BottomSheet), findsOneWidget);
-    expect(tester.getRect(find.byType(BottomSheet)).bottom, closeTo(800, 2));
-    await tapKey(tester, 'organization_concepts_close');
-    expect(find.byType(BottomSheet), findsNothing);
-    final message = tester.widget<TextField>(
-      find.byKey(const ValueKey('goal_message_field')),
-    );
-    expect(message.controller!.text, 'Sigue a tu ritmo');
-    final preferences = await SharedPreferences.getInstance();
-    expect(preferences.getBool(OrganizationConceptsHelp.seenKey), isNull);
-    expect(tester.takeException(), isNull);
-  });
+      );
+      await tester.pumpAndSettle();
+      final help = find.byKey(const ValueKey('organization_concepts_help'));
+      final title = find.text('Editar objetivo');
+      expect(
+        tester.getCenter(help).dx,
+        greaterThan(tester.getCenter(title).dx),
+      );
+      expect(tester.getCenter(help).dy, closeTo(tester.getCenter(title).dy, 2));
+      await tapKey(tester, 'organization_concepts_help');
+      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(tester.getRect(find.byType(BottomSheet)).bottom, closeTo(800, 2));
+      await tapKey(tester, 'organization_concepts_close');
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('goal_message_field')),
+          matching: find.text('Sigue a tu ritmo'),
+        ),
+        findsOneWidget,
+      );
+      final preferences = await SharedPreferences.getInstance();
+      expect(preferences.getBool(OrganizationConceptsHelp.seenKey), isNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('OBJ01: goal deadlines explain their meaning and save tasks', (
     tester,
@@ -138,37 +169,132 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Plazo del objetivo'), findsOneWidget);
     expect(find.textContaining('¿Cuándo quieres alcanzarlo?'), findsNothing);
-    expect(find.text('Divide tu objetivo en acciones concretas.'), findsOneWidget);
+    expect(
+      find.text('Divide tu objetivo en acciones concretas.'),
+      findsOneWidget,
+    );
     expect(find.text('Mensaje de apoyo · Opcional'), findsOneWidget);
-    final first = tester.getRect(find.byKey(const ValueKey('goal_category_wellbeing')));
-    final fourth = tester.getRect(find.byKey(const ValueKey('goal_category_work')));
-    final fifth = tester.getRect(find.byKey(const ValueKey('goal_category_other')));
-    expect(fourth.top, greaterThan(first.top));
-    expect(fourth.top, fifth.top);
-    expect((fourth.left + fifth.right) / 2, closeTo(180, 2));
+    final categorySelector = find.byKey(
+      const ValueKey('goal_category_selector'),
+    );
+    final durationSelector = find.byKey(
+      const ValueKey('goal_duration_selector'),
+    );
+    expect(categorySelector, findsOneWidget);
+    expect(durationSelector, findsOneWidget);
+    expect(find.byKey(const ValueKey('goal_category_wellbeing')), findsNothing);
+    expect(find.byKey(const ValueKey('goal_duration_noDate')), findsNothing);
+    await tapKey(tester, 'goal_category_selector');
+    expect(find.byType(BottomSheet), findsOneWidget);
+    for (final category in GoalCategory.values) {
+      expect(
+        find.byKey(ValueKey('goal_category_${category.name}')),
+        findsOneWidget,
+      );
+    }
+    expect(
+      EunoraCategorySelector.background(GoalCategory.work),
+      EunoraTokens.teal100,
+    );
+    await tapKey(tester, 'goal_category_work');
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(
+      find.descendant(of: categorySelector, matching: find.text('Trabajo')),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('goal_completed')), findsNothing);
     await tester.enterText(
       find.byKey(const ValueKey('goal_title_field')),
       'Cuidar mi bienestar',
     );
     await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tapKey(tester, 'goal_duration_selector');
+    for (final duration in GoalDuration.values) {
+      expect(
+        find.byKey(ValueKey('goal_duration_${duration.name}')),
+        findsOneWidget,
+      );
+    }
     await tapKey(tester, 'goal_duration_noDate');
-    final fourthDeadline = tester.getRect(find.byKey(const ValueKey('goal_duration_noDate')));
-    final fifthDeadline = tester.getRect(find.byKey(const ValueKey('goal_duration_continuous')));
-    expect(fourthDeadline.top, fifthDeadline.top);
-    expect((fourthDeadline.left + fifthDeadline.right) / 2, closeTo(180, 2));
     expect(find.textContaining('sin una fecha límite'), findsOneWidget);
+    await tapKey(tester, 'goal_duration_selector');
     await tapKey(tester, 'goal_duration_continuous');
-    expect(find.textContaining('no tiene fecha final'), findsOneWidget);
+    expect(find.textContaining('No tiene fecha final'), findsOneWidget);
     await tapKey(tester, 'goal_add_step');
     await tester.enterText(find.byType(TextField).at(1), 'Salir a caminar');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tapKey(tester, 'goal_save');
     final saved = (await goals.loadGoals()).single;
+    expect(saved.category, GoalCategory.work);
     expect(saved.duration, GoalDuration.continuous);
     expect(saved.deadline, isNull);
     expect(saved.steps.single.title, 'Salir a caminar');
     expect(saved.completed, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Compact goal selectors preserve existing values on dismissal', (
+    tester,
+  ) async {
+    viewport(tester, size: const Size(320, 640));
+    final goals = goalsRepository();
+    final date = DateTime.now().add(const Duration(days: 7));
+    final goal = EunoraGoal(
+      id: 'compact-edit',
+      title: 'Leer un libro',
+      category: GoalCategory.personal,
+      duration: GoalDuration.date,
+      deadline: date,
+      steps: const [],
+      supportMessage: 'Sigue a tu ritmo',
+    );
+    await goals.saveGoal(goal);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EunoraGoalEditorPage(
+          repository: goals,
+          goal: goal,
+          onTabSelected: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final category = find.byKey(const ValueKey('goal_category_selector'));
+    final duration = find.byKey(const ValueKey('goal_duration_selector'));
+    final dateLabel = '${date.day}/${date.month}/${date.year}';
+    expect(
+      find.descendant(of: category, matching: find.text('Personal')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: duration, matching: find.text(dateLabel)),
+      findsOneWidget,
+    );
+    await tapKey(tester, 'goal_category_selector');
+    await tester.tap(find.byTooltip('Cerrar'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: category, matching: find.text('Personal')),
+      findsOneWidget,
+    );
+    await tapKey(tester, 'goal_duration_selector');
+    await tapKey(tester, 'goal_duration_date');
+    expect(find.byType(DatePickerDialog), findsOneWidget);
+    final cancelLabel = MaterialLocalizations.of(
+      tester.element(find.byType(DatePickerDialog)),
+    ).cancelButtonLabel;
+    await tester.tap(find.text(cancelLabel));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: duration, matching: find.text(dateLabel)),
+      findsOneWidget,
+    );
+    await tapKey(tester, 'goal_save');
+    final saved = (await goals.loadGoals()).single;
+    expect(saved.category, GoalCategory.personal);
+    expect(saved.duration, GoalDuration.date);
+    expect(saved.deadline, date);
+    expect(saved.supportMessage, 'Sigue a tu ritmo');
     expect(tester.takeException(), isNull);
   });
 
@@ -195,6 +321,16 @@ void main() {
     );
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tapKey(tester, 'add_habit_frequency_daily');
+    final noTime = find.byKey(const ValueKey('add_habit_agenda_none'));
+    final withTime = find.byKey(const ValueKey('add_habit_agenda_time'));
+    await tester.ensureVisible(noTime);
+    expect(
+      tester.getCenter(noTime).dx,
+      greaterThan(tester.getCenter(withTime).dx),
+    );
+    expect(tester.getSize(noTime).height, 50);
+    expect(tester.getSize(withTime).height, 50);
+    expect(find.byKey(const ValueKey('add_habit_archive')), findsNothing);
     await tapKey(tester, 'add_habit_agenda_none');
     await tapKey(tester, 'add_habit_save');
     final saved = (await habits.loadHabits()).single;

@@ -99,6 +99,37 @@ class ApiTransport {
     if (response.statusCode >= 400) {
       final authError = data is Map ? data['error'] : null;
       final code = authError is Map ? authError['code'] : null;
+      final habitCompletion = RegExp(r'^habits/[^/]+/completions(?:/[^/?]+)?$')
+          .hasMatch(path);
+      if (habitCompletion && response.statusCode == 422) {
+        final futureDate =
+            authError is Map &&
+            authError['message'] ==
+                "completed_on must not be in the habit's local future";
+        if (kDebugMode) {
+          // Do not log identifiers, tokens, labels or full response bodies.
+          final details = authError is Map ? authError['details'] : null;
+          final fields = details is List
+              ? details
+                    .whereType<Map>()
+                    .map((detail) => '${detail['location']}: ${detail['type']}')
+                    .join(', ')
+              : '';
+          debugPrint(
+            '[Eunora] $method habit completion HTTP 422; '
+            'code=$code; futureDate=$futureDate; '
+            'date=${body?['completed_on'] ?? path.split('/').last}; '
+            'fields=$fields; request_id=${response.headers['x-request-id']}',
+          );
+        }
+        throw ApiException(
+          422,
+          futureDate
+              ? 'Todavía no puedes completar un hábito de un día futuro.'
+              : 'El servidor rechazó el cumplimiento del hábito. Revisa la fecha e intenta nuevamente.',
+          code: futureDate ? 'habit_future_date' : 'habit_completion_invalid',
+        );
+      }
       if ((path == 'auth/login' && response.statusCode == 401) ||
           (path == 'auth/password-reset/request' &&
               (response.statusCode == 409 || response.statusCode == 503))) {

@@ -5,7 +5,7 @@ extension _GoalEditorPageWidgets on _EditorState {
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 440),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 20, 18, 14),
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -34,7 +34,9 @@ extension _GoalEditorPageWidgets on _EditorState {
                     children: [
                       Flexible(
                         child: Text(
-                          widget.goal == null ? 'Nuevo objetivo' : 'Editar objetivo',
+                          widget.goal == null
+                              ? 'Nuevo objetivo'
+                              : 'Editar objetivo',
                           style: EunoraTypography.pageTitleStyle.copyWith(
                             color: _EditorState._ink,
                           ),
@@ -65,98 +67,36 @@ extension _GoalEditorPageWidgets on _EditorState {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       _label('¿Qué quieres lograr?'),
-      const SizedBox(height: 7),
+      const SizedBox(height: 4),
       _field(
         _title,
         'Ej. Terminar un informe',
         key: const ValueKey('goal_title_field'),
       ),
-      const SizedBox(height: 12),
-      _label('¿A qué área pertenece tu objetivo?'),
-      const SizedBox(height: 7),
-      _choiceGrid(
-        [
-          for (final c in GoalCategory.values)
-            _chip(
-              key: ValueKey('goal_category_${c.name}'),
-              text: switch (c) {
-                GoalCategory.wellbeing => 'Bienestar',
-                GoalCategory.study => 'Estudio',
-                GoalCategory.personal => 'Personal',
-                GoalCategory.work => 'Trabajo',
-                GoalCategory.other => 'Otro',
-              },
-              color: switch (c) {
-                GoalCategory.wellbeing => EunoraTokens.purple100,
-                GoalCategory.study => EunoraTokens.blue100,
-                GoalCategory.personal => EunoraTokens.pink100,
-                GoalCategory.work => EunoraTokens.amber100,
-                GoalCategory.other => EunoraTokens.neutral100,
-              },
-              selected: _category == c,
-              onTap: () => _selectCategory(c),
-            ),
-        ],
-      ),
-      const SizedBox(height: 16),
-      _label('Plazo del objetivo'),
       const SizedBox(height: 8),
-      _deadlineChoices(),
-      if (_duration == GoalDuration.date && _date != null) ...[
-        const SizedBox(height: 6),
-        Text(
-          'Fecha objetivo: ${_date!.day}/${_date!.month}/${_date!.year}',
-          style: _t(12, color: _EditorState._muted),
-        ),
-      ],
-      const SizedBox(height: 7),
-      Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: const Color(0xFFEEE9FF),
-          borderRadius: BorderRadius.circular(17),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Image.asset(
-              'assets/icons/features/info.png',
-              width: 20,
-              height: 20,
-              color: _EditorState._purple,
-            ),
-            const SizedBox(width: 7),
-            Expanded(
-              child: Text(
-                switch (_duration) {
-                  GoalDuration.thisWeek =>
-                    'Esta semana es tu referencia para alcanzar el objetivo.',
-                  GoalDuration.thisMonth =>
-                    'Este mes es tu referencia para alcanzar el objetivo.',
-                  GoalDuration.date =>
-                    'Elige el día en que te gustaría alcanzar el objetivo.',
-                  GoalDuration.noDate =>
-                    'Quieres alcanzar un resultado, pero sin una fecha límite.',
-                  GoalDuration.continuous =>
-                    'Un objetivo continuo no tiene fecha final; puedes mantenerlo en el tiempo.',
-                },
-                key: const ValueKey('goal_deadline_explanation'),
-                style: _t(12),
-              ),
-            ),
-          ],
-        ),
+      _label('¿A qué área pertenece tu objetivo?'),
+      const SizedBox(height: 4),
+      _categorySelector(),
+      const SizedBox(height: 10),
+      _label('Plazo del objetivo'),
+      const SizedBox(height: 4),
+      _durationSelector(),
+      const SizedBox(height: 4),
+      Text(
+        _durationExplanation(_duration),
+        key: const ValueKey('goal_deadline_explanation'),
+        style: _t(12, color: _EditorState._muted),
       ),
-      const SizedBox(height: 17),
+      const SizedBox(height: 10),
       _label('Tareas para lograrlo · Opcional'),
       Text(
         'Divide tu objetivo en acciones concretas.',
         style: _t(9, color: _EditorState._muted),
       ),
-      const SizedBox(height: 8),
+      const SizedBox(height: 5),
       for (var i = 0; i < _steps.length; i++) ...[
         _stepRow(_steps[i], i),
-        const SizedBox(height: 7),
+        const SizedBox(height: 4),
       ],
       _wideButton(
         'Agregar tarea',
@@ -165,107 +105,116 @@ extension _GoalEditorPageWidgets on _EditorState {
         bg: const Color(0xFFF0FBF8),
         border: const Color(0xFF9ADAC8),
       ),
-      const SizedBox(height: 17),
+      const SizedBox(height: 10),
+      const Divider(height: 1, color: EunoraTokens.border),
+      const SizedBox(height: 8),
       _label('Mensaje de apoyo · Opcional'),
+      const SizedBox(height: 3),
       Text(
-        'Escribe una frase que te acompañe mientras avanzas.',
-        style: _t(9, color: _EditorState._muted),
+        'Toca el mensaje para elegir o cambiarlo.',
+        style: _t(12, color: _EditorState._muted),
       ),
-      const SizedBox(height: 7),
-      _field(
-        _message,
-        'Avanzar con calma, no con perfección',
+      const SizedBox(height: 8),
+      GoalSupportMessageCard(
         key: const ValueKey('goal_message_field'),
+        text: _supportMessage,
+        onTap: _busy ? null : _pickSupportMessage,
       ),
-      const SizedBox(height: 18),
-      if (widget.goal != null)
-        SwitchListTile(
-          key: const ValueKey('goal_completed'),
-          contentPadding: EdgeInsets.zero,
-          title: Text(
-            'Objetivo completado',
-            style: EunoraTypography.bodyStyle.copyWith(color: _EditorState._ink),
-          ),
-          subtitle: Text(
-            'Actívalo cuando decidas finalizar este objetivo.',
-            style: EunoraTypography.captionStyle.copyWith(
-              color: _EditorState._muted,
-            ),
-          ),
-          value: _completed,
-          onChanged: _busy ? null : _setCompleted,
-        ),
-      FilledButton(
-        key: const ValueKey('goal_save'),
-        onPressed: _busy ? null : _save,
-        style: FilledButton.styleFrom(
-          backgroundColor: _EditorState._purple,
-          minimumSize: const Size.fromHeight(48),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
-          ),
-        ),
-        child: Text(
-          _busy ? 'Guardando...' : 'Guardar objetivo',
-          style: _t(15, weight: FontWeight.w600, color: Colors.white),
-        ),
-      ),
-      if (widget.goal != null) ...[
-        const SizedBox(height: 6),
-        TextButton(
-          key: const ValueKey('goal_delete'),
-          onPressed: _busy ? null : _delete,
-          child: Text(
-            'Archivar objetivo',
-            style: EunoraTypography.bodyStyle.copyWith(
-              color: Color(0xFFB6538F),
-            ),
-          ),
-        ),
-      ],
     ],
   );
 
-  Widget _choiceGrid(List<Widget> choices) => LayoutBuilder(
-    builder: (context, constraints) {
-      final columns = constraints.maxWidth < 300 ||
-              MediaQuery.textScalerOf(context).scale(14) > 18
-          ? 2
-          : 3;
-      const spacing = 8.0;
-      final width = ((constraints.maxWidth - spacing * (columns - 1)) /
-              columns)
-          .floorToDouble();
-      return Wrap(
-        alignment: WrapAlignment.center,
-        spacing: spacing,
-        runSpacing: spacing,
-        children: [
-          for (final choice in choices) SizedBox(width: width, child: choice),
-        ],
-      );
-    },
+  Widget _footer() => ColoredBox(
+    color: const Color(0xFFF7FAF9),
+    child: Center(
+      heightFactor: 1,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 8, 18, 8),
+          child: Column(
+            key: const ValueKey('goal_editor_footer'),
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              FilledButton(
+                key: const ValueKey('goal_save'),
+                onPressed: _busy ? null : _save,
+                style: FilledButton.styleFrom(
+                  backgroundColor: _EditorState._purple,
+                  minimumSize: const Size.fromHeight(48),
+                  shape: const StadiumBorder(),
+                ),
+                child: Text(
+                  _busy ? 'Guardando...' : 'Guardar objetivo',
+                  style: _t(15, weight: FontWeight.w600, color: Colors.white),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
   );
 
-  Widget _deadlineChoices() => _choiceGrid([
-    for (final duration in GoalDuration.values)
-      _chip(
-        key: ValueKey('goal_duration_${duration.name}'),
-        text: switch (duration) {
-          GoalDuration.thisWeek => 'Esta semana',
-          GoalDuration.thisMonth => 'Este mes',
-          GoalDuration.date => 'Elegir fecha',
-          GoalDuration.noDate => 'Sin fecha',
-          GoalDuration.continuous => 'Continuo',
-        },
-        color: _duration == duration ? EunoraTokens.blue100 : Colors.white,
-        selected: _duration == duration,
-        minHeight: 44,
-        onTap: duration == GoalDuration.date
-            ? _pickDate
-            : () => _selectDuration(duration),
-      ),
-  ]);
+  String _durationLabel(GoalDuration duration) => switch (duration) {
+    GoalDuration.thisWeek => 'Esta semana',
+    GoalDuration.thisMonth => 'Este mes',
+    GoalDuration.date => 'Elegir fecha',
+    GoalDuration.noDate => 'Sin fecha',
+    GoalDuration.continuous => 'Continuo',
+  };
+
+  String _durationExplanation(GoalDuration duration) => switch (duration) {
+    GoalDuration.thisWeek => 'Alcanza tu objetivo durante esta semana.',
+    GoalDuration.thisMonth => 'Alcanza tu objetivo durante este mes.',
+    GoalDuration.date => 'Define el día en que quieres alcanzar tu objetivo.',
+    GoalDuration.noDate => 'Alcanza un resultado sin una fecha límite.',
+    GoalDuration.continuous =>
+      'No tiene fecha final; puedes mantenerlo en el tiempo.',
+  };
+
+  Widget _durationIcon(GoalDuration duration) => Image.asset(
+    switch (duration) {
+      GoalDuration.noDate => 'assets/icons/features/clock.png',
+      GoalDuration.continuous => 'assets/icons/decorative/infinity.png',
+      _ => 'assets/icons/navigation/calendar.png',
+    },
+    width: 20,
+    height: 20,
+    color: EunoraTokens.purple600,
+  );
+
+  Widget _categorySelector() => EunoraCategorySelector(
+    key: const ValueKey('goal_category_selector'),
+    category: _category,
+    onTap: _busy ? null : _pickCategory,
+  );
+
+  Widget _durationSelector() => EunoraCompactSelector(
+    key: const ValueKey('goal_duration_selector'),
+    label: _duration == GoalDuration.date && _date != null
+        ? '${_date!.day}/${_date!.month}/${_date!.year}'
+        : _durationLabel(_duration),
+    icon: _durationIcon(_duration),
+    background: Colors.white,
+    tone: EunoraTokens.purple600,
+    onTap: _busy ? null : _pickDuration,
+  );
+
+  Widget _durationOption(
+    GoalDuration duration, {
+    required VoidCallback onTap,
+  }) => EunoraCompactSelector(
+    key: ValueKey('goal_duration_${duration.name}'),
+    label: _durationLabel(duration),
+    icon: _durationIcon(duration),
+    background: _duration == duration
+        ? EunoraTokens.purple100
+        : EunoraTokens.purple50,
+    tone: EunoraTokens.purple600,
+    selected: _duration == duration,
+    onTap: onTap,
+  );
 
   Widget _label(String text) => Text(
     text,
@@ -289,7 +238,7 @@ extension _GoalEditorPageWidgets on _EditorState {
           fillColor: Colors.white,
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 14,
-            vertical: 13,
+            vertical: 10,
           ),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(14),
@@ -301,59 +250,6 @@ extension _GoalEditorPageWidgets on _EditorState {
           ),
         ),
       );
-  Widget _chip({
-    required Key key,
-    required String text,
-    required Color color,
-    required bool selected,
-    required VoidCallback onTap,
-    double minHeight = 36,
-  }) => Semantics(
-    button: true,
-    selected: selected,
-    child: Material(
-      color: color,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(50),
-        side: BorderSide(
-          color: selected ? EunoraTokens.purple400 : EunoraTokens.border,
-        ),
-      ),
-      child: InkWell(
-        key: key,
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(50),
-        child: Container(
-          constraints: BoxConstraints(minHeight: minHeight),
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (selected) ...[
-                const Icon(
-                  Icons.check_rounded,
-                  size: 13,
-                  color: EunoraTokens.purple700,
-                ),
-                const SizedBox(width: 3),
-              ],
-              Flexible(
-                child: Text(
-                  text,
-                  textAlign: TextAlign.center,
-                  style: _t(
-                    11,
-                    weight: selected ? FontWeight.w600 : FontWeight.w400,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
   Widget _stepRow(_EditableStep step, int index) => Container(
     key: ValueKey('goal_step_${step.id}'),
     constraints: const BoxConstraints(minHeight: 41),

@@ -480,7 +480,7 @@ def test_openapi_agenda_contract():
         for op in ops.values()
         if "agenda" in op.get("tags", [])
     ]
-    assert len(operations) == 8
+    assert len(operations) == 9
     for op in operations:
         assert op["security"] == [{"HTTPBearer": []}]
         assert {"401", "422"} <= op["responses"].keys()
@@ -493,7 +493,7 @@ def test_openapi_agenda_contract():
         not in schema["paths"][PATH + "/items/{agenda_item_id}"]["delete"]["responses"]["204"]
     )
     components = schema["components"]["schemas"]
-    for name in ("AgendaCreate", "AgendaPatch", "AgendaRead"):
+    for name in ("AgendaCreate", "AgendaReplacement", "AgendaPatch", "AgendaRead"):
         component = components[name]
         assert component["additionalProperties"] is False
         assert (
@@ -547,3 +547,76 @@ async def test_agenda_write_rate_limit_scope_errors_and_no_mutation(h, monkeypat
         }
     assert (await h.client.get(url, headers=h.owner.headers)).json() == before
     assert h.store.scalar(select(func.count()).select_from(AgendaItem)) == 1
+
+
+async def test_replace_task_planning_is_atomic_idempotent_and_preserves_origin(h):
+    old_goal = await create_goal(h)
+    old_task = await create_task(h, old_goal)
+    new_goal = await create_goal(h)
+    new_task = await create_task(h, new_goal)
+    old = await create(h, planning_payload(old_task, start_time="08:35:00", end_time="09:05:00"))
+    old_url = PATH + "/items/" + old["id"]
+    marked = await h.client.patch(old_url, headers=h.owner.headers, json={"is_completed": True})
+    assert marked.status_code == 200
+    original = marked.json()
+    stamp = datetime.fromisoformat(original["updated_at"])
+    if stamp.tzinfo is None:
+        stamp = stamp.replace(tzinfo=UTC)
+    body = planning_payload(
+        new_task,
+        start_time="08:35:00",
+        end_time="09:05:00",
+        expected_updated_at=stamp.isoformat(),
+    )
+    # A duplicate target is rejected without archiving the original.
+    duplicate = await create(h, planning_payload(new_task))
+    rejected = await h.client.post(old_url + "/replace", headers=h.owner.headers, json=body)
+    assert rejected.status_code == 409, rejected.text
+    assert (await h.client.get(old_url, headers=h.owner.headers)).json()["archived_at"] is None
+    await h.client.delete(PATH + "/items/" + duplicate["id"], headers=h.owner.headers)
+    # A stale version cannot replace the original either.
+    rejected = await h.client.post(
+        old_url + "/replace",
+        headers=h.owner.headers,
+        json={**body, "expected_updated_at": "2000-01-01T00:00:00Z"},
+    )
+    assert rejected.status_code == 409
+    result = await h.client.post(old_url + "/replace", headers=h.owner.headers, json=body)
+    assert result.status_code == 201, result.text
+    replacement = result.json()
+    assert replacement["id"] != old["id"]
+    assert replacement["goal_task_id"] == new_task["id"]
+    assert replacement["completed_at"] is None
+    assert replacement["start_time"] == old["start_time"]
+    assert replacement["end_time"] == old["end_time"]
+    original = (await h.client.get(old_url, headers=h.owner.headers)).json()
+    assert original["archived_at"] is not None and original["completed_at"] is not None
+    replay = await h.client.post(old_url + "/replace", headers=h.owner.headers, json=body)
+    assert replay.status_code == 200 and replay.json()["id"] == replacement["id"]
+    rows = (await h.client.get(PATH + "/items", headers=h.owner.headers)).json()
+    assert [row["id"] for row in rows] == [replacement["id"]]
+    assert h.store.get(GoalTask, UUID(old_task["id"])).completed_at is not None
+    assert h.store.get(GoalTask, UUID(new_task["id"])).completed_at is None
+
+
+async def test_replace_rejects_foreign_task_without_mutating_original(h):
+    old_goal = await create_goal(h)
+    old_task = await create_task(h, old_goal)
+    old = await create(h, planning_payload(old_task))
+    other = h.owners[1]
+    from types import SimpleNamespace
+
+    other_h = SimpleNamespace(client=h.client, owner=other)
+    other_goal = await create_goal(other_h)
+    other_task = await create_task(other_h, other_goal)
+    stamp = datetime.fromisoformat(old["updated_at"])
+    if stamp.tzinfo is None:
+        stamp = stamp.replace(tzinfo=UTC)
+    url = PATH + "/items/" + old["id"]
+    rejected = await h.client.post(
+        url + "/replace",
+        headers=h.owner.headers,
+        json=planning_payload(other_task, expected_updated_at=stamp.isoformat()),
+    )
+    assert rejected.status_code == 404
+    assert (await h.client.get(url, headers=h.owner.headers)).json()["archived_at"] is None

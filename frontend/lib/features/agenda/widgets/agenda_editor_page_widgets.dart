@@ -77,7 +77,7 @@ extension _AgendaEditorPageView on _EunoraAgendaEditorPageState {
                               const Expanded(
                                 child: _Label('Objetivo relacionado'),
                               ),
-                              if (!_goalReadOnly)
+                              if (!_goalReadOnly && !_canReplaceTask)
                                 const Text(
                                   'Opcional',
                                   style: TextStyle(
@@ -146,7 +146,7 @@ extension _AgendaEditorPageView on _EunoraAgendaEditorPageState {
                           ),
                           if (widget.serverPlanning &&
                               _goalId != null &&
-                              (widget.initial == null || _taskId != null)) ...[
+                              (_requiresTask || _taskId != null)) ...[
                             const SizedBox(height: 12),
                             DropdownButtonFormField<String>(
                               key: ValueKey('agenda_task_$_goalId'),
@@ -181,12 +181,15 @@ extension _AgendaEditorPageView on _EunoraAgendaEditorPageState {
                                       ),
                                     ),
                               ],
-                              onChanged: widget.initial != null
+                              onChanged:
+                                  _goalReadOnly ||
+                                      (widget.initial != null &&
+                                          !_canReplaceTask)
                                   ? null
                                   : _selectTask,
                             ),
                           ],
-                          const SizedBox(height: 26),
+                          const SizedBox(height: 18),
                           ...[
                             _Label(
                               _categoryReadOnly
@@ -196,47 +199,15 @@ extension _AgendaEditorPageView on _EunoraAgendaEditorPageState {
                                   : '¿Qué tipo de actividad es?',
                             ),
                             const SizedBox(height: 10),
-                            LayoutBuilder(
-                              builder: (context, constraints) => Wrap(
-                                alignment: WrapAlignment.center,
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  for (final kind in AgendaActivityKind.values)
-                                    SizedBox(
-                                      width:
-                                          (constraints.maxWidth >= 420
-                                                  ? (constraints.maxWidth -
-                                                            32) /
-                                                        5
-                                                  : (constraints.maxWidth -
-                                                            16) /
-                                                        3)
-                                              .floorToDouble(),
-                                      child: AgendaChoiceChip(
-                                        key: ValueKey(
-                                          'agenda_kind_${kind.name}',
-                                        ),
-                                        label: kind.label,
-                                        selected: _selectedKind == kind,
-                                        selectedColor: const [
-                                          EunoraTokens.purple100,
-                                          EunoraTokens.blue100,
-                                          EunoraTokens.pink100,
-                                          EunoraTokens.amber100,
-                                          EunoraTokens.neutral100,
-                                        ][kind.index],
-                                        alwaysColored: true,
-                                        onTap: _categoryReadOnly
-                                            ? null
-                                            : () => _selectKind(kind),
-                                      ),
-                                    ),
-                                ],
+                            EunoraCategorySelector(
+                              key: const ValueKey('agenda_category_selector'),
+                              category: GoalCategory.values.byName(
+                                _selectedKind.name,
                               ),
+                              onTap: _categoryReadOnly ? null : _chooseKind,
                             ),
                           ],
-                          const SizedBox(height: 25),
+                          const SizedBox(height: 18),
                           const _Label('¿Cuándo quieres hacerlo?'),
                           if (widget.planning && !_isHabit) ...[
                             const SizedBox(height: 9),
@@ -287,7 +258,7 @@ extension _AgendaEditorPageView on _EunoraAgendaEditorPageState {
                           Row(
                             children: [
                               Expanded(
-                                child: _TimeOption(
+                                child: EunoraScheduleOption(
                                   key: const ValueKey('agenda_choose_time'),
                                   label:
                                       _time?.format(context) ??
@@ -299,7 +270,7 @@ extension _AgendaEditorPageView on _EunoraAgendaEditorPageState {
                               ),
                               const SizedBox(width: 12),
                               Expanded(
-                                child: _TimeOption(
+                                child: EunoraScheduleOption(
                                   key: const ValueKey('agenda_no_time'),
                                   label: 'Sin horario',
                                   selected: _time == null,
@@ -309,28 +280,22 @@ extension _AgendaEditorPageView on _EunoraAgendaEditorPageState {
                             ],
                           ),
                           if (!_isHabit) ...[
-                            const SizedBox(height: 24),
+                            const SizedBox(height: 18),
                             const _Label('Duración estimada'),
                             const SizedBox(height: 10),
-                            Row(
-                              children: [
-                                for (final value in const [15, 30, 45, 60]) ...[
-                                  if (value != 15) const SizedBox(width: 10),
-                                  Expanded(
-                                    child: AgendaChoiceChip(
-                                      key: ValueKey('agenda_duration_$value'),
-                                      label: value == 60
-                                          ? 'Otra'
-                                          : '$value min',
-                                      selected: value == 60
-                                          ? _custom
-                                          : !_custom && _duration == value,
-                                      selectedColor: EunoraTokens.blue100,
-                                      onTap: () => _selectDuration(value),
-                                    ),
-                                  ),
-                                ],
-                              ],
+                            EunoraCompactSelector(
+                              key: const ValueKey('agenda_duration_selector'),
+                              label: _custom
+                                  ? 'Otra duración'
+                                  : '$_duration min',
+                              icon: const Icon(
+                                Icons.schedule,
+                                color: EunoraTokens.purple600,
+                                size: 20,
+                              ),
+                              background: Colors.white,
+                              tone: EunoraTokens.purple600,
+                              onTap: _chooseDuration,
                             ),
                             if (_custom) ...[
                               const SizedBox(height: 14),
@@ -511,78 +476,6 @@ extension _AgendaEditorPageView on _EunoraAgendaEditorPageState {
       ),
     );
   }
-}
-
-class _TimeOption extends StatelessWidget {
-  const _TimeOption({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.iconPath,
-  }) : icon = null;
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  final IconData? icon;
-  final String? iconPath;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    selected: selected,
-    child: Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(15),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          height: 50,
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          decoration: BoxDecoration(
-            color: selected ? EunoraTokens.teal100 : Colors.white,
-            borderRadius: BorderRadius.circular(15),
-            border: Border.all(
-              color: selected ? EunoraTokens.teal400 : EunoraTokens.border,
-            ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (iconPath != null || icon != null) ...[
-                if (iconPath != null)
-                  Image.asset(
-                    iconPath!,
-                    width: 20,
-                    height: 20,
-                    fit: BoxFit.contain,
-                  )
-                else
-                  Icon(icon, size: 20, color: EunoraTokens.teal700),
-                const SizedBox(width: 6),
-              ],
-
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    style: EunoraTypography.secondaryStyle.copyWith(
-                      color: selected ? EunoraTokens.teal700 : EunoraTokens.ink,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
 }
 
 class _Label extends StatelessWidget {

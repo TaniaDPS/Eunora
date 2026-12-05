@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../shared/widgets/eunora_goal_picker.dart';
+
+import '../../../core/theme/eunora_tokens.dart';
 import '../../../shared/widgets/eunora_bottom_nav.dart';
 import '../../home/domain/home_repository.dart';
 import '../../goals/domain/goals_data.dart';
@@ -30,7 +33,9 @@ class _EunoraAnalyticsMessageEditorPageState
   static const ink = Color(0xFF26385A),
       muted = Color(0xFF5F708F),
       teal = Color(0xFF176B66),
-      purple = Color(0xFF8A78C7);
+      purple = Color(0xFF8A78C7),
+      intentionIcon = Color(0xFF4A9A86),
+      goalIcon = Color(0xFF9B8548);
 
   TextStyle _text(
     double size, {
@@ -94,26 +99,27 @@ class _EunoraAnalyticsMessageEditorPageState
   }
 
   Future<void> _selectGoal() async {
-    final picked = await showModalBottomSheet<String>(
+    FocusScope.of(context).unfocus();
+    try {
+      final loaded = await widget.goalsRepository.loadGoals();
+      if (!mounted) return;
+      setState(() => goals = loaded);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('No se pudieron cargar los objetivos. Reintenta.'),
+          ),
+        );
+      }
+      return;
+    }
+    final picked = await showEunoraGoalPicker(
       context: context,
-      showDragHandle: true,
-      builder: (c) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            const ListTile(title: Text('Objetivo relacionado')),
-            ListTile(
-              title: const Text('Sin objetivo'),
-              onTap: () => Navigator.pop(c, ''),
-            ),
-            for (final g in goals)
-              ListTile(
-                title: Text(g.title),
-                onTap: () => Navigator.pop(c, g.id),
-              ),
-          ],
-        ),
-      ),
+      goals: goals,
+      selectedId: goalId,
+      noneValue: '',
+      keyPrefix: 'message_goal',
     );
     // null significa que el usuario cerró el selector sin elegir.
     // La cadena vacía es la acción explícita «Sin objetivo».
@@ -257,7 +263,7 @@ class _EunoraAnalyticsMessageEditorPageState
                                             ? 'Cargando objetivos…'
                                             : 'Seleccionar objetivo'),
                                     'assets/icons/features/goal.png',
-                                    const Color(0xFF9B8548),
+                                    EunoraTokens.amber700,
                                     _selectGoal,
                                     amber: true,
                                   ),
@@ -431,10 +437,12 @@ class _EunoraAnalyticsMessageEditorPageState
             width: 22,
             height: 22,
             fit: BoxFit.contain,
+            color: EunoraTokens.pink600,
+            colorBlendMode: BlendMode.srcIn,
             errorBuilder: (_, _, _) => const Icon(
               Icons.favorite_border,
               size: 22,
-              color: Color(0xFFB6538F),
+              color: EunoraTokens.pink600,
             ),
           ),
         ),
@@ -496,8 +504,13 @@ class _EunoraAnalyticsMessageEditorPageState
               width: 28,
               height: 28,
               fit: BoxFit.contain,
-              errorBuilder: (_, _, _) =>
-                  Icon(Icons.circle_outlined, size: 26, color: tone),
+              color: amber ? goalIcon : intentionIcon,
+              colorBlendMode: BlendMode.srcIn,
+              errorBuilder: (_, _, _) => Icon(
+                Icons.circle_outlined,
+                size: 26,
+                color: amber ? goalIcon : intentionIcon,
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -536,7 +549,7 @@ class _EunoraAnalyticsMessageEditorPageState
             height: 25,
             fit: BoxFit.contain,
             errorBuilder: (_, _, _) =>
-                const Icon(Icons.circle_outlined, color: teal, size: 25),
+                const Icon(Icons.circle_outlined, color: ink, size: 25),
           ),
           const SizedBox(width: 12),
           Expanded(child: Text(label, style: _text(14))),

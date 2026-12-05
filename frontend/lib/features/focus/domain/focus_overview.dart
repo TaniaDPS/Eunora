@@ -13,8 +13,18 @@ class FocusOverview {
   final int? completedGoals;
   final int? totalGoals;
 
-  AgendaActivity? get suggestedActivity =>
-      eligibleActivities.isEmpty ? null : eligibleActivities.first;
+  /// La prioridad viene del repositorio; nunca se recomienda un elemento
+  /// completado, sin identificador o sin un título disponible.
+  AgendaActivity? get suggestedActivity {
+    for (final activity in eligibleActivities) {
+      if (!activity.completed &&
+          activity.id.trim().isNotEmpty &&
+          activity.title.trim().isNotEmpty) {
+        return activity;
+      }
+    }
+    return null;
+  }
 
   String get progressText {
     if (completedGoals == null || totalGoals == null) {

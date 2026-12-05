@@ -17,6 +17,7 @@ from app.schemas.agenda import (
     AgendaDay,
     AgendaPatch,
     AgendaRead,
+    AgendaReplacement,
     AgendaUpdateConfig,
     validate_local_interval,
 )
@@ -110,6 +111,67 @@ async def create_item(
     await db.commit()
     await db.refresh(item)
     return await owned_item(db, profile_id, item.id), False
+
+
+async def replace_task_planning(
+    db: AsyncSession, profile_id: UUID, item_id: UUID, payload: AgendaReplacement
+) -> tuple[AgendaItem, bool]:
+    """Archive the old planning and create its replacement in one transaction."""
+    original = await owned_item(db, profile_id, item_id, lock=True)
+    digest = fingerprint(payload, "client_agenda_item_id", replaces=str(item_id))
+    previous = await db.scalar(
+        select(AgendaItem)
+        .where(
+            AgendaItem.profile_id == profile_id,
+            AgendaItem.client_agenda_item_id == payload.client_agenda_item_id,
+        )
+        .options(joinedload(AgendaItem.task))
+    )
+    if previous is not None:
+        if previous.creation_fingerprint != digest:
+            raise ConflictError("client_agenda_item_id was already used with different content")
+        return previous, True
+    actual = original.updated_at
+    if actual.tzinfo is None:
+        actual = actual.replace(tzinfo=UTC)
+    if original.archived_at is not None or actual != payload.expected_updated_at:
+        raise ConflictError("The original planning changed; reload before replacing it")
+    if (
+        original.goal_task_id is None
+        or payload.goal_task_id is None
+        or original.goal_task_id == payload.goal_task_id
+        or payload.source_kind != "goal_task"
+    ):
+        raise AppError(422, "validation_error", "Choose a different goal task")
+    task = await available_task(db, profile_id, payload.goal_task_id)
+    goal_completed = await db.scalar(select(Goal.completed_at).where(Goal.id == task.goal_id))
+    if task.completed_at is not None or goal_completed is not None:
+        raise ConflictError("The target goal or task is completed")
+    active = await db.scalar(
+        select(AgendaItem.id).where(
+            AgendaItem.profile_id == profile_id,
+            AgendaItem.goal_task_id == task.id,
+            AgendaItem.archived_at.is_(None),
+        )
+    )
+    if active is not None:
+        raise ConflictError("The task already has active planning")
+    try:
+        validate_local_interval(
+            payload.scheduled_date, payload.start_time, payload.end_time, payload.time_zone
+        )
+    except ValueError as error:
+        raise AppError(422, "validation_error", "Choose times outside the clock change") from error
+    original.archived_at = datetime.now(UTC)
+    replacement = AgendaItem(
+        profile_id=profile_id,
+        creation_fingerprint=digest,
+        **payload.model_dump(exclude={"expected_updated_at"}),
+    )
+    db.add(replacement)
+    await db.commit()
+    await db.refresh(replacement)
+    return await owned_item(db, profile_id, replacement.id), False
 
 
 async def update_item(

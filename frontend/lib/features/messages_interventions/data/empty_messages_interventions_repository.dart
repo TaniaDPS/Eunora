@@ -22,6 +22,14 @@ class EmptyMessagesInterventionsRepository
   }
 
   @override
+  Future<void> deleteMessage(String messageId) async {
+    final index = _messages.indexWhere((message) => message.id == messageId);
+    if (index < 0) throw StateError('Mensaje no encontrado');
+    _messages.removeAt(index);
+    notifyListeners();
+  }
+
+  @override
   Future<void> setMessageActive({
     required String messageId,
     required bool active,

@@ -541,7 +541,7 @@ extension _HomeDashboardWidgets on _EunoraHomePageState {
     AgendaCategory.wellbeing => const Color(0xFFA9A1F6),
     AgendaCategory.habits => EunoraTokens.teal400,
     AgendaCategory.other => EunoraTokens.neutral400,
-    AgendaCategory.work => EunoraTokens.amber400,
+    AgendaCategory.work => EunoraTokens.teal400,
   };
 
   Widget _at(

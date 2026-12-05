@@ -3,7 +3,7 @@ from typing import Annotated, Literal, Self
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from pydantic import AfterValidator, Field, StrictBool, model_validator
+from pydantic import AfterValidator, AwareDatetime, Field, StrictBool, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
 from app.domain.habits import HabitLabelKind
@@ -76,6 +76,10 @@ class AgendaConfig(ApiSchema):
 
 class AgendaCreate(AgendaConfig):
     client_agenda_item_id: UUID
+
+
+class AgendaReplacement(AgendaCreate):
+    expected_updated_at: AwareDatetime
 
 
 class AgendaUpdateConfig(AgendaConfig):
