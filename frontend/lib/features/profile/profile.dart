@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../../core/theme/eunora_typography.dart';
@@ -8,14 +10,16 @@ import '../analytics/domain/analytics_report.dart';
 import '../../core/usage/usage_capture_controller.dart';
 import '../../core/reminders/local_reminders.dart';
 import '../../core/reminders/reminder_plan.dart';
-import '../../core/reminders/reminder_widgets.dart';
 import '../../core/api/local_content.dart';
-import '../../core/usage/usage_capture_widgets.dart';
 import '../../core/privacy/profile_privacy.dart';
 import 'pages/profile_data_page.dart';
-import 'pages/api_settings_page.dart';
 import '../auth/auth.dart';
 import '../../shared/widgets/eunora_bottom_nav.dart';
+import '../../core/reminders/notification_settings_return.dart';
+import '../intentions/domain/intention_catalog.dart';
+import '../../core/api/api_repositories.dart';
+import '../intentions/pages/mi_intencion_page.dart';
+
 
 // Configuración visual y valores temporales.
 part 'constants/profile_assets.dart';

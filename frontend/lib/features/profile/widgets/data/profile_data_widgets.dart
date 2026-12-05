@@ -24,193 +24,131 @@ class _StatusChip extends StatelessWidget {
   );
 }
 
-class _DataSummaryCard extends StatelessWidget {
-  const _DataSummaryCard();
+class _KnowledgeGroup {
+  const _KnowledgeGroup(
+    this.title,
+    this.icon,
+    this.purpose,
+    this.records, {
+    this.summary,
+  });
+  final String title, icon, purpose;
+  final List<Json> records;
+  final String? summary;
+}
+
+class _KnowledgeRecord extends StatelessWidget {
+  const _KnowledgeRecord({required this.row});
+  final Json row;
+
+  String _date(dynamic value) {
+    final date = DateTime.tryParse('$value')?.toLocal();
+    return date == null
+        ? '$value'
+        : '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+  }
+
+  String _label(dynamic value) => switch (value) {
+    'focus' || 'focus_study' || 'study' || 'enfoque' => 'Estudio y enfoque',
+    'work' => 'Trabajo',
+    'rest' || 'descanso' => 'Descanso',
+    'social' ||
+    'social_media_relationship' ||
+    'social_media' ||
+    'redes' => 'Redes sociales',
+    'organization_goals' || 'organizacion' => 'Organización y objetivos',
+    'wellbeing' ||
+    'emotional_wellbeing' ||
+    'bienestar' => 'Bienestar emocional',
+    'video' => 'Videos',
+    'entertainment' => 'Entretenimiento',
+    'communication' => 'Comunicación',
+    'presence' => 'Estar presente',
+    'self_relationship' => 'Relación contigo',
+    'other' => 'Otra actividad',
+    'unknown' => 'Categoría no identificada',
+    'completed' => 'Completada',
+    'abandoned' => 'Interrumpida',
+    'active' => 'Activo',
+    'calm' => 'Suave',
+    'balanced' => 'Equilibrada',
+    'frequent' => 'Frecuente',
+    true => 'Sí',
+    false => 'No',
+    _ => 'Sin especificar',
+  };
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
-    decoration: BoxDecoration(
-      color: EunoraTokens.blue50,
-      border: Border.all(color: EunoraTokens.blue300),
-      borderRadius: BorderRadius.circular(20),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Text(
-          'Información que puedes registrar',
-          textAlign: TextAlign.center,
-          style: EunoraTypography.sectionTitleStyle.copyWith(
-            color: EunoraTokens.blue700,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'Solo se consideran los datos que decides entregar.',
-          textAlign: TextAlign.center,
-          style: EunoraTypography.captionStyle.copyWith(
-            color: EunoraTokens.muted,
-
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(height: 14),
-        const Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 8,
-          runSpacing: 8,
+  Widget build(BuildContext context) {
+    final kind = row['_kind'];
+    final title =
+        row['title'] as String? ??
+        switch (kind) {
+          'goals' => 'Objetivo sin título local',
+          'habits' => 'Hábito sin título local',
+          'agenda' => 'Actividad sin título local',
+          'focus_sessions' => 'Sesión de enfoque',
+          'wellbeing' => 'Registro de bienestar',
+          'usage_metrics' => 'Registro de uso',
+          'guiding_intentions' => 'Tu intención',
+          'profile' => 'Tu perfil',
+          _ => 'Preferencias de acompañamiento',
+        };
+    final details = <String>[
+      if (row['display_name'] != null) 'Nombre: ${row['display_name']}',
+      if (row['improvement_areas'] is List)
+        'Áreas elegidas: ${(row['improvement_areas'] as List).map(_label).join(', ')}',
+      if (row['area'] != null) 'Área: ${_label(row['area'])}',
+      if (row['suggestion_frequency'] != null)
+        'Frecuencia: ${_label(row['suggestion_frequency'])}',
+      if (row['max_per_24_hours'] != null)
+        'Máximo de sugerencias al día: ${row['max_per_24_hours']}',
+      if (kind == 'goals' || kind == 'habits')
+        row['archived_at'] != null
+            ? 'Archivado'
+            : row['completed_at'] != null
+            ? 'Completado'
+            : row['is_active'] == false
+            ? 'Inactivo'
+            : 'Activo',
+      if (row['scheduled_date'] != null)
+        'Fecha: ${_date(row['scheduled_date'])}',
+      if (row['start_time'] != null)
+        'Horario: ${row['start_time']} – ${row['end_time'] ?? ''}',
+      if (row['recorded_at'] != null) 'Fecha: ${_date(row['recorded_at'])}',
+      if (row['started_at'] != null) 'Inicio: ${_date(row['started_at'])}',
+      if (row['created_at'] != null) 'Registro: ${_date(row['created_at'])}',
+      if (row['mood'] != null) 'Ánimo: ${row['mood']} de 5',
+      if (row['energy'] != null) 'Energía: ${row['energy']} de 5',
+      if (row['location'] != null) '${row['location']}',
+      if (row['category'] != null) 'Actividad: ${_label(row['category'])}',
+      if (row['planned_duration_seconds'] is num)
+        'Tiempo planificado: ${(row['planned_duration_seconds'] as num) ~/ 60} min',
+      if (row['observed_category'] != null)
+        'Categoría de uso: ${_label(row['observed_category'])}',
+      if (row['window_start'] != null) 'Fecha: ${_date(row['window_start'])}',
+      if (row['observed_duration_seconds'] is num)
+        'Tiempo registrado: ${(row['observed_duration_seconds'] as num) ~/ 60} min',
+      if (row['opening_count'] != null) 'Aperturas: ${row['opening_count']}',
+    ];
+    return EunoraProfileCard(
+      child: Padding(
+        padding: const EdgeInsets.all(4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _Tag(label: 'Tiempo en apps'),
-            _Tag(label: 'Enfoque'),
-            _Tag(label: 'Objetivos'),
-            _Tag(label: 'Estado de ánimo'),
-            _Tag(label: 'Energía registrada'),
+            Text(
+              title,
+              style: EunoraTypography.bodyStyle.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 6),
+            for (final detail in details)
+              Text(detail, style: EunoraTypography.secondaryStyle),
           ],
         ),
-      ],
-    ),
-  );
-}
-
-class _Tag extends StatelessWidget {
-  const _Tag({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: Text(
-      label,
-      style: EunoraTypography.captionStyle.copyWith(
-        color: EunoraTokens.blue700,
       ),
-    ),
-  );
-}
-
-class _DataRow extends StatelessWidget {
-  const _DataRow({
-    required this.iconPath,
-    required this.title,
-    required this.subtitle,
-    required this.value,
-  });
-
-  final String iconPath;
-  final String title;
-  final String subtitle;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) => EunoraProfileCard(
-    child: Row(
-      children: [
-        _AssetIcon(path: iconPath, background: EunoraTokens.purple50),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _CardText(title: title, subtitle: subtitle),
-        ),
-        _StatusChip(active: value == 'Usado', label: value),
-      ],
-    ),
-  );
-}
-
-class _ManageDataCard extends StatelessWidget {
-  const _ManageDataCard({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Ink(
-          height: 70,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            border: Border.all(color: EunoraTokens.border),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                alignment: Alignment.center,
-                decoration: const BoxDecoration(
-                  color: EunoraTokens.coral100,
-                  shape: BoxShape.circle,
-                ),
-
-                child: Image.asset(
-                  _trashIcon,
-                  width: 22,
-                  height: 22,
-                  fit: BoxFit.contain,
-                  errorBuilder: (context, error, stackTrace) {
-                    debugPrint('ERROR CARGANDO TRASH: $error');
-
-                    return const Icon(
-                      Icons.delete_outline_rounded,
-                      color: EunoraTokens.coral700,
-                      size: 22,
-                    );
-                  },
-                ),
-              ),
-
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Revisar o eliminar datos',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: EunoraTypography.bodyStyle.copyWith(
-                        color: EunoraTokens.ink,
-
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    SizedBox(height: 4),
-                    Text(
-                      'Tú mantienes el control',
-                      style: EunoraTypography.captionStyle.copyWith(
-                        color: EunoraTokens.muted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'Abrir',
-                style: EunoraTypography.captionStyle.copyWith(
-                  color: EunoraTokens.muted,
-
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
+    );
+  }
 }

@@ -29,6 +29,7 @@ Json reminderPlan({
   required List<Json> days,
   required List<Json> interventions,
   required List<Json> consents,
+  List<Json> goals = const [],
   Json? focus,
   Map<String, int> authorized = const {},
 }) {
@@ -68,8 +69,9 @@ Json reminderPlan({
                 authorized[key] != at.millisecondsSinceEpoch))) {
       return;
     }
-    if (at.isAfter(expires) || quiet(at)) return;
+    if (at.isAfter(expires)) return;
     if (kind == 'intervention' || kind == 'postponed') {
+      if (quiet(at)) return;
       if (paused != null && at.isBefore(paused)) return;
     }
     result[key] = {
@@ -114,6 +116,31 @@ Json reminderPlan({
     return candidates.length == 1 ? candidates.single : null;
   }
 
+  final daily = (choices['daily_reminder_draft'] as Map?)
+      ?.cast<String, dynamic>();
+
+  bool pendingHabit(Json habit) {
+    if (habit['is_active'] == false ||
+        habit['archived_at'] != null ||
+        habit['completed_on_date'] == true) {
+      return false;
+    }
+
+    if (habit['frequency_type'] == 'times_per_week') {
+      final completed = (habit['completed_this_week'] as num?) ?? 0;
+      final target = (habit['target_this_week'] as num?) ?? 0;
+      return target > 0 && completed < target;
+    }
+
+    return true;
+  }
+
+  final hasPendingGoals = goals.any(
+        (goal) =>
+    goal['completed_at'] == null &&
+        goal['archived_at'] == null,
+  );
+
   if (preferences['notifications_enabled'] == true) {
     for (final day in days) {
       if (choices['agenda'] == true) {
@@ -137,7 +164,45 @@ Json reminderPlan({
           );
         }
       }
-      if (choices['habits'] == true) {
+      if (daily != null) {
+        final date = day['date'] as String;
+        final habits = [
+          ...(day['scheduled_habits'] as List? ?? const []),
+          ...(day['unscheduled_habits'] as List? ?? const []),
+          ...(day['flexible_habits'] as List? ?? const []),
+        ].cast<Json>();
+
+        if (daily['habits_enabled'] == true &&
+            habits.any(pendingHabit)) {
+          final at = wall(
+            {
+              'clock': daily['habits_time'] ?? '20:00',
+              'time_zone': zone,
+            },
+            date,
+            'clock',
+          );
+          if (at != null) {
+            add('daily-habits:$date', 'habit', at);
+          }
+        }
+
+        if (daily['goals_enabled'] == true && hasPendingGoals) {
+          final at = wall(
+            {
+              'clock': daily['goals_time'] ?? '19:00',
+              'time_zone': zone,
+            },
+            date,
+            'clock',
+          );
+          if (at != null) {
+            add('daily-goals:$date', 'goal', at);
+          }
+        }
+      }
+
+      if (daily == null && choices['habits'] == true) {
         for (final row
             in (day['scheduled_habits'] as List? ?? []).cast<Json>()) {
           if (row['completed_on_date'] == true ||

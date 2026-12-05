@@ -273,8 +273,100 @@ class _EunoraAccountPageState extends State<EunoraAccountPage> {
     }
   }
 
+  Future<void> _closeAnonymousSession() async {
+    final sessions = widget.api?.sessions;
+    if (_busy || sessions == null || hasAccount) return;
+    final owner = sessions.profileId;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('¿Cerrar sesión sin cuenta?'),
+        content: const Text(
+          'Perderás el acceso a este perfil desde este teléfono. '
+              'Como no tienes una cuenta vinculada, no podrás '
+              'recuperarlo iniciando sesión.\n\n'
+              'Cerrar sesión no borra los datos del servidor. '
+              '\n\nSi quieres borrar tu perfil y sus datos, '
+              'cancela y ve a Perfil > Datos y privacidad > '
+              'Eliminar perfil y datos antes de cerrar sesión. \n\n'
+              'Si comienzas otro perfil, tus datos anteriores '
+              'no se trasladarán.\n\n'
+              'Para conservar el acceso, cancela y crea una '
+              'cuenta antes de cerrar.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Cerrar sesión'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true ||
+        !mounted ||
+        _busy ||
+        hasAccount ||
+        sessions.profileId != owner) {
+      return;
+    }
+
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await sessions.logoutAccount();
+      _userStore.setHasAccount(false);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _error = 'No pudimos confirmar el cierre. Inténtalo nuevamente.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _signOut() async {
     if (_busy) return;
+    final owner = widget.api?.sessions.profileId;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('¿Cerrar sesión?'),
+        content: const Text(
+          'Podrás volver a entrar con tu cuenta. '
+              'Cerrar sesión no elimina tu perfil ni sus datos.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Cerrar sesión'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true ||
+        !mounted ||
+        _busy ||
+        !hasAccount ||
+        widget.api?.sessions.profileId != owner) {
+      return;
+    }
+
     setState(() {
       _busy = true;
       _error = null;
@@ -298,10 +390,14 @@ class _EunoraAccountPageState extends State<EunoraAccountPage> {
   void _showAccountInfo() {
     _showMessage(
       context,
-      'Cuenta opcional',
-      'Una cuenta permite respaldar y sincronizar tu progreso.',
+      '¿Qué cambia al crear una cuenta?',
+      'Podrás recuperar los datos guardados en tu cuenta '
+          'al iniciar sesión en otro dispositivo.\n\n'
+          'Los títulos y notas que solo estén guardados en este '
+          'teléfono no se trasladarán automáticamente.',
     );
   }
+
 
   // Composición visual de la página.
   @override
@@ -345,16 +441,14 @@ class _EunoraAccountPageState extends State<EunoraAccountPage> {
                     : null,
               ),
               if (_error != null) Text(_error!),
-              if (widget.api != null && !hasAccount)
-                TextButton(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) =>
-                          _AnonymousSessionPage(sessions: widget.api!.sessions),
-                    ),
-                  ),
-                  child: const Text('Administrar sesión anónima'),
+              if (widget.api != null && !hasAccount) ...[
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : _closeAnonymousSession,
+                  icon: const Icon(Icons.logout_rounded),
+                  label: Text(_busy ? 'Cerrando sesión…' : 'Cerrar sesión'),
                 ),
+              ],
             ],
           ),
         );

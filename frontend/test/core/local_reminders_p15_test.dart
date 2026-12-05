@@ -230,6 +230,71 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  test('daily reminders respect pending items and their switches', () {
+    Json buildDaily({
+      bool enabled = true,
+      bool completed = false,
+    }) =>
+        reminderPlan(
+          owner: 'server#profile',
+          now: instant,
+          preferences: {
+            ...preferences(),
+            'quiet_start': '00:00:00',
+            'quiet_end': '23:59:00',
+          },
+          choices: {
+            ...reminderDefaults,
+            'agenda': false,
+            'daily_reminder_draft': {
+              'habits_enabled': enabled,
+              'habits_time': '13:00',
+              'goals_enabled': enabled,
+              'goals_time': '14:00',
+            },
+          },
+          days: [
+            {
+              ...day(),
+              'scheduled_habits': [
+                {
+                  'id': 'habit',
+                  'is_active': true,
+                  'completed_on_date': completed,
+                  'scheduled_time': '15:00:00',
+                  'time_zone': 'UTC',
+                },
+              ],
+            },
+          ],
+          goals: [
+            {
+              'id': 'goal-without-tasks',
+              'total_tasks': 0,
+              'completed_at':
+              completed ? instant.toIso8601String() : null,
+            },
+          ],
+          interventions: [],
+          consents: [],
+        );
+
+    final scheduled = items(buildDaily());
+
+    expect(scheduled.map((item) => item['kind']),
+        unorderedEquals(['habit', 'goal']));
+    expect(
+      scheduled.singleWhere((item) => item['kind'] == 'habit')['at_ms'],
+      DateTime.utc(2026, 11, 11, 13).millisecondsSinceEpoch,
+    );
+    expect(
+      scheduled.singleWhere((item) => item['kind'] == 'goal')['at_ms'],
+      DateTime.utc(2026, 11, 11, 14).millisecondsSinceEpoch,
+    );
+    expect(items(buildDaily(enabled: false)), isEmpty);
+    expect(items(buildDaily(completed: true)), isEmpty);
+  });
+
   test('agenda, daily habit, focus and postponement use actual dates and stable IDs', () {
     final value = plan(
       interventions: [
@@ -316,18 +381,47 @@ void main() {
   test(
     'overnight silence, pause and stale consent block intervention delivery',
     () {
-      expect(
-        items(
+      for (final kind in ['focus', 'rest']) {
+        final focus = {
+          'key': 'session:$kind',
+          'kind': kind,
+          'at_ms': instant
+              .add(const Duration(minutes: 30))
+              .millisecondsSinceEpoch,
+        };
+
+        final suggestions = [
+          intervention(),
+          intervention(status: 'postponed'),
+        ];
+
+        final withoutSilence = items(
+          plan(focus: focus, interventions: suggestions),
+        );
+
+        expect(
+          withoutSilence.map((item) => item['kind']),
+          unorderedEquals(['agenda', 'habit', kind, 'intervention', 'postponed']),
+        );
+
+        final withSilence = items(
           plan(
             pref: {
               ...preferences(),
               'quiet_start': '11:00:00',
               'quiet_end': '03:00:00',
             },
+            focus: focus,
+            interventions: suggestions,
           ),
-        ),
-        isEmpty,
-      );
+        );
+
+        expect(
+          withSilence.map((item) => item['kind']),
+          unorderedEquals(['agenda', 'habit', kind]),
+        );
+      }
+
       for (final pref in [
         {
           ...preferences(),

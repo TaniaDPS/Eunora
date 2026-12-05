@@ -18,6 +18,15 @@ import org.json.JSONObject
 import com.example.eunora.focus.FocusOngoingService
 
 class MainActivity : FlutterActivity() {
+    private var reminderChannel: MethodChannel? = null
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.hasExtra("reminder_kind")) {
+            reminderChannel?.invokeMethod("openReminder", null)
+        }
+    }
     private var resumed = false
     private var notificationRequest: MethodChannel.Result? = null
     private var exportRequest: MethodChannel.Result? = null
@@ -72,9 +81,30 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "eunora/reminders").setMethodCallHandler { call, result ->
+        reminderChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "eunora/reminders"
+        )
+        reminderChannel!!.setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
+                    "takeOpen" -> {
+                        val owner = intent.getStringExtra("reminder_owner")
+                        val kind = intent.getStringExtra("reminder_kind")
+                        intent.removeExtra("reminder_owner")
+                        intent.removeExtra("reminder_kind")
+
+                        val expectedOwner = call.argument<String>("owner")
+                        if (
+                            owner != null &&
+                            owner == expectedOwner &&
+                            kind in setOf("agenda", "habit", "goal")
+                        ) {
+                            result.success(mapOf("kind" to kind))
+                        } else {
+                            result.success(emptyMap<String, String>())
+                        }
+                    }
                     "status" -> result.success(reminders.status())
                     "authorized" -> result.success(mapOf("items" to reminders.authorized(call.argument<String>("owner")!!)))
                     "clear" -> { reminders.clear(); result.success(null) }
@@ -131,6 +161,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        reminderChannel?.setMethodCallHandler(null)
+        reminderChannel = null
         UsageCaptureRuntime.get(this).onConfirmationNeeded = null
         super.cleanUpFlutterEngine(flutterEngine)
     }

@@ -29,7 +29,6 @@ class _EunoraPrivacyPageState extends State<EunoraPrivacyPage>
   // Estado local de los permisos.
   late bool usagePermission;
   bool notificationsPermission = _ProfileDefaults.notificationsPermission;
-  bool calendarPermission = _ProfileDefaults.calendarPermission;
   bool _busy = false;
   String? _error;
   List<Json> _consents = [];
@@ -45,7 +44,6 @@ class _EunoraPrivacyPageState extends State<EunoraPrivacyPage>
     if (_api) {
       usagePermission = false;
       notificationsPermission = false;
-      calendarPermission = false;
       _load();
     }
   }
@@ -121,28 +119,6 @@ class _EunoraPrivacyPageState extends State<EunoraPrivacyPage>
   }
 
   Future<void> _setConsent(Json state, bool granted) async {
-    if (granted) {
-      final accepted = await showDialog<bool>(
-        context: context,
-        builder: (c) => AlertDialog(
-          title: const Text('¿Confirmar este consentimiento?'),
-          content: const Text(
-            'Es opcional e independiente de los permisos de Android. Revisa el aviso en el icono de información antes de aceptar.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('Aceptar'),
-            ),
-          ],
-        ),
-      );
-      if (accepted != true || !mounted) return;
-    }
     await _run(() async {
       final processing = state['consent_type'] == 'usage_metrics_processing';
       Object? captureFailure;
@@ -168,17 +144,6 @@ class _EunoraPrivacyPageState extends State<EunoraPrivacyPage>
     });
   }
 
-  void _openData() {
-    Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => EunoraProfileDataPage(
-          privacy: widget.privacy!,
-          onTabSelected: widget.onTabSelected,
-        ),
-      ),
-    );
-  }
-
   // Acciones del usuario.
   Future<void> _setUsagePermission(bool value) async {
     if (_api) {
@@ -200,71 +165,50 @@ class _EunoraPrivacyPageState extends State<EunoraPrivacyPage>
   Future<void> _setNotificationsPermission(bool value) async {
     if (_api) {
       await _run(() async {
-        await widget.reminders!.platform.openSettings();
+        final api = widget.settings!.api;
+        final owner = await api.sessions.localProfileId();
+
+        if (owner == null) {
+          throw const ApiException(
+            null,
+            'No pudimos confirmar tu perfil.',
+          );
+        }
+
+        await NotificationSettingsReturn.open(
+          baseUrl: api.transport.baseUrl,
+          target: 'profile',
+          profileId: owner,
+          platform: widget.reminders!.platform,
+        );
+
+        if (!mounted || await api.sessions.localProfileId() != owner) {
+          return;
+        }
+
         await widget.reminders?.refresh();
       });
       return;
     }
+
     final accepted =
         !value ||
-        await _requestSimulatedPermission(
-          context,
-          title: 'Permitir notificaciones',
-          text:
+            await _requestSimulatedPermission(
+              context,
+              title: 'Permitir notificaciones',
+              text:
               'Eunora podrá mostrar pausas y recordatorios que tú configures.',
-        );
+            );
+
     if (!accepted || !mounted) return;
     setState(() => notificationsPermission = value);
   }
 
-  Future<void> _setCalendarPermission(bool value) async {
-    final accepted =
-        !value ||
-        await _requestSimulatedPermission(
-          context,
-          title: 'Permitir calendario',
-          text: 'Eunora usará horarios para ayudarte a planificar, sin modificar eventos sin tu confirmación.',
-        );
-    if (!accepted || !mounted) return;
-    setState(() => calendarPermission = value);
-  }
-
-  Future<void> _confirmDelete(BuildContext context) async {
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('¿Eliminar datos locales?'),
-        content: const Text(
-          'Esta acción quitará los datos guardados en este dispositivo.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            style: FilledButton.styleFrom(
-              backgroundColor: EunoraTokens.attention,
-            ),
-            child: const Text('Eliminar'),
-          ),
-        ],
-      ),
-    );
-    if (result == true && context.mounted) {
-      await _showMessage(
-        context,
-        'Datos eliminados',
-        'La acción está simulada y queda preparada para el backend.',
-      );
-    }
-  }
 
   // Composición visual de la página.
   @override
   Widget build(BuildContext context) => EunoraProfileSubpage(
-    title: 'Privacidad y permisos',
+    title: 'Permisos',
     subtitle: 'Tú decides qué permisos conceder y qué datos compartir.',
     onTabSelected: widget.onTabSelected,
     child: Column(
@@ -274,7 +218,6 @@ class _EunoraPrivacyPageState extends State<EunoraPrivacyPage>
         _PermissionsCard(
           usagePermission: usagePermission,
           notificationsPermission: notificationsPermission,
-          calendarPermission: calendarPermission,
           apiMode: _api,
           usageStatus: _api
               ? _usage['permission'] as String? ?? 'checking'
@@ -296,19 +239,21 @@ class _EunoraPrivacyPageState extends State<EunoraPrivacyPage>
                       _notifications['permission'] == 'unsupported')
               ? null
               : _setNotificationsPermission,
-          onCalendarChanged: _api ? null : _setCalendarPermission,
         ),
         if (_api) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: 24),
           const _SectionTitle('Datos que quieres compartir'),
+          const SizedBox(height: 8),
           const Text(
-            'Elige qué datos puede procesar Eunora. El permiso de Android por sí solo no autoriza el envío de datos.',
+            'Opcionales. Puedes cambiarlos cuando quieras. Los permisos del teléfono no autorizan compartir estos datos.',
           ),
+          const SizedBox(height: 16),
           for (final state in _consents.where(
             (s) => s['consent_type'] != 'privacy_notice',
           ))
             EunoraProfileConsentRow(
               state: state,
+              profilePresentation: true,
               value: state['is_active'] == true,
               onChanged: _busy || _error != null
                   ? null
@@ -316,83 +261,6 @@ class _EunoraPrivacyPageState extends State<EunoraPrivacyPage>
             ),
         ],
         const SizedBox(height: 12),
-        const _SectionTitle('Control de tus datos'),
-        const SizedBox(height: 8),
-        _ControlRow(
-          iconPath: _pauseIcon,
-          iconColor: const Color(0xFFD5A638),
-          title: 'Pausar recolección',
-          subtitle: 'Detén temporalmente el registro',
-          actionLabel: _api && _usage['paused'] == true ? 'Reanudar' : 'Pausar',
-          onTap: _api
-              ? (_busy ||
-                        widget.usageCapture == null ||
-                        _usage['permission'] == 'unsupported'
-                    ? null
-                    : () => _run(
-                        _usage['paused'] == true
-                            ? widget.usageCapture!.resume
-                            : widget.usageCapture!.pause,
-                      ))
-              : () => _showMessage(
-                  context,
-                  'Pausar recolección',
-                  'El registro se puede detener temporalmente cuando lo necesites.',
-                ),
-        ),
-        _ControlRow(
-          iconPath: _downloadIcon,
-          iconColor: const Color(0xFF6EA9BF),
-          title: 'Descargar una copia',
-          subtitle: 'Lleva tus datos contigo',
-          actionLabel: 'Exportar',
-          onTap: _api
-              ? (_busy || widget.privacy == null ? null : _openData)
-              : () => _showMessage(
-                  context,
-                  'Descargar mis datos',
-                  'La acción quedará conectada al endpoint de datos de perfil.',
-                ),
-        ),
-        _ControlRow(
-          iconPath: _trashIcon,
-          iconColor: const Color(0xFFB56E78),
-          title: _api
-              ? 'Eliminar perfil y datos'
-              : 'Borrar datos del dispositivo',
-          subtitle: _api
-              ? 'Revisa y confirma antes de borrar'
-              : 'Elimina tu historial local',
-          actionLabel: 'Borrar',
-          danger: true,
-          onTap: _api
-              ? (_busy || widget.privacy == null ? null : _openData)
-              : () => _confirmDelete(context),
-        ),
-        if (_api && widget.usageCapture != null)
-          TextButton.icon(
-            icon: const Icon(Icons.info_outline),
-            label: const Text('Información sobre la captura'),
-            onPressed: () => showDialog<void>(
-              context: context,
-              builder: (c) => AlertDialog(
-                title: const Text('Captura durante el foco'),
-                content: SizedBox(
-                  width: 400,
-                  child: SingleChildScrollView(
-                    child: UsageCapturePanel(controller: widget.usageCapture!),
-                  ),
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(c),
-                    child: const Text('Cerrar'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        const SizedBox(height: 10),
         const EunoraProfileInfoCard(
           iconPath: _sparklesIcon,
           title: 'Eunora no lee el contenido',

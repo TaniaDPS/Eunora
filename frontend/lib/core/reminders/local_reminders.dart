@@ -200,8 +200,30 @@ class LocalReminders extends ChangeNotifier {
       ) as List).cast<Json>();
       final days = <Json>[];
       final interventions = <Json>[];
+      final goals = <Json>[];
+      final configured = {...reminderDefaults, ...local};
+      final daily = (configured['daily_reminder_draft'] as Map?)
+          ?.cast<String, dynamic>();
       if (preferences['notifications_enabled'] == true &&
           access['permission'] == 'granted') {
+            if (daily?['goals_enabled'] == true) {
+              for (var offset = 0; ; offset += 100) {
+                final page = (await api.request(
+                  'GET',
+                  'goals?state=active&limit=100&offset=$offset',
+                  expectedProfileId: profile,
+                ) as List).cast<Json>();
+
+                goals.addAll(page);
+                if (page.length < 100) break;
+                if (offset >= 900) {
+                  throw const FormatException(
+                    'Goal list too large to schedule safely',
+                  );
+                }
+              }
+            }
+
         final from = localDate(current.subtract(const Duration(days: 1)));
         final to = localDate(current.add(const Duration(days: 2)));
         for (var offset = 0; ; offset += 100) {
@@ -242,7 +264,6 @@ class LocalReminders extends ChangeNotifier {
           api.sessions.canStartNew) {
         return;
       }
-      final configured = {...reminderDefaults, ...local};
       final owner = '${api.transport.baseUrl}#$profile';
       var authorized = <String, int>{};
       await _native(() async {
@@ -256,6 +277,7 @@ class LocalReminders extends ChangeNotifier {
         preferences: preferences,
         choices: configured,
         days: days,
+        goals: goals,
         interventions: interventions,
         consents: consents,
         focus: focus.reminder,

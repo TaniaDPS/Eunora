@@ -16,27 +16,158 @@ import '../features/profile/profile.dart';
 import '../features/wellbeing/wellbeing.dart';
 import 'app_dependencies.dart';
 import '../core/api/operations_page.dart';
+import '../core/api/api_settings.dart';
+import '../core/reminders/android_reminders.dart';
+
 
 /// Controlador de navegación entre Inicio, Enfoque y Analítica.
 /// Las rutas secundarias se cierran antes de cambiar de pestaña para evitar
 /// que una pantalla hija permanezca encima de la sección seleccionada.
 class EunoraShell extends StatefulWidget {
-  const EunoraShell({super.key, required this.dependencies});
+  const EunoraShell({
+    super.key,
+    required this.dependencies,
+    this.returnToPermissions = false,
+    this.onNotificationReturnConsumed,
+  });
 
   final AppDependencies dependencies;
+  final bool returnToPermissions;
+  final VoidCallback? onNotificationReturnConsumed;
+
 
   @override
   State<EunoraShell> createState() => _EunoraShellState();
 }
 
-class _EunoraShellState extends State<EunoraShell> {
+class _EunoraShellState extends State<EunoraShell>
+    with WidgetsBindingObserver {
   int _selectedIndex = 0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+
+    AndroidReminders.channel.setMethodCallHandler((call) async {
+      if (call.method == 'openReminder') {
+        await _openReminderDestination();
+      }
+    });
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _openReminderDestination();
+    });
     _loadWellbeing();
+
+    if (widget.returnToPermissions) {
+      _selectedIndex = 3;
+
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+
+        final dependencies = widget.dependencies;
+        final api = dependencies.api;
+        widget.onNotificationReturnConsumed?.call();
+
+        if (api == null) return;
+
+        Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => EunoraPrivacyPage(
+              usagePermission: false,
+              onUsagePermissionChanged: (_) {},
+              settings: ApiSettings(api),
+              usageCapture: dependencies.usageCapture,
+              reminders: dependencies.reminders,
+              privacy: dependencies.privacy,
+              onTabSelected: _selectTab,
+            ),
+          ),
+        );
+      });
+    }
   }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    AndroidReminders.channel.setMethodCallHandler(null);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _openReminderDestination();
+    }
+  }
+
+  Future<void> _openReminderDestination() async {
+    final api = widget.dependencies.api;
+    final reminders = widget.dependencies.reminders;
+    if (api == null || reminders == null || !mounted) return;
+
+    try {
+      final profile = await api.sessions.localProfileId();
+      if (!mounted || profile == null || api.sessions.canStartNew) {
+        return;
+      }
+
+      final result = await reminders.platform.invoke('takeOpen', {
+        'owner': '${api.transport.baseUrl}#$profile',
+      });
+
+      if (!mounted ||
+          await api.sessions.localProfileId() != profile ||
+          api.sessions.canStartNew) {
+        return;
+      }
+      if (!mounted) return;
+
+      final kind = result['kind'];
+      if (kind != 'agenda' && kind != 'habit' && kind != 'goal') {
+        return;
+      }
+
+      _selectTab(kind == 'agenda' ? 0 : 2);
+
+      if (kind == 'agenda') {
+        await _openAgenda();
+      } else if (kind == 'habit') {
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (pageContext) => EunoraMisHabitosPage(
+              repository: widget.dependencies.habitRepository,
+              goalsRepository: widget.dependencies.goalsRepository,
+              onTabSelected: _selectTab,
+              onBack: () => Navigator.of(pageContext).pop(),
+            ),
+          ),
+        );
+      } else {
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => EunoraAnalyticsGoalsPage(
+              repository: widget.dependencies.goalsRepository,
+              homeRepository: widget.dependencies.homeRepository,
+              onTabSelected: _selectTab,
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'No pudimos abrir el recordatorio. Inténtalo desde Inicio.',
+          ),
+        ),
+      );
+    }
+  }
+
 
   Future<void> _loadWellbeing() async {
     if (!widget.dependencies.moodEnergyStore.persistent) return;

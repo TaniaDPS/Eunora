@@ -366,7 +366,12 @@ class _AccountContent extends StatelessWidget {
                   ),
                   SizedBox(height: 4),
                   Text(
-                    'Tu correo no es obligatorio. Puedes seguir usando Eunora sin registrarte.',
+                    hasAccount
+                        ? 'Puedes recuperar los datos guardados en tu cuenta '
+                        'al iniciar sesión en otro dispositivo. Los títulos '
+                        'y notas locales permanecen en este teléfono.'
+                        : 'Tu correo no es obligatorio. Puedes seguir usando '
+                        'Eunora sin registrarte.',
                     style: EunoraTypography.captionStyle.copyWith(
                       color: EunoraTokens.muted,
                     ),
@@ -381,7 +386,8 @@ class _AccountContent extends StatelessWidget {
       const SizedBox(height: 14),
 
       // Enlace inferior sin borde redondeado.
-      InkWell(
+      if (!hasAccount)
+        InkWell(
         borderRadius: BorderRadius.circular(8),
         onTap: onShowAccountInfo,
         child: Padding(

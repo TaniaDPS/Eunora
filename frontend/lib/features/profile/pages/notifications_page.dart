@@ -6,11 +6,13 @@ class EunoraNotificationsPage extends StatefulWidget {
     this.onTabSelected,
     this.settings,
     this.reminders,
+    this.onOpenPermissions,
   });
 
   final ValueChanged<int>? onTabSelected;
   final ApiSettings? settings;
   final LocalReminders? reminders;
+  final Future<void> Function()? onOpenPermissions;
 
   @override
   State<EunoraNotificationsPage> createState() =>
@@ -19,342 +21,454 @@ class EunoraNotificationsPage extends StatefulWidget {
 
 class _EunoraNotificationsPageState extends State<EunoraNotificationsPage>
     with WidgetsBindingObserver {
-  // Estado local de las preferencias.
-  bool enabled = _ProfileDefaults.notificationsEnabled;
-  bool interventions = _ProfileDefaults.interventionNotifications;
-  bool habits = _ProfileDefaults.habitNotifications;
-  bool weeklySummary = _ProfileDefaults.weeklySummaryNotifications;
-  bool silentHours = _ProfileDefaults.silentHoursEnabled;
-  TimeOfDay silentFrom = const TimeOfDay(
-    hour: _ProfileDefaults.silentFromHour,
-    minute: 0,
-  );
-  TimeOfDay silentUntil = const TimeOfDay(
-    hour: _ProfileDefaults.silentUntilHour,
-    minute: 0,
-  );
-
+  Json _choices = {...reminderDefaults};
+  Json _access = {'permission': 'checking'};
+  Json _preferences = {};
   bool _busy = false;
+  bool _ready = false;
+  String? _owner;
   String? _error;
-  Json _choices = {}, _access = {};
-  bool get _api => widget.settings != null;
-  bool get _available =>
-      widget.reminders != null && _access['permission'] != 'unsupported';
-  bool _channel(String name) => (_access['channels'] as Map?)?[name] != false;
+  int _generation = 0;
+
+  bool get _editable =>
+      _ready &&
+          !_busy &&
+          widget.settings != null &&
+          widget.reminders != null;
+
+  Json get _daily => {
+    'version': 1,
+    'habits_enabled': false,
+    'habits_time': '20:00',
+    'goals_enabled': false,
+    'goals_time': '19:00',
+    ...?(_choices['daily_reminder_draft'] as Map?)?.cast<String, dynamic>(),
+  };
+
+  bool get _quiet =>
+      _preferences['quiet_start'] != null &&
+          _preferences['quiet_end'] != null;
+
+  String _clock(Object? value, String fallback) {
+    final text = value is String ? value : fallback;
+    return text.length >= 5 ? text.substring(0, 5) : fallback;
+  }
+
+  TimeOfDay _time(String value) {
+    final parts = value.split(':');
+    return TimeOfDay(
+      hour: int.parse(parts[0]),
+      minute: int.parse(parts[1]),
+    );
+  }
+
+  String _encode(TimeOfDay value) =>
+      '${value.hour.toString().padLeft(2, '0')}:'
+          '${value.minute.toString().padLeft(2, '0')}';
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (_api) {
-      enabled = interventions = habits = weeklySummary = silentHours = false;
-      _load();
-    }
+    widget.settings?.api.sessions.addListener(_sessionChanged);
+    _load();
   }
 
   @override
   void dispose() {
+    _generation++;
     WidgetsBinding.instance.removeObserver(this);
+    widget.settings?.api.sessions.removeListener(_sessionChanged);
     super.dispose();
+  }
+
+  void _sessionChanged() {
+    _generation++;
+    if (!mounted) return;
+    setState(() {
+      _ready = false;
+      _owner = null;
+      _choices = {...reminderDefaults};
+      _preferences = {};
+    });
+    _load();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (_api && state == AppLifecycleState.resumed && !_busy) _load();
+    if (state == AppLifecycleState.resumed && !_busy) _load();
   }
 
   Future<void> _load() async {
+    final generation = ++_generation;
     setState(() {
       _busy = true;
+      _ready = false;
       _error = null;
     });
+
     try {
-      final preferences = await widget.settings!.preferences();
-      final choices = await LocalContent(widget.settings!.api)
-          .read('reminders', 'settings');
-      final access =
-          await widget.reminders?.platform.status() ??
+      final access = await widget.reminders?.platform.status() ??
           {'permission': 'unsupported'};
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
+      setState(() => _access = access);
+
+      final settings = widget.settings;
+      if (settings == null || widget.reminders == null) {
+        throw StateError('No settings connection');
+      }
+
+      final owner = await settings.api.sessions.localProfileId();
+      if (owner == null || settings.api.sessions.canStartNew) {
+        throw StateError('No active profile');
+      }
+
+      final choices = await LocalContent(settings.api)
+          .read('reminders', 'settings');
+      final preferences = await settings.preferences();
+
+      if (!mounted || generation != _generation) return;
+      if (await settings.api.sessions.localProfileId() != owner) return;
+      if (!mounted || generation != _generation) return;
+
       setState(() {
+        _owner = owner;
         _choices = {...reminderDefaults, ...choices};
-        _access = access;
-        _error = widget.reminders?.error;
-        enabled =
-            preferences['notifications_enabled'] == true &&
-            access['permission'] == 'granted' &&
-            _error == null;
-        interventions =
-            (_choices['interventions'] == true ||
-                _choices['postponed'] == true) &&
-            _channel('intervention');
-        habits =
-            (_choices['habits'] == true || _choices['agenda'] == true) &&
-            _channel('agenda');
-        weeklySummary = false;
-        silentHours =
-            preferences['quiet_start'] != null &&
-            preferences['quiet_end'] != null;
-        if (silentHours) {
-          TimeOfDay clock(String value) => TimeOfDay(
-            hour: int.parse(value.split(':')[0]),
-            minute: int.parse(value.split(':')[1]),
-          );
-          silentFrom = clock(preferences['quiet_start'] as String);
-          silentUntil = clock(preferences['quiet_end'] as String);
-        }
+        _preferences = preferences;
+        _ready = true;
       });
-    } catch (error) {
-      if (mounted) {
+    } catch (_) {
+      if (mounted && generation == _generation) {
         setState(() {
-          enabled = false;
-          _error = _settingsError(error);
+          _error = 'No pudimos cargar tus ajustes. Inténtalo nuevamente.';
         });
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && generation == _generation) {
+        setState(() => _busy = false);
+      }
     }
   }
 
-  Future<void> _retry() async {
-    if (_busy) return;
-    await _commit(() async {
-      await widget.reminders?.refresh();
-    });
-  }
-
   Future<void> _commit(Future<void> Function() action) async {
+    if (!_editable) return;
+    final owner = _owner;
     setState(() {
       _busy = true;
       _error = null;
     });
-    Object? failure;
+
+    String? failure;
     try {
+      final sessions = widget.settings!.api.sessions;
+      if (owner == null ||
+          await sessions.localProfileId() != owner ||
+          sessions.canStartNew) {
+        throw StateError('Profile changed');
+      }
       await action();
-    } catch (error) {
-      failure = error;
+    } catch (_) {
+      failure = 'No pudimos confirmar el cambio. Revisa el estado e inténtalo otra vez.';
     }
+
     if (!mounted) return;
     await _load();
-    if (mounted && failure != null) {
-      setState(() => _error = _settingsError(failure!));
+    if (mounted && _owner == owner && failure != null) {
+      setState(() => _error = failure);
     }
   }
 
-  Future<void> _preferences(Json changes) => _commit(() async {
-    await widget.settings!.updatePreferences(changes);
-    await widget.reminders?.refresh();
+  Future<void> _saveChoices(Json changes) => _commit(() async {
+    await widget.reminders!.saveChoices({..._choices, ...changes});
   });
 
-  Future<void> _choicesChanged(Json changes) =>
-      _commit(() => widget.reminders!.saveChoices({..._choices, ...changes}));
+  Future<void> _saveDaily(Json changes) => _commit(() async {
+    final daily = {..._daily, ...changes};
 
-  Future<void> _details() async {
-    await showDialog<void>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Opciones de avisos'),
-        content: SizedBox(
-          width: 400,
-          child: SingleChildScrollView(
-            child: ReminderControls(
-              controller: widget.reminders!,
-              enabled: !_busy,
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c),
-            child: const Text('Cerrar'),
-          ),
-        ],
-      ),
-    );
+    if ((daily['habits_enabled'] == true ||
+        daily['goals_enabled'] == true) &&
+        _preferences['notifications_enabled'] != true) {
+      await widget.settings!.updatePreferences({
+        'notifications_enabled': true,
+      });
+    }
+
+    await widget.reminders!.saveChoices({
+      ..._choices,
+      'habits': false,
+      'daily_reminder_draft': daily,
+    });
+  });
+
+
+  Future<void> _toggleScheduled(String key, bool value) =>
+      _commit(() async {
+        await widget.reminders!.saveChoices({..._choices, key: value});
+        if (value && _preferences['notifications_enabled'] != true) {
+          await widget.settings!.updatePreferences({
+            'notifications_enabled': true,
+          });
+          await widget.reminders!.refresh();
+        }
+      });
+
+  Future<void> _openSettings() async {
+    final open = widget.onOpenPermissions;
+    if (_busy || open == null) return;
+
+    await open();
     if (mounted) await _load();
   }
 
-  Future<void> _silentChanged(bool value) async {
-    if (!_api) {
-      setState(() => silentHours = value);
-      return;
-    }
-    if (value) {
-      await _chooseSilentHours();
-    } else {
-      await _preferences({'quiet_start': null, 'quiet_end': null});
-    }
-  }
-
-  // Acciones del usuario.
-  Future<void> _setNotificationsEnabled(bool value) async {
-    if (_api) {
-      await _commit(() async {
-        if (value) {
-          final access = await widget.reminders!.platform.requestPermission();
-          if (access['permission'] != 'granted') {
-            throw const ApiException(null, 'Permission denied');
-          }
-        }
-        await widget.settings!.updatePreferences({
-          'notifications_enabled': value,
-        });
-        await widget.reminders?.refresh();
-      });
-      return;
-    }
-    if (!value) {
-      setState(() => enabled = false);
-      return;
-    }
-    final allowed = await _requestSimulatedPermission(
-      context,
-      title: 'Permitir notificaciones',
-      text: 'Eunora usará avisos solo para los recordatorios que elijas. Este permiso está simulado por ahora.',
+  Future<void> _chooseLead() async {
+    final selected = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                '¿Cuándo recordar la actividad?',
+                style: EunoraTypography.cardTitleStyle,
+              ),
+            ),
+            for (final minutes in [0, 5, 10, 15, 30, 60])
+              ListTile(
+                title: Text(
+                  minutes == 0
+                      ? 'Al comenzar'
+                      : '$minutes minutos antes',
+                ),
+                trailing: _choices['lead_minutes'] == minutes
+                    ? const Icon(Icons.check, color: EunoraTokens.brandTeal)
+                    : null,
+                onTap: () => Navigator.pop(sheetContext, minutes),
+              ),
+          ],
+        ),
+      ),
     );
-    if (allowed && mounted) setState(() => enabled = true);
+    if (selected != null && mounted) {
+      await _saveChoices({'lead_minutes': selected});
+    }
   }
 
-  Future<void> _chooseSilentHours() async {
+  Future<void> _chooseDailyTime(String kind) async {
+    final selected = await showTimePicker(
+      context: context,
+      initialTime: _time(_daily['${kind}_time'] as String),
+      helpText: kind == 'habits'
+          ? 'Hora del recordatorio de hábitos'
+          : 'Hora del recordatorio de objetivos',
+    );
+    if (selected != null && mounted) {
+      await _saveDaily({'${kind}_time': _encode(selected)});
+    }
+  }
+
+  Future<void> _chooseQuiet() async {
     final from = await showTimePicker(
       context: context,
-      initialTime: silentFrom,
-      helpText: 'Comenzar silencio',
+      initialTime: _time(_clock(_preferences['quiet_start'], '22:00')),
+      helpText: 'Dejar de recibir sugerencias desde',
     );
     if (from == null || !mounted) return;
+
     final until = await showTimePicker(
       context: context,
-      initialTime: silentUntil,
-      helpText: 'Finalizar silencio',
+      initialTime: _time(_clock(_preferences['quiet_end'], '08:00')),
+      helpText: 'Volver a recibir sugerencias desde',
     );
     if (until == null || !mounted) return;
-    if (_api) {
-      String clock(TimeOfDay value) =>
-          '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}:00';
-      await _preferences({
-        'quiet_start': clock(from),
-        'quiet_end': clock(until),
-      });
+
+    if (from == until) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Elige una hora de inicio y otra de término.')),
+      );
       return;
     }
-    setState(() {
-      silentFrom = from;
-      silentUntil = until;
-      silentHours = true;
+
+    await _commit(() async {
+      await widget.settings!.updatePreferences({
+        'quiet_start': '${_encode(from)}:00',
+        'quiet_end': '${_encode(until)}:00',
+      });
+      await widget.reminders!.refresh();
     });
   }
 
-  // Composición visual de la página.
-  @override
-  Widget build(BuildContext context) => EunoraProfileSubpage(
-    title: 'Notificaciones',
-    subtitle: 'Recordatorios y pausas suaves.',
-    onTabSelected: widget.onTabSelected,
+  Future<void> _toggleQuiet(bool value) async {
+    if (value) {
+      await _chooseQuiet();
+    } else {
+      await _commit(() async {
+        await widget.settings!.updatePreferences({
+          'quiet_start': null,
+          'quiet_end': null,
+        });
+        await widget.reminders!.refresh();
+      });
+    }
+  }
+
+  Widget _heading(String title, [String? subtitle]) => Padding(
+    padding: const EdgeInsets.only(top: 24, bottom: 12),
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (_api)
-          _SettingsFeedback(busy: _busy, error: _error, onRetry: _retry),
-        _MasterPreference(
-          iconPath: _notificationIcon,
-          title: 'Permitir notificaciones',
-          value: enabled,
-          onChanged: _api && (_busy || _error != null || !_available)
-              ? null
-              : _setNotificationsEnabled,
-        ),
-        if (_api && _available && _access['permission'] != 'granted')
-          Text(
-            'Permiso de Android pendiente o denegado. Activa el control para solicitarlo.',
-            style: EunoraTypography.captionStyle,
-          ),
-        if (_api && _available)
-          TextButton(
-            onPressed: _busy
-                ? null
-                : () => _commit(widget.reminders!.platform.openSettings),
-            child: const Text('Ajustes de Android'),
-          ),
-        if (_api && !_available)
-          Text(
-            'Avisos disponibles en Android.',
-            style: EunoraTypography.captionStyle,
-          ),
-        const SizedBox(height: 18),
-        const _SectionTitle('Qué quieres recibir'),
-        const SizedBox(height: 8),
-        EunoraProfileToggleRow(
-          iconPath: _lotusIcon,
-          title: 'Intervenciones',
-          subtitle: _api && !_channel('intervention')
-              ? 'Canal desactivado en Android'
-              : 'Pausas cuando podrían ayudarte',
-          value: interventions && enabled,
-          onChanged: _api
-              ? (_busy ||
-                        _error != null ||
-                        !enabled ||
-                        !_channel('intervention')
-                    ? null
-                    : (value) => _choicesChanged({
-                        'interventions': value,
-                        'postponed': value,
-                      }))
-              : (value) => setState(() => interventions = value),
-        ),
-        EunoraProfileToggleRow(
-          iconPath: _habitIcon,
-          title: 'Hábitos y actividades',
-          subtitle: 'Avisos de lo que elegiste hacer',
-          value: habits && enabled,
-          onChanged: _api
-              ? (_busy || _error != null || !enabled || !_channel('agenda')
-                    ? null
-                    : (value) =>
-                          _choicesChanged({'habits': value, 'agenda': value}))
-              : (value) => setState(() => habits = value),
-        ),
-        EunoraProfileToggleRow(
-          iconPath: _analyticIcon,
-          title: 'Resumen semanal',
-          subtitle: _api ? 'Aún no disponible' : 'Un vistazo a tus avances',
-          value: weeklySummary && enabled,
-          onChanged: _api
-              ? null
-              : (value) => setState(() => weeklySummary = value),
-        ),
-        const SizedBox(height: 10),
-        const _SectionTitle('Momentos de silencio'),
-        const SizedBox(height: 8),
-        _SilentHoursRow(
-          iconPath: _moonIcon,
-          subtitle: silentHours
-              ? '${silentFrom.format(context)} a ${silentUntil.format(context)}'
-              : 'Desactivado',
-          value: silentHours && (_api || enabled),
-          onChanged: (_api || enabled) && !_busy && _error == null
-              ? _silentChanged
-              : null,
-          onEdit: (_api || enabled) && !_busy && _error == null
-              ? _chooseSilentHours
-              : null,
-        ),
-        const SizedBox(height: 12),
-        if (_api && widget.reminders != null)
-          TextButton.icon(
-            onPressed: _busy ? null : _details,
-            icon: const Icon(Icons.info_outline),
-            label: const Text('Permisos y opciones de avisos'),
-          ),
-        EunoraProfileInfoCard(
-          iconPath: _alertIcon,
-          text: 'Eunora no enviará avisos fuera de lo que elijas.',
-          textAlign: TextAlign.center,
-          color: EunoraTokens.purple50,
-          borderColor: EunoraTokens.purple300,
-          iconBackground: Colors.white,
-        ),
+        Text(title, style: EunoraTypography.sectionTitleStyle),
+        if (subtitle != null) ...[
+          const SizedBox(height: 8),
+          Text(subtitle, style: EunoraTypography.secondaryStyle),
+        ],
       ],
     ),
   );
+
+  Widget _row({
+    required String title,
+    required String subtitle,
+    required String icon,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+    VoidCallback? onTap,
+  }) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        side: const BorderSide(color: EunoraTokens.border),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: _editable ? onTap : null,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+          child: Row(
+            children: [
+              _AssetIcon(path: icon, background: EunoraTokens.purple50),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: EunoraTypography.cardTitleStyle),
+                    const SizedBox(height: 7),
+                    Text(subtitle, style: EunoraTypography.secondaryStyle),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Switch(
+                value: value,
+                activeTrackColor: EunoraTokens.brandTeal,
+                onChanged: _editable ? onChanged : null,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final lead = _choices['lead_minutes'] as int;
+    return EunoraProfileSubpage(
+      title: 'Notificaciones',
+      subtitle: 'Elige qué avisos quieres recibir.',
+      onTabSelected: widget.onTabSelected,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SettingsFeedback(busy: _busy, error: _error, onRetry: _load),
+          _PermissionItem(
+            title: 'Permiso del teléfono',
+            subtitle: 'Android decide si Eunora puede mostrar notificaciones.',
+            iconPath: _notificationIcon,
+            background: EunoraTokens.purple50,
+            border: EunoraTokens.purple300,
+            iconColor: EunoraTokens.brandPurple,
+            nativeStatus: _access['permission'] as String? ?? 'unknown',
+            onTap: _busy || widget.onOpenPermissions == null
+                ? null
+                : _openSettings,
+
+          ),
+          if (_access['permission'] == 'denied') ...[
+            const SizedBox(height: 12),
+            const Text(
+              'Tus horarios se conservan. Para recibir avisos, '
+                  'permite las notificaciones en los ajustes del teléfono.',
+              style: EunoraTypography.secondaryStyle,
+            ),
+          ],
+          _heading(
+            'Recordatorios que programas',
+            'Toca una opción para cambiar su horario.',
+          ),
+          _row(
+            title: 'Agenda',
+            subtitle: lead == 0
+                ? 'Al comenzar una actividad con horario'
+                : '$lead minutos antes de una actividad',
+            icon: _calendarIcon,
+            value: _choices['agenda'] == true,
+            onChanged: (value) => _toggleScheduled('agenda', value),
+            onTap: _chooseLead,
+          ),
+          _row(
+            title: 'Hábitos',
+            subtitle: 'Pendientes de hoy · ${_daily['habits_time']}',
+            icon: _habitIcon,
+            value: _daily['habits_enabled'] == true,
+            onChanged: (value) => _saveDaily({'habits_enabled': value}),
+            onTap: () => _chooseDailyTime('habits'),
+          ),
+          _row(
+            title: 'Objetivos',
+            subtitle: 'Objetivos pendientes · ${_daily['goals_time']}',
+            icon: _goalIcon,
+            value: _daily['goals_enabled'] == true,
+            onChanged: (value) => _saveDaily({'goals_enabled': value}),
+            onTap: () => _chooseDailyTime('goals'),
+          ),
+          _heading('Silencio de Eunora'),
+          _row(
+            title: 'Horario sin sugerencias',
+            subtitle: _quiet
+                ? '${_clock(_preferences['quiet_start'], '22:00')} – '
+                '${_clock(_preferences['quiet_end'], '08:00')}'
+                : 'Desactivado · Toca para elegir el horario',
+            icon: _moonIcon,
+            value: _quiet,
+            onChanged: _toggleQuiet,
+            onTap: _chooseQuiet,
+          ),
+          const Text(
+            'Durante este horario no recibirás sugerencias ni '
+                'intervenciones automáticas. Tus recordatorios seguirán activos.',
+            style: EunoraTypography.secondaryStyle,
+          ),
+          if (widget.reminders?.error != null) ...[
+            const SizedBox(height: 16),
+            const Text(
+              'La programación de avisos necesita volver a comprobarse.',
+              style: EunoraTypography.secondaryStyle,
+            ),
+            TextButton(
+              onPressed: !_editable
+                  ? null
+                  : () => _commit(() => widget.reminders!.refresh()),
+              child: const Text('Reintentar programación'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }

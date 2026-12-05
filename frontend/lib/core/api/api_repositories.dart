@@ -503,6 +503,17 @@ class ApiIntentionRepository implements IntentionRepository {
               as String? ??
           'balanced';
     }
+    final preferences = await api.request(
+      'GET',
+      'profiles/me/intervention-preferences',
+    ) as Json;
+
+    frequency = switch (preferences['max_per_24_hours']) {
+      6 => 'frequent',
+      4 => 'balanced',
+      1 => 'calm',
+      _ => frequency,
+    };
     await api.request(
       'POST',
       'guiding-intentions',

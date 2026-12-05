@@ -19,17 +19,11 @@ const _interventionIcon = 'assets/icons/features/intervention.png';
 
 const _pauseIcon = 'assets/icons/actions/pause.png';
 
-const _downloadIcon = 'assets/icons/actions/download.png';
-
-const _trashIcon = 'assets/icons/actions/trash.png';
-
 const _sparklesIcon = 'assets/icons/decorative/sparkles.png';
 
 const _goalIcon = 'assets/icons/features/goal.png';
 
 const _emotionIcon = 'assets/icons/emotions/emotion.png';
-
-const _lotusIcon = 'assets/icons/decorative/lotus.png';
 
 const _habitIcon = 'assets/icons/features/habit.png';
 

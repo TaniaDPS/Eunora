@@ -10,6 +10,7 @@ class EunoraProfileConsentRow extends StatelessWidget {
     this.pending = false,
     this.grouped = false,
     this.compact = false,
+    this.profilePresentation = false,
   });
   final Json state;
   final bool value;
@@ -17,6 +18,7 @@ class EunoraProfileConsentRow extends StatelessWidget {
   final bool pending;
   final bool grouped;
   final bool compact;
+  final bool profilePresentation;
 
   @override
   Widget build(BuildContext context) {
@@ -41,7 +43,11 @@ class EunoraProfileConsentRow extends StatelessWidget {
         'Autoriza procesar categorías, tiempos y aperturas agregados para detectar diferencias con tu actividad declarada. No incluye contenido de apps, nombres de aplicaciones ni eventos individuales. El permiso Android no autoriza entrenamiento.',
       ),
     };
-    final stale = state['is_active'] == true && state['is_current'] != true;
+    final stale =
+        (profilePresentation
+            ? state['last_action'] == 'granted'
+            : state['is_active'] == true) &&
+        state['is_current'] != true;
     return EunoraProfileToggleRow(
       key: Key('consent-$type'),
       grouped: grouped,
@@ -60,7 +66,16 @@ class EunoraProfileConsentRow extends StatelessWidget {
         builder: (c) => AlertDialog(
           title: Text(title),
           content: SingleChildScrollView(
-            child: Text(notice, style: EunoraTypography.secondaryStyle),
+            child: Text(
+              profilePresentation
+                  ? switch (type) {
+                      'wellbeing_history' => 'Si lo eliges, compartes tus registros de ánimo y energía, su fecha y zona horaria para consultar tu historial. Tus notas no se comparten. Los registros compartidos se conservan hasta 90 días. Puedes desactivar esta opción aquí; eso detiene nuevos envíos, pero no borra los registros anteriores.',
+                      'model_training' => 'Permite utilizar los registros autorizados para mejorar futuras intervenciones. Es opcional e independiente de las estadísticas de uso. Puedes desactivarlo aquí para retirar tu autorización para usos futuros.',
+                      _ => 'Comparte categorías de uso, tiempos y cantidad de aperturas durante el enfoque para comparar el uso con la actividad que elegiste. No incluye mensajes, contenido ni nombres de aplicaciones. Puedes desactivarlo aquí. Esto no autoriza su uso para mejorar el modelo.',
+                    }
+                  : notice,
+              style: EunoraTypography.secondaryStyle,
+            ),
           ),
           actions: [
             TextButton(

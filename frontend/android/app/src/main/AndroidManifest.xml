@@ -12,7 +12,7 @@
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/privacy_data_extraction_rules"
-        android:label="eunora"
+        android:label="Eunora"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <receiver android:name=".reminders.ReminderReceiver" android:exported="false">
