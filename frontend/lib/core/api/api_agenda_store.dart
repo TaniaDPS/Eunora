@@ -6,6 +6,7 @@ import '../../features/agenda/agenda.dart';
 import '../../features/goals/domain/goals_data.dart';
 import '../../features/habits/domain/habit_repository.dart';
 import '../config/app_config.dart';
+import '../calendar_zone.dart';
 import 'api_client.dart';
 import 'api_repositories.dart';
 import 'local_content.dart';
@@ -16,7 +17,9 @@ class ApiAgendaStore extends AgendaSessionStore {
     this.local, {
     GoalsRepository? goals,
     HabitRepository? habits,
-  }) : goals = goals ?? ApiGoalsRepository(api, local),
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now,
+       goals = goals ?? ApiGoalsRepository(api, local),
        habits = habits ?? ApiHabitRepository(api, local),
        super(seedDemo: false) {
     api.operations?.register('agenda.add', (p) => add(agendaFromPayload(p)));
@@ -48,7 +51,29 @@ class ApiAgendaStore extends AgendaSessionStore {
   final LocalContent local;
   final GoalsRepository goals;
   final HabitRepository habits;
-  DateTime _day = DateUtils.dateOnly(DateTime.now());
+  final DateTime Function() _now;
+  @override
+  DateTime get calendarToday => CalendarZone.dateAt(_now(), AppConfig.timeZone);
+  late DateTime _day = calendarToday;
+
+  /// Validate before enqueueing. A future habit completion is rejected by
+  /// the server and must not block unrelated durable operations.
+  void validateHabitCompletion(AgendaItem item) {
+    if (item.habitId == null || item.completed) return;
+    final date = item.scheduledDate ?? _day;
+    final today = CalendarZone.dateAt(
+      _now(),
+      item.timeZone ?? AppConfig.timeZone,
+    );
+    if (DateUtils.dateOnly(date).isAfter(today)) {
+      throw const ApiException(
+        422,
+        'Todavía no puedes completar un hábito de un día futuro.',
+        code: 'habit_future_date',
+      );
+    }
+  }
+
   int _loading = 0;
   Map<String, int> totals = {};
   @override
@@ -415,10 +440,14 @@ class ApiAgendaStore extends AgendaSessionStore {
     }
     final row = await api.request('GET', 'agenda/items/${item.id}') as Json;
     if (row['goal_task_id'] != item.taskId) {
-      throw const ApiException(
-        409,
-        'La tarea de origen no se puede cambiar desde una planificación existente.',
-      );
+      if (row['goal_task_id'] == null || item.taskId == null) {
+        throw const ApiException(
+          409,
+          'Elige una tarea de otro objetivo o del objetivo actual.',
+        );
+      }
+      await _replaceTaskPlanning(row, item);
+      return;
     }
     if (row['archived_at'] != null) {
       throw const ApiException(409, 'Esta planificación está archivada.');
@@ -433,6 +462,41 @@ class ApiAgendaStore extends AgendaSessionStore {
       });
     }
     await api.request('PATCH', 'agenda/items/${item.id}', body: schedule);
+    await load();
+  }
+
+  Future<void> _replaceTaskPlanning(Json original, AgendaItem item) async {
+    final oldTask = original['goal_task_id'] as String;
+    final newTask = item.taskId!;
+    // Freeze a distinct UUID per replacement; the server replays it safely.
+    final clientId = await local.clientId(
+      'agenda_replacement',
+      '${item.id}:$newTask',
+    );
+    final saved = await api.request(
+      'POST',
+      'agenda/items/${item.id}/replace',
+      body: {
+        ..._schedule(item),
+        'position': original['position'] ?? 0,
+        'source_kind': 'goal_task',
+        'goal_task_id': newTask,
+        'client_agenda_item_id': clientId,
+        'expected_updated_at': original['updated_at'],
+      },
+    ) as Json;
+    final savedClientId = saved['client_agenda_item_id'] as String;
+    await local.write('agenda', savedClientId, {
+      'duration_minutes': item.durationMinutes,
+    });
+    await local.write('client_ids', 'agenda.task:$newTask', {
+      'id': savedClientId,
+    });
+    final oldKey = 'agenda.task:$oldTask';
+    final oldMapping = await local.read('client_ids', oldKey);
+    if (oldMapping['id'] == original['client_agenda_item_id']) {
+      await local.write('client_ids', oldKey, {'id': newClientId()});
+    }
     await load();
   }
 
@@ -488,14 +552,26 @@ class ApiAgendaStore extends AgendaSessionStore {
 
   @override
   Future<void> toggleCompleted(String id) async {
-    if (api.operations != null && !api.operations!.executing) {
-      await api.operations!.run(
-        'agenda.toggle',
-        agendaPayload(items.firstWhere((i) => i.id == id), _day),
-      );
-      return;
+    // Do not reinterpret a replayed intent or change its date.
+    if (api.operations?.executing != true) {
+      validateHabitCompletion(items.firstWhere((i) => i.id == id));
     }
     final item = items.firstWhere((i) => i.id == id);
+    if (api.operations != null && !api.operations!.executing) {
+      if (item.habitId != null) {
+        // Use the same durable intent as Mis hábitos and Inicio. The agenda
+        // refresh is not part of the saved write's HTTP checkpoint sequence.
+        await habits.setCompleted(
+          habitId: item.habitId!,
+          date: item.scheduledDate ?? _day,
+          completed: !item.completed,
+        );
+        await load();
+      } else {
+        await api.operations!.run('agenda.toggle', agendaPayload(item, _day));
+      }
+      return;
+    }
     if (item.habitId != null) {
       await habits.setCompleted(
         habitId: item.habitId!,

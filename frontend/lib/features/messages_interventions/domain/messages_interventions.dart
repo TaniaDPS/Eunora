@@ -149,6 +149,7 @@ abstract class MessagesInterventionsRepository extends ChangeNotifier {
   bool get usesServerInterventions => false;
   Future<List<EunoraMessage>> loadMessages();
   Future<void> saveMessage(EunoraMessage message);
+  Future<void> deleteMessage(String messageId);
   Future<void> setMessageActive({
     required String messageId,
     required bool active,

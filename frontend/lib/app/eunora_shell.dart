@@ -31,6 +31,16 @@ class EunoraShell extends StatefulWidget {
 
 class _EunoraShellState extends State<EunoraShell> {
   int _selectedIndex = 0;
+  FocusPreparationDraft _focusDraft = FocusPreparationDraft();
+
+  @override
+  void didUpdateWidget(covariant EunoraShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.dependencies.focusPreparationRepository !=
+        widget.dependencies.focusPreparationRepository) {
+      _focusDraft = FocusPreparationDraft();
+    }
+  }
 
   @override
   void initState() {
@@ -151,6 +161,8 @@ class _EunoraShellState extends State<EunoraShell> {
       MaterialPageRoute<void>(
         builder: (_) => EunoraAnalyticsGoalsPage(
           repository: widget.dependencies.goalsRepository,
+          messagesRepository:
+              widget.dependencies.messagesInterventionsRepository,
           homeRepository: widget.dependencies.homeRepository,
           onTabSelected: _selectTab,
         ),
@@ -189,6 +201,8 @@ class _EunoraShellState extends State<EunoraShell> {
         builder: (_) => EunoraAgendaPage(
           onTabSelected: _selectTab,
           store: widget.dependencies.agendaStore,
+          messagesRepository:
+              widget.dependencies.messagesInterventionsRepository,
           goalsRepository: widget.dependencies.goalsRepository,
         ),
       ),
@@ -252,7 +266,9 @@ class _EunoraShellState extends State<EunoraShell> {
       sessions: widget.dependencies.focusSessions,
       repository: widget.dependencies.focusRepository,
       goalsRepository: widget.dependencies.goalsRepository,
+      messagesRepository: widget.dependencies.messagesInterventionsRepository,
       preparationRepository: widget.dependencies.focusPreparationRepository,
+      preparationDraft: _focusDraft,
       taskCompletionStore: widget.dependencies.taskCompletionStore,
       onTabSelected: _selectTab,
       onGoHome: () => _selectTab(0),

@@ -175,7 +175,11 @@ class _OrganizationConceptsDialog extends StatelessWidget {
                 key: const ValueKey('organization_concepts_close'),
                 tooltip: 'Cerrar',
                 onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.close, color: EunoraTokens.ink, size: 20),
+                icon: const Icon(
+                  Icons.close,
+                  color: EunoraTokens.ink,
+                  size: 20,
+                ),
               ),
             ],
           ),
@@ -195,7 +199,8 @@ class _OrganizationConceptsDialog extends StatelessWidget {
                   const SizedBox(height: 8),
                   const _ConceptRow(
                     title: 'Tarea',
-                    description: 'Una acción concreta para avanzar en un objetivo.',
+                    description:
+                        'Una acción concreta para avanzar en un objetivo.',
                     example: 'Redactar la introducción del informe.',
                     asset: 'assets/icons/features/task.png',
                     background: EunoraTokens.pink100,

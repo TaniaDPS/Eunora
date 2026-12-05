@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/eunora_tokens.dart';
 import '../../../shared/widgets/eunora_bottom_nav.dart';
+import '../../../shared/widgets/organization_removal_dialog.dart';
 import '../../home/domain/home_repository.dart';
 import 'analytics_message_editor_page.dart';
 import '../../goals/domain/goals_data.dart';
@@ -47,6 +49,8 @@ class _EunoraAnalyticsMessagesPageState
 
   List<EunoraMessage> items = [];
   bool loading = true, failed = false;
+  int _loadRequest = 0;
+  final Set<String> _updating = {};
   @override
   void initState() {
     super.initState();
@@ -65,16 +69,17 @@ class _EunoraAnalyticsMessagesPageState
   }
 
   Future<void> _load() async {
+    final request = ++_loadRequest;
     try {
       final value = await widget.repository.loadMessages();
-      if (!mounted) return;
+      if (!mounted || request != _loadRequest) return;
       setState(() {
         items = value;
         loading = false;
         failed = false;
       });
     } catch (_) {
-      if (mounted) {
+      if (mounted && request == _loadRequest) {
         setState(() {
           loading = false;
           failed = true;
@@ -100,15 +105,54 @@ class _EunoraAnalyticsMessagesPageState
   }
 
   Future<void> _toggle(EunoraMessage m, bool v) async {
+    if (_updating.contains(m.id)) return;
+    setState(() => _updating.add(m.id));
     try {
       await widget.repository.setMessageActive(messageId: m.id, active: v);
-      await _load();
+      if (mounted) await _load();
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('No pudimos actualizar el mensaje.')),
         );
       }
+    } finally {
+      if (mounted) setState(() => _updating.remove(m.id));
+    }
+  }
+
+  Future<void> _delete(EunoraMessage message) async {
+    if (_updating.contains(message.id)) return;
+    final confirmed = await confirmOrganizationRemoval(
+      context,
+      title: '¿Eliminar mensaje?',
+      name: message.text,
+      explanation:
+          'Se eliminará definitivamente de tus mensajes personales. '
+          'Esta acción no se puede deshacer.',
+      permanent: true,
+    );
+    if (!confirmed || !mounted || _updating.contains(message.id)) return;
+    setState(() => _updating.add(message.id));
+    try {
+      await widget.repository.deleteMessage(message.id);
+      if (mounted) {
+        // The server has confirmed the removal. Refresh the list and count.
+        setState(() => items = items.where((m) => m.id != message.id).toList());
+        await _load();
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'No pudimos confirmar la eliminación del mensaje. Reintenta.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _updating.remove(message.id));
     }
   }
 
@@ -317,6 +361,8 @@ class _EunoraAnalyticsMessagesPageState
               width: 26,
               height: 26,
               fit: BoxFit.contain,
+              color: pink,
+              colorBlendMode: BlendMode.srcIn,
               errorBuilder: (_, _, _) =>
                   const Icon(Icons.favorite_border, size: 26, color: pink),
             ),
@@ -348,81 +394,105 @@ class _EunoraAnalyticsMessagesPageState
     );
   }
 
-  Widget _card(EunoraMessage m) => Container(
-    constraints: const BoxConstraints(minHeight: 86),
-    padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
-    decoration: BoxDecoration(
-      color: const Color(0xFFFFF7FC),
-      border: Border.all(color: const Color(0xFFF8D5EA)),
-      borderRadius: BorderRadius.circular(16),
-    ),
-    child: Row(
-      children: [
-        Container(
-          width: 38,
-          height: 38,
-          alignment: Alignment.center,
-          decoration: const BoxDecoration(
-            color: Color(0xFFF8E4F0),
-            shape: BoxShape.circle,
-          ),
-          child: Image.asset(
-            'assets/icons/decorative/heart.png',
-            width: 22,
-            height: 22,
-            fit: BoxFit.contain,
-            errorBuilder: (_, _, _) =>
-                const Icon(Icons.favorite_border, size: 22, color: pink),
-          ),
-        ),
-
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text(
-            m.text,
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-            style: _text(
-              14,
-              weight: FontWeight.w600,
-              color: const Color(0xFF2E446B),
-            ),
-          ),
-        ),
-        SizedBox(
-          width: 72,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+  Widget _card(EunoraMessage m) {
+    final busy = _updating.contains(m.id);
+    return Container(
+      key: ValueKey('message_card_${m.id}'),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+      decoration: BoxDecoration(
+        color: EunoraTokens.pink50,
+        border: Border.all(color: EunoraTokens.pink200),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
             children: [
-              Switch(
-                key: ValueKey('message_active_${m.id}'),
-                value: m.active,
-                activeTrackColor: const Color(0xFF8A78C7),
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                onChanged: (v) => _toggle(m, v),
+              Container(
+                width: 38,
+                height: 38,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(
+                  color: EunoraTokens.pink100,
+                  shape: BoxShape.circle,
+                ),
+                child: Image.asset(
+                  'assets/icons/decorative/heart.png',
+                  width: 22,
+                  height: 22,
+                  fit: BoxFit.contain,
+                  color: pink,
+                  colorBlendMode: BlendMode.srcIn,
+                  errorBuilder: (_, _, _) =>
+                      const Icon(Icons.favorite_border, size: 22, color: pink),
+                ),
               ),
-              Text(
-                m.active ? 'Activo' : 'Inactivo',
-                style: _text(12, color: muted),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  m.text,
+                  style: _text(
+                    14,
+                    weight: FontWeight.w600,
+                    color: EunoraTokens.ink,
+                  ),
+                ),
               ),
             ],
           ),
-        ),
-        SizedBox(
-          width: 36,
-          height: 40,
-          child: IconButton(
-            key: ValueKey('message_edit_${m.id}'),
-            tooltip: 'Editar mensaje',
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(),
-            onPressed: () => _edit(m),
-            icon: const Icon(Icons.edit_outlined, size: 19, color: purple),
+          const SizedBox(height: 6),
+          const Divider(height: 1, color: EunoraTokens.pink200),
+          Row(
+            children: [
+              Semantics(
+                label: 'Mensaje activo',
+                child: Switch(
+                  key: ValueKey('message_active_${m.id}'),
+                  value: m.active,
+                  activeTrackColor: EunoraTokens.purple500,
+                  onChanged: busy ? null : (v) => _toggle(m, v),
+                ),
+              ),
+              Expanded(
+                child: Text(
+                  m.active ? 'Activo' : 'Inactivo',
+                  style: _text(
+                    12,
+                    weight: FontWeight.w500,
+                    color: m.active ? purple : muted,
+                  ),
+                ),
+              ),
+              IconButton(
+                key: ValueKey('message_edit_${m.id}'),
+                tooltip: 'Editar mensaje',
+                color: EunoraTokens.ink,
+                onPressed: busy ? null : () => _edit(m),
+                icon: const Icon(Icons.edit_outlined, size: 22),
+              ),
+              IconButton(
+                key: ValueKey('message_delete_${m.id}'),
+                tooltip: 'Eliminar mensaje',
+                onPressed: busy ? null : () => _delete(m),
+                icon: Image.asset(
+                  'assets/icons/actions/trash.png',
+                  width: 22,
+                  height: 22,
+                  color: busy ? EunoraTokens.muted : EunoraTokens.coral600,
+                  colorBlendMode: BlendMode.srcIn,
+                ),
+              ),
+            ],
           ),
-        ),
-      ],
-    ),
-  );
+          SizedBox(
+            height: 2,
+            child: busy ? const LinearProgressIndicator(color: purple) : null,
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _empty(String t, [VoidCallback? action]) => Padding(
     padding: const EdgeInsets.all(22),

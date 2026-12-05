@@ -4,7 +4,7 @@ Generado desde `app.main.app.openapi()`. No editar manualmente.
 Regenerar: `python -m scripts.export_api_inventory`.
 Comprobar sin escribir: `python -m scripts.export_api_inventory --check`.
 
-Operaciones: **99**. Autenticación requerida: **91**. Públicas: **7**. Autenticación opcional: **1**.
+Operaciones: **100**. Autenticación requerida: **92**. Públicas: **7**. Autenticación opcional: **1**.
 
 Solo incluye operaciones publicadas en OpenAPI. `/metrics` es una ruta operativa
 adicional con autenticación propia, excluida del esquema; documentación y rutas
@@ -21,6 +21,7 @@ Este inventario no acredita integración Android ni porcentaje de la aplicación
 | GET | `/api/v1/agenda/items/{agenda_item_id}` | Requerida | 200, 401, 404, 422 | `detail_api_v1_agenda_items__agenda_item_id__get` |
 | PATCH | `/api/v1/agenda/items/{agenda_item_id}` | Requerida | 200, 401, 404, 409, 422, 429, 503 | `patch_api_v1_agenda_items__agenda_item_id__patch` |
 | DELETE | `/api/v1/agenda/items/{agenda_item_id}` | Requerida | 204, 401, 404, 409, 422, 429, 503 | `archive_api_v1_agenda_items__agenda_item_id__delete` |
+| POST | `/api/v1/agenda/items/{agenda_item_id}/replace` | Requerida | 200, 201, 401, 404, 409, 422, 429, 503 | `replace_api_v1_agenda_items__agenda_item_id__replace_post` |
 | GET | `/api/v1/agenda/range` | Requerida | 200, 401, 422 | `calendar_range_api_v1_agenda_range_get` |
 | POST | `/api/v1/agenda/replanning/apply` | Requerida | 200, 201, 401, 404, 409, 422, 429, 503 | `apply_api_v1_agenda_replanning_apply_post` |
 | POST | `/api/v1/agenda/replanning/preview` | Requerida | 200, 401, 404, 409, 422, 429, 503 | `preview_api_v1_agenda_replanning_preview_post` |

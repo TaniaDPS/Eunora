@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/eunora_typography.dart';
+import '../../../core/api/api_client.dart';
 import '../../../core/theme/eunora_tokens.dart';
 import '../../auth/auth.dart';
 import '../../goals/domain/goals_data.dart';
@@ -397,10 +398,18 @@ class _EunoraHomePageState extends State<EunoraHomePage>
       setState(() {
         _dashboard = updated;
       });
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
 
-      _notice('No fue posible actualizar esta actividad.');
+      _notice(
+        error is ApiException &&
+                [
+                  'habit_future_date',
+                  'habit_completion_invalid',
+                ].contains(error.code)
+            ? error.message
+            : 'No fue posible actualizar esta actividad.',
+      );
     } finally {
       if (mounted) {
         setState(() {

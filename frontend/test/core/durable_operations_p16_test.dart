@@ -299,13 +299,44 @@ void main() {
     },
   );
 
+  test(
+    'personal message removal uses its real DELETE and refreshes listeners',
+    () async {
+      final h = await setup();
+      await h.messages.saveMessage(message());
+      await h.messages.saveMessage(
+        const EunoraMessage(
+          id: 'other-message',
+          text: 'Otro mensaje',
+          triggers: {EunoraMessageTrigger.home},
+          active: false,
+        ),
+      );
+      final messages = await h.messages.loadMessages();
+      final id = messages.firstWhere((m) => m.text == 'My reminder').id;
+      final version = h.server.messages[id]!['updated_at'];
+      var changes = 0;
+      h.messages.addListener(() => changes++);
+      await h.messages.deleteMessage(id);
+      final request = h.server.requests.singleWhere(
+        (r) =>
+            r.method == 'DELETE' &&
+            r.url.path.endsWith('/personal-messages/$id'),
+      );
+      expect(request.headers['If-Match'], '"$version"');
+      expect(request.headers['Authorization'], startsWith('Bearer bd_'));
+      expect(h.server.messages.containsKey(id), isFalse);
+      expect((await h.messages.loadMessages()).single.text, 'Otro mensaje');
+      expect(changes, 1);
+      expect(h.queue.entries.last['kind'], 'message.delete');
+      expect(h.queue.entries.last['state'], 'confirmed');
+    },
+  );
+
   test('a missing DELETE is retained as 404 rather than confirmed', () async {
     final h = await setup();
-    h.queue.register('message.delete', (p) async {
-      await h.api.request('DELETE', 'personal-messages/missing');
-    });
     await expectLater(
-      h.queue.run('message.delete', {}),
+      h.messages.deleteMessage('missing'),
       throwsA(isA<ApiException>()),
     );
     expect(h.queue.entries.single['state'], 'blocked');

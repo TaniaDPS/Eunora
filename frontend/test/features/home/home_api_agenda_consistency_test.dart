@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:eunora/core/api/api_agenda_store.dart';
+import 'package:eunora/core/calendar_zone.dart';
+import 'package:eunora/core/config/app_config.dart';
 import 'package:eunora/core/api/api_client.dart';
 import 'package:eunora/core/api/api_repositories.dart';
 import 'package:eunora/core/api/local_content.dart';
@@ -47,7 +49,9 @@ void main() {
 
   test('Home reuses day projections, preserves work, dates and habit completion without duplicates', () async {
     final server = AgendaServer();
-    final today = localDate(DateTime.now());
+    final today = localDate(
+      CalendarZone.dateAt(DateTime.now(), AppConfig.timeZone),
+    );
     final row = server.activity(1, date: today);
     server.agenda[row['id'] as String] = row;
     final future = server.activity(2, date: '2040-01-02');
@@ -80,7 +84,7 @@ void main() {
     final focus = await HomeBackedFocusRepository(homeRepository: home)
         .loadOverview();
     expect(focus.eligibleActivities.single.id, work.id);
-    expect(projected.startsAt.day, DateTime.now().day);
+    expect(projected.startsAt.day, store.calendarToday.day);
     await home.setActivityCompleted(activityId: projected.id, completed: true);
     await home.setActivityCompleted(activityId: projected.id, completed: true);
     expect(server.completions, hasLength(1));
@@ -114,7 +118,8 @@ void main() {
           'title': 'Caminar',
         });
         final home = homeFor(store);
-        final id = 'habit:${habit['id']}:${localDate(DateTime.now())}';
+        final id =
+            'habit:${habit['id']}:${localDate(CalendarZone.dateAt(DateTime.now(), AppConfig.timeZone))}';
         await tester.pumpWidget(
           MaterialApp(
             home: Builder(
@@ -287,7 +292,7 @@ void main() {
     'resuming Home preserves the selected Agenda day and visible activities',
     (tester) async {
       viewport(tester);
-      final today = DateUtils.dateOnly(DateTime.now());
+      final today = CalendarZone.dateAt(DateTime.now(), AppConfig.timeZone);
       final tomorrow = today.add(const Duration(days: 1));
       final server = AgendaServer();
       final current = server.activity(1, date: localDate(today));

@@ -1,5 +1,7 @@
 import 'package:eunora/core/api/local_content.dart';
 import 'package:eunora/features/agenda/agenda.dart';
+import 'package:eunora/features/goals/domain/goals_data.dart';
+import 'package:eunora/shared/widgets/eunora_compact_selector.dart';
 import 'package:eunora/features/agenda/pages/agenda_server_replan_page.dart';
 import 'package:eunora/features/habits/pages/agregar_habito_page.dart';
 import 'package:flutter/material.dart';
@@ -80,19 +82,12 @@ void main() {
         find.text('Categoría del objetivo · Solo lectura'),
         findsOneWidget,
       );
-      final work = tester.widget<AgendaChoiceChip>(
-        find.byKey(const ValueKey('agenda_kind_work')),
+      final work = tester.widget<EunoraCategorySelector>(
+        find.byKey(const ValueKey('agenda_category_selector')),
       );
-      expect(work.selected, isTrue);
+      expect(work.category, GoalCategory.work);
       expect(work.onTap, isNull);
-      expect(
-        tester
-            .widget<AgendaChoiceChip>(
-              find.byKey(const ValueKey('agenda_kind_personal')),
-            )
-            .onTap,
-        isNull,
-      );
+      expect(find.byKey(const ValueKey('agenda_kind_personal')), findsNothing);
       await tap(tester, find.text('Guardar actividad'));
       expect(find.byType(EunoraAgendaEditorPage), findsNothing);
       expect(server.agenda.values.single['goal_task_id'], task['id']);

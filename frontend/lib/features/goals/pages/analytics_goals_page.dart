@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/eunora_typography.dart';
+import '../../../core/theme/eunora_tokens.dart';
 
 import '../../../shared/widgets/eunora_bottom_nav.dart';
 import '../../home/domain/home_repository.dart';
 import 'analytics_goal_editor_page.dart';
 import '../domain/goals_data.dart';
+import '../../messages_interventions/domain/messages_interventions.dart';
 
 /// Figma 03.8: objetivos visibles y editables, con la misma fuente de estado
 /// que Enfoque (tareas de demo-proyecto) y la agenda de Inicio.
@@ -15,10 +17,12 @@ class EunoraAnalyticsGoalsPage extends StatefulWidget {
     required this.repository,
     required this.onTabSelected,
     this.homeRepository,
+    this.messagesRepository,
     this.initialGoalId,
   });
   final GoalsRepository repository;
   final HomeRepository? homeRepository;
+  final MessagesInterventionsRepository? messagesRepository;
   final String? initialGoalId;
   final ValueChanged<int> onTabSelected;
   @override
@@ -28,12 +32,13 @@ class EunoraAnalyticsGoalsPage extends StatefulWidget {
 class _GoalsState extends State<EunoraAnalyticsGoalsPage> {
   static const _ink = Color(0xFF26385A);
   static const _muted = Color(0xFF667980);
-  static const _teal = Color(0xFF176B66);
   List<EunoraGoal> _goals = const [];
   int? _habits;
   bool _loading = true;
   bool _error = false;
   bool _openedInitial = false;
+  int _loadRequest = 0;
+  final Set<String> _updatingGoals = {};
 
   @override
   void initState() {
@@ -59,10 +64,11 @@ class _GoalsState extends State<EunoraAnalyticsGoalsPage> {
   }
 
   Future<void> _load() async {
+    final request = ++_loadRequest;
     try {
       final goals = await widget.repository.loadGoals();
       final home = await widget.homeRepository?.loadToday();
-      if (!mounted) return;
+      if (!mounted || request != _loadRequest) return;
       setState(() {
         _goals = goals;
         _habits = home?.metrics.completedHabits;
@@ -79,7 +85,7 @@ class _GoalsState extends State<EunoraAnalyticsGoalsPage> {
         });
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && request == _loadRequest) {
         setState(() {
           _loading = false;
           _error = true;
@@ -89,16 +95,77 @@ class _GoalsState extends State<EunoraAnalyticsGoalsPage> {
   }
 
   Future<void> _edit([EunoraGoal? goal]) async {
+    if (goal != null && _updatingGoals.contains(goal.id)) return;
     await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) => EunoraGoalEditorPage(
           repository: widget.repository,
+          messagesRepository: widget.messagesRepository,
           goal: goal,
           onTabSelected: widget.onTabSelected,
         ),
       ),
     );
     if (mounted) await _load();
+  }
+
+  Future<void> _toggleGoalCompleted(EunoraGoal goal) async {
+    if (_updatingGoals.contains(goal.id)) return;
+    setState(() => _updatingGoals.add(goal.id));
+    try {
+      await widget.repository.setGoalCompleted(goal.id, !goal.isCompleted);
+      if (mounted) await _load();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo actualizar el objetivo.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _updatingGoals.remove(goal.id));
+    }
+  }
+
+  Future<void> _archiveGoal(EunoraGoal goal) async {
+    if (_updatingGoals.contains(goal.id)) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: EunoraTokens.coral50,
+        title: const Text('¿Archivar objetivo?'),
+        content: Text(
+          '«${goal.title}» y sus tareas dejarán de aparecer en los listados. Ya no podrás volver a acceder a este objetivo. Los hábitos y mensajes relacionados se conservarán sin el vínculo con este objetivo.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: EunoraTokens.coral600,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Archivar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _updatingGoals.add(goal.id));
+    try {
+      await widget.repository.deleteGoal(goal.id);
+      if (mounted) await _load();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo archivar el objetivo.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _updatingGoals.remove(goal.id));
+    }
   }
 
   TextStyle _t(
@@ -273,7 +340,9 @@ class _GoalsState extends State<EunoraAnalyticsGoalsPage> {
         child: const Text('No pudimos cargar tus objetivos. Reintentar'),
       );
     }
-    final advanced = _goals.where((g) => g.completedSteps > 0).length;
+    final advanced = _goals
+        .where((g) => g.isCompleted || g.completedSteps > 0)
+        .length;
     final completedTasks = _goals.fold<int>(0, (n, g) => n + g.completedSteps);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -430,12 +499,8 @@ class _GoalsState extends State<EunoraAnalyticsGoalsPage> {
 
     final String? categoryIconAsset = switch (goal.category) {
       GoalCategory.personal => 'assets/icons/features/book.png',
-
       GoalCategory.study => 'assets/icons/features/task.png',
-
       GoalCategory.wellbeing => 'assets/icons/decorative/leaves.png',
-
-      // Conservamos los iconos actuales.
       GoalCategory.work => null,
       GoalCategory.other => null,
     };
@@ -451,69 +516,55 @@ class _GoalsState extends State<EunoraAnalyticsGoalsPage> {
       GoalDuration.continuous => 'Continuo',
     };
     final summary = goal.isCompleted
-        ? 'Objetivo completado · ${goal.totalSteps} tareas'
+        ? 'Objetivo completado · ${goal.totalSteps} ${goal.totalSteps == 1 ? 'tarea' : 'tareas'}'
         : goal.isContinuous
         ? '${goal.completedSteps} acciones realizadas'
         : '${goal.completedSteps} de ${goal.totalSteps} tareas';
-    return Material(
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
+    final updating = _updatingGoals.contains(goal.id);
+
+    return Container(
+      key: ValueKey('goals_card_${goal.id}'),
+      constraints: const BoxConstraints(minHeight: 96),
+      padding: const EdgeInsets.fromLTRB(12, 10, 8, 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: border),
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: border),
       ),
-      child: InkWell(
-        key: ValueKey('goals_card_${goal.id}'),
-        onTap: () => _edit(goal),
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 87),
-          padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
-          child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
             children: [
               Container(
-                width: 45,
-                height: 45,
+                width: 38,
+                height: 38,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(color: soft, shape: BoxShape.circle),
-
                 child: categoryIconAsset != null
                     ? Image.asset(
                         categoryIconAsset,
-                        width: 26,
-                        height: 26,
+                        width: 22,
+                        height: 22,
                         fit: BoxFit.contain,
                         color: tone,
                         colorBlendMode: BlendMode.srcIn,
                         errorBuilder: (_, _, _) =>
-                            Icon(symbol, size: 26, color: tone),
+                            Icon(symbol, size: 22, color: tone),
                       )
-                    : Icon(symbol, size: 26, color: tone),
+                    : Icon(symbol, size: 22, color: tone),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            goal.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: _t(13, weight: FontWeight.w600),
-                          ),
-                        ),
-                        if (goal.isCompleted) ...[
-                          const SizedBox(width: 4),
-                          const Icon(
-                            Icons.check_circle,
-                            color: _teal,
-                            size: 15,
-                          ),
-                        ],
-                      ],
+                    Text(
+                      goal.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: _t(13, weight: FontWeight.w600),
                     ),
                     const SizedBox(height: 4),
                     Wrap(
@@ -544,27 +595,70 @@ class _GoalsState extends State<EunoraAnalyticsGoalsPage> {
                     ),
                     const SizedBox(height: 5),
                     Text(summary, style: _t(10, color: _muted)),
-                    if (!goal.isContinuous && goal.totalSteps > 0) ...[
-                      const SizedBox(height: 5),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: LinearProgressIndicator(
-                          key: ValueKey('goals_bar_${goal.id}'),
-                          value: goal.completion,
-                          minHeight: 8,
-                          backgroundColor: soft,
-                          valueColor: AlwaysStoppedAnimation<Color>(tone),
-                        ),
-                      ),
-                    ],
                   ],
                 ),
               ),
-              const SizedBox(width: 9),
-              Icon(Icons.edit_outlined, size: 20, color: tone),
             ],
           ),
-        ),
+          if (!goal.isContinuous && goal.totalSteps > 0) ...[
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                key: ValueKey('goals_bar_${goal.id}'),
+                value: goal.completion,
+                minHeight: 8,
+                backgroundColor: soft,
+                valueColor: AlwaysStoppedAnimation<Color>(tone),
+              ),
+            ),
+          ],
+          const SizedBox(height: 6),
+          Divider(height: 1, color: border),
+          Row(
+            children: [
+              Switch(
+                key: ValueKey('goals_complete_${goal.id}'),
+                value: goal.isCompleted,
+                activeTrackColor: tone.withValues(alpha: 0.45),
+                activeThumbColor: tone,
+                onChanged: updating ? null : (_) => _toggleGoalCompleted(goal),
+              ),
+              Expanded(
+                child: Text(
+                  goal.isCompleted ? 'Completado' : 'Pendiente',
+                  style: _t(
+                    12,
+                    weight: FontWeight.w500,
+                    color: goal.isCompleted ? tone : _muted,
+                  ),
+                ),
+              ),
+              IconButton(
+                key: ValueKey('goal_edit_${goal.id}'),
+                tooltip: 'Editar objetivo',
+                onPressed: updating ? null : () => _edit(goal),
+                icon: const Icon(
+                  Icons.edit_outlined,
+                  size: 22,
+                  color: EunoraTokens.ink,
+                ),
+              ),
+              IconButton(
+                key: ValueKey('goal_archive_${goal.id}'),
+                tooltip: 'Archivar objetivo',
+                onPressed: updating ? null : () => _archiveGoal(goal),
+                icon: Image.asset(
+                  'assets/icons/actions/trash.png',
+                  width: 22,
+                  height: 22,
+                  color: updating ? _muted : EunoraTokens.coral600,
+                  colorBlendMode: BlendMode.srcIn,
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

@@ -92,103 +92,10 @@ extension _AgendaEditPageView on _EunoraAgendaEditPageState {
                           const SizedBox(height: 32),
                           const _EditLabel('Categoría'),
                           const SizedBox(height: 7),
-                          Container(
-                            height: 52,
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              border: Border.all(color: EunoraTokens.border),
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 8,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: const [
-                                      EunoraTokens.purple100,
-                                      EunoraTokens.blue100,
-                                      EunoraTokens.pink100,
-                                      EunoraTokens.teal100,
-                                      EunoraTokens.neutral100,
-                                    ][_kind.index],
-                                    borderRadius: BorderRadius.circular(32),
-                                  ),
-                                  child: Text(
-                                    _kind.label,
-
-                                    style: EunoraTypography.captionStyle
-                                        .copyWith(
-                                          color: EunoraTokens.ink,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                  ),
-                                ),
-                                const Spacer(),
-                                TextButton(
-                                  key: const ValueKey('agenda_edit_category'),
-                                  onPressed: () async {
-                                    final kind =
-                                        await showModalBottomSheet<
-                                          AgendaActivityKind
-                                        >(
-                                          context: context,
-                                          showDragHandle: true,
-                                          builder: (ctx) => SafeArea(
-                                            child: Column(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Text(
-                                                  'Elegir categoría',
-                                                  style: EunoraTypography
-                                                      .sectionTitleStyle
-                                                      .copyWith(
-                                                        color: EunoraTokens.ink,
-                                                      ),
-                                                ),
-                                                for (final value
-                                                    in AgendaActivityKind
-                                                        .values)
-                                                  ListTile(
-                                                    title: Text(
-                                                      value.label,
-                                                      style: EunoraTypography
-                                                          .bodyStyle
-                                                          .copyWith(
-                                                            color: EunoraTokens
-                                                                .ink,
-                                                          ),
-                                                    ),
-                                                    trailing: _kind == value
-                                                        ? const Icon(
-                                                            Icons.check,
-                                                          )
-                                                        : null,
-                                                    onTap: () => Navigator.pop(
-                                                      ctx,
-                                                      value,
-                                                    ),
-                                                  ),
-                                              ],
-                                            ),
-                                          ),
-                                        );
-                                    if (kind != null && mounted) {
-                                      _selectKind(kind);
-                                    }
-                                  },
-                                  child: const Text(
-                                    'Editar',
-                                    style: TextStyle(
-                                      color: EunoraTokens.purple600,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
+                          EunoraCategorySelector(
+                            key: const ValueKey('agenda_edit_category'),
+                            category: GoalCategory.values.byName(_kind.name),
+                            onTap: _chooseKind,
                           ),
                           const SizedBox(height: 48),
                           AgendaPrimaryButton(

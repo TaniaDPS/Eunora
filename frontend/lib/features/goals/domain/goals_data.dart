@@ -29,6 +29,7 @@ class EunoraGoal {
     required this.steps,
     this.deadline,
     this.supportMessage,
+    this.supportMessageId,
     this.completed = false,
   });
   final String id;
@@ -38,6 +39,7 @@ class EunoraGoal {
   final List<GoalStep> steps;
   final DateTime? deadline;
   final String? supportMessage;
+  final String? supportMessageId;
   final bool completed;
   int get completedSteps => steps.where((step) => step.completed).length;
   int get totalSteps => steps.length;
@@ -51,6 +53,7 @@ class EunoraGoal {
     List<GoalStep>? steps,
     DateTime? deadline,
     String? supportMessage,
+    String? supportMessageId,
     bool? completed,
   }) => EunoraGoal(
     id: id,
@@ -60,6 +63,7 @@ class EunoraGoal {
     steps: steps ?? this.steps,
     deadline: deadline ?? this.deadline,
     supportMessage: supportMessage ?? this.supportMessage,
+    supportMessageId: supportMessageId ?? this.supportMessageId,
     completed: completed ?? this.completed,
   );
 }

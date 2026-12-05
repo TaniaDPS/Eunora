@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../shared/widgets/eunora_goal_picker.dart';
+import '../../../shared/widgets/eunora_compact_selector.dart';
+
 import '../../../core/theme/eunora_tokens.dart';
 import '../../goals/domain/goals_data.dart';
 import '../domain/agenda_item.dart';
@@ -68,80 +71,12 @@ class _EunoraAgendaEditPageState extends State<EunoraAgendaEditPage> {
   Future<void> _selectGoal() async {
     await _loadGoals();
     if (!mounted) return;
-    final result = await showModalBottomSheet<String>(
+    final result = await showEunoraGoalPicker(
       context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 8, 18, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Objetivo relacionado',
-                style: EunoraTypography.pageTitleStyle.copyWith(
-                  color: EunoraTokens.ink,
-                ),
-              ),
-
-              const SizedBox(height: 12),
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.sizeOf(ctx).height * .5,
-                ),
-                child: ListView(
-                  shrinkWrap: true,
-                  children: [
-                    ListTile(
-                      title: const Text('Sin objetivo'),
-                      leading: const Icon(Icons.link_off),
-                      onTap: () => Navigator.pop(ctx, '__none__'),
-                    ),
-                    for (final goal in _goals)
-                      ListTile(
-                        key: ValueKey('agenda_edit_goal_${goal.id}'),
-                        leading: Image.asset(
-                          'assets/icons/features/goal.png',
-                          width: 28,
-                          height: 28,
-                          fit: BoxFit.contain,
-                          color: const Color(0xFF9B8548),
-                          colorBlendMode: BlendMode.srcIn,
-                          errorBuilder: (_, _, _) => const Icon(
-                            Icons.flag_outlined,
-                            color: EunoraTokens.amber600,
-                          ),
-                        ),
-                        title: Text(
-                          goal.title,
-                          style: EunoraTypography.bodyStyle.copyWith(
-                            color: EunoraTokens.ink,
-                          ),
-                        ),
-                        trailing: _goalId == goal.id
-                            ? const Icon(
-                                Icons.check,
-                                color: EunoraTokens.purple600,
-                              )
-                            : null,
-                        onTap: () => Navigator.pop(ctx, goal.id),
-                      ),
-                    if (_goals.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.all(12),
-                        child: Text(
-                          'Aún no tienes objetivos. Puedes crearlos desde Analítica.',
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+      goals: _goals,
+      selectedId: _goalId,
+      noneValue: '__none__',
+      keyPrefix: 'agenda_edit_goal',
     );
     if (!mounted || result == null) return;
     setState(() => _goalId = result == '__none__' ? null : result);
@@ -252,6 +187,18 @@ class _EunoraAgendaEditPageState extends State<EunoraAgendaEditPage> {
       ),
     );
     if (yes == true && mounted) Navigator.pop(context, 'delete');
+  }
+
+  Future<void> _chooseKind() async {
+    final category = await showEunoraCategoryPicker(
+      context: context,
+      selected: GoalCategory.values.byName(_kind.name),
+      title: 'Elige una categoría',
+      description: '¿Qué tipo de actividad es?',
+      keyPrefix: 'agenda_edit_kind',
+    );
+    if (!mounted || category == null) return;
+    _selectKind(AgendaActivityKind.values.byName(category.name));
   }
 
   void _selectKind(AgendaActivityKind kind) => setState(() => _kind = kind);

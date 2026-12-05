@@ -2,7 +2,7 @@ part of '../pages/agenda_page.dart';
 
 extension _AgendaPageSections on _EunoraAgendaPageState {
   Widget _days() {
-    final today = DateUtils.dateOnly(DateTime.now());
+    final today = _store.calendarToday;
     final yesterday = DateTime(today.year, today.month, today.day - 1);
     final tomorrow = DateTime(today.year, today.month, today.day + 1);
 

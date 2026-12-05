@@ -4,7 +4,11 @@ import '../../../core/theme/eunora_typography.dart';
 import '../../../core/theme/eunora_tokens.dart';
 
 import '../../../shared/widgets/eunora_bottom_nav.dart';
+import '../../../shared/widgets/eunora_goal_picker.dart';
+import '../../../shared/widgets/eunora_compact_selector.dart';
 import '../../../shared/widgets/organization_concepts_help.dart';
+import '../../messages_interventions/domain/messages_interventions.dart';
+import '../widgets/goal_support_message_picker.dart';
 import '../domain/goals_data.dart';
 
 part '../widgets/analytics_goal_editor_page_widgets.dart';
@@ -15,10 +19,12 @@ class EunoraGoalEditorPage extends StatefulWidget {
     required this.repository,
     required this.onTabSelected,
     this.goal,
+    this.messagesRepository,
   });
   final GoalsRepository repository;
   final ValueChanged<int> onTabSelected;
   final EunoraGoal? goal;
+  final MessagesInterventionsRepository? messagesRepository;
   @override
   State<EunoraGoalEditorPage> createState() => _EditorState();
 }
@@ -38,23 +44,23 @@ class _EditorState extends State<EunoraGoalEditorPage> {
   static const _purple = Color(0xFF8A78C7);
   static const _border = Color(0xFFE4E9F0);
   late final TextEditingController _title;
-  late final TextEditingController _message;
+  String? _supportMessage;
+  String? _supportMessageId;
   late GoalCategory _category;
   late GoalDuration _duration;
   DateTime? _date;
   final List<_EditableStep> _steps = [];
   int _next = 0;
   bool _busy = false;
-  bool _completed = false;
   final _draftId = 'goal-${DateTime.now().microsecondsSinceEpoch}';
 
   @override
   void initState() {
     super.initState();
     final goal = widget.goal;
-    _completed = goal?.completed ?? false;
     _title = TextEditingController(text: goal?.title ?? '');
-    _message = TextEditingController(text: goal?.supportMessage ?? '');
+    _supportMessage = goal?.supportMessage;
+    _supportMessageId = goal?.supportMessageId;
     _category = goal?.category ?? GoalCategory.study;
     _duration = goal?.duration ?? GoalDuration.thisMonth;
     _date = goal?.deadline;
@@ -70,7 +76,6 @@ class _EditorState extends State<EunoraGoalEditorPage> {
   @override
   void dispose() {
     _title.dispose();
-    _message.dispose();
     for (final step in _steps) {
       step.dispose();
     }
@@ -111,12 +116,44 @@ class _EditorState extends State<EunoraGoalEditorPage> {
     );
   });
 
-  void _selectCategory(GoalCategory category) =>
-      setState(() => _category = category);
-  void _setCompleted(bool value) => setState(() => _completed = value);
+  Future<void> _pickCategory() async {
+    if (_busy) return;
+    FocusScope.of(context).unfocus();
+    final category = await showEunoraCategoryPicker(
+      context: context,
+      selected: _category,
+      description: '¿A qué área pertenece tu objetivo?',
+      keyPrefix: 'goal_category',
+    );
+    if (!mounted || category == null || _busy) return;
+    setState(() => _category = category);
+  }
 
-  void _selectDuration(GoalDuration duration) =>
+  Future<void> _pickDuration() async {
+    if (_busy) return;
+    FocusScope.of(context).unfocus();
+    final value = await showEunoraGoalChoices(
+      context: context,
+      title: 'Elige un plazo',
+      description: 'Selecciona cuándo quieres alcanzar tu objetivo.',
+      options: [
+        for (final duration in GoalDuration.values)
+          Builder(
+            builder: (sheetContext) => _durationOption(
+              duration,
+              onTap: () => Navigator.pop(sheetContext, duration.name),
+            ),
+          ),
+      ],
+    );
+    if (!mounted || value == null || _busy) return;
+    final duration = GoalDuration.values.byName(value);
+    if (duration == GoalDuration.date) {
+      await _pickDate();
+    } else {
       setState(() => _duration = duration);
+    }
+  }
 
   void _setStepDone(_EditableStep step, bool value) =>
       setState(() => step.done = value);
@@ -170,10 +207,9 @@ class _EditorState extends State<EunoraGoalEditorPage> {
           duration: _duration,
           deadline: _duration == GoalDuration.date ? _date : null,
           steps: steps,
-          completed: _completed,
-          supportMessage: _message.text.trim().isEmpty
-              ? null
-              : _message.text.trim(),
+          completed: widget.goal?.completed ?? false,
+          supportMessage: _supportMessage,
+          supportMessageId: _supportMessageId,
         ),
       );
       if (mounted) Navigator.of(context).pop(true);
@@ -185,39 +221,26 @@ class _EditorState extends State<EunoraGoalEditorPage> {
     }
   }
 
-  Future<void> _delete() async {
-    final goal = widget.goal;
-    if (goal == null || _busy) return;
-    final confirmed = await showDialog<bool>(
+  Future<void> _pickSupportMessage() async {
+    if (_busy) return;
+    FocusScope.of(context).unfocus();
+    final choice = await showModalBottomSheet<GoalSupportMessageChoice>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('¿Archivar objetivo?'),
-        content: Text(
-          '«${goal.title}» dejará de aparecer en la lista. Sus tareas y relaciones se conservan.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancelar'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Archivar'),
-          ),
-        ],
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      builder: (_) => GoalSupportMessagePicker(
+        repository: widget.messagesRepository,
+        selectedId: _supportMessageId,
+        selectedText: _supportMessage,
       ),
     );
-    if (confirmed != true || !mounted) return;
-    setState(() => _busy = true);
-    try {
-      await widget.repository.deleteGoal(goal.id);
-      if (mounted) Navigator.of(context).pop(true);
-    } catch (_) {
-      if (mounted) {
-        setState(() => _busy = false);
-        _toast('No se pudo archivar el objetivo.');
-      }
-    }
+    if (!mounted || choice == null) return;
+    setState(() {
+      _supportMessage = choice.message?.text;
+      _supportMessageId = choice.message?.id;
+    });
   }
 
   @override
@@ -279,9 +302,9 @@ class _EditorState extends State<EunoraGoalEditorPage> {
                                 return Padding(
                                   padding: EdgeInsets.fromLTRB(
                                     horizontalPadding,
-                                    4,
+                                    2,
                                     horizontalPadding,
-                                    20,
+                                    6,
                                   ),
                                   child: _body(),
                                 );
@@ -294,6 +317,7 @@ class _EditorState extends State<EunoraGoalEditorPage> {
                   ],
                 ),
               ),
+              _footer(),
               SizedBox(
                 height: 56,
                 child: EunoraBottomNav(

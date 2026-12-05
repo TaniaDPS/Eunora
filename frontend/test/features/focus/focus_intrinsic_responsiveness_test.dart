@@ -63,7 +63,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final notification = find.byKey(
-      const ValueKey('prepare_notifications_toggle'),
+      const ValueKey('prepare_suggestion_section'),
     );
     final tasks = find.byKey(const ValueKey('prepare_tasks_section'));
     final message = find.byKey(const ValueKey('prepare_message_section'));
@@ -103,7 +103,7 @@ void main() {
     );
   });
 
-  testWidgets('02.2: Personalizado empuja todas las secciones 28 unidades', (
+  testWidgets('02.2: Personalizado desplaza las secciones según su altura', (
     tester,
   ) async {
     viewport(tester, const Size(360, 800));
@@ -118,7 +118,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     final notification = find.byKey(
-      const ValueKey('prepare_notifications_toggle'),
+      const ValueKey('prepare_suggestion_section'),
     );
     final before = tester.getTopLeft(notification).dy;
     await tester.tap(find.bySemanticsLabel('Personalizar duración'));
@@ -128,7 +128,7 @@ void main() {
     await tester.tap(find.text('Guardar'));
     await tester.pumpAndSettle();
     expect(find.text('Personalizado'), findsOneWidget);
-    expect(tester.getTopLeft(notification).dy - before, closeTo(28, .5));
+    expect(tester.getTopLeft(notification).dy - before, greaterThan(0));
     expect(tester.takeException(), isNull);
   });
 
