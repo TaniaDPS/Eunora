@@ -15,6 +15,7 @@ from app.domain.enums import ConsentAction, ConsentType, DetectionContextType
 from app.domain.taxonomy import CURRENT_CATEGORY_TAXONOMY, ActivityCategory
 from app.models import ConsentEvent, Intervention, UsageMetric
 from app.schemas.mvp import UsageMetricCreate
+from app.services.consents import usage_metrics_notice_versions
 from app.services.detection import DetectionResult
 from app.services.focus import utc
 
@@ -93,7 +94,7 @@ async def _consent_floor(db: AsyncSession, profile_id: UUID, start: datetime) ->
             grant_event.profile_id == profile_id,
             grant_event.consent_type == ConsentType.USAGE_METRICS_PROCESSING,
             grant_event.action == ConsentAction.GRANTED,
-            grant_event.notice_version == settings.usage_metrics_notice_version,
+            grant_event.notice_version.in_(usage_metrics_notice_versions()),
             grant_event.occurred_at > revoked_at,
         )
     )

@@ -47,7 +47,9 @@ VERSION = "categories-provisional-v1"
 
 def test_coverage_metadata_preserves_legacy_fingerprint() -> None:
     payload = UsageMetricCreate.model_validate(metric_payload(NOW))
-    legacy = payload.model_dump(mode="json", exclude={"client_metric_id", "coverage_complete"})
+    legacy = payload.model_dump(
+        mode="json", exclude={"client_metric_id", "coverage_complete", "capture_context"}
+    )
     expected = hashlib.sha256(
         json.dumps(legacy, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()

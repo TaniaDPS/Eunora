@@ -15,6 +15,7 @@ from tests.integration.test_old_metrics import (
     metric_payload,
 )
 from tests.test_focus_contract import focus_payload
+from tests.test_general_usage_consent_scope import CONSENTS, expanded_grant
 
 pytestmark = pytest.mark.integration
 METRICS = "/api/v1/usage-metrics"
@@ -97,7 +98,10 @@ async def test_competing_categories_consume_once_even_after_api_restart(
         )
 
 
-async def test_postgres_revocation_disqualifies_earlier_capture(session, clock, client):
+@pytest.mark.parametrize("expanded_scope", [False, True])
+async def test_postgres_revocation_disqualifies_earlier_capture(
+    session, clock, client, expanded_scope
+):
     _, token, base, payload, post = session
     clock.now.return_value = base + timedelta(minutes=5)
     before = await post(payload(0, 5, "social", 299))
@@ -106,7 +110,11 @@ async def test_postgres_revocation_disqualifies_earlier_capture(session, clock, 
     denied = await post(payload(5, 10, "video", 300))
     assert denied.status_code == 403
     clock.now.return_value = base + timedelta(minutes=10)
-    await consent(client, token)
+    if expanded_scope:
+        grant = await client.post(CONSENTS, headers=authorization(token), json=expanded_grant())
+        assert grant.status_code == 201, grant.text
+    else:
+        await consent(client, token)
     clock.now.return_value = base + timedelta(minutes=15)
     for body in [payload(5, 10, "video", 299), payload(10, 15, "social", 299)]:
         result = await post(body)

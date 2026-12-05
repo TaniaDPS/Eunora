@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
@@ -37,6 +37,11 @@ from app.services.consents import require_usage_metrics_consent
 from app.services.detection import DetectionInput, DetectionResult, DetectionStrategy
 from app.services.focus import focus_events, utc, work_intervals
 from app.services.session_offtask import SessionEvidence, evaluate_session_offtask
+from app.services.usage_capture import (
+    validate_capture_consent,
+    validate_general_focus_boundary,
+    validate_general_partition,
+)
 
 _OPEN_WORK_END = datetime.max.replace(tzinfo=UTC)
 
@@ -69,6 +74,8 @@ def metric_payload_fingerprint(payload: UsageMetricCreate) -> str:
     # Preserve the replay fingerprint of clients predating coverage metadata.
     if values["coverage_complete"] is None:
         values.pop("coverage_complete")
+    if values["capture_context"] is None:
+        values.pop("capture_context")
     canonical = json.dumps(
         values,
         sort_keys=True,
@@ -146,6 +153,8 @@ def _window_fully_contained(
 async def _resolve_context(
     db: AsyncSession, profile_id: UUID, payload: UsageMetricCreate
 ) -> DetectionContext:
+    if payload.capture_context == "general_usage_v1":
+        return DetectionContext(DetectionContextType.GENERAL_USAGE_V1, None, None, False)
     if payload.intention_id is not None:
         intention = await db.scalar(
             select(Intention).where(
@@ -292,6 +301,13 @@ async def record_metric_and_detect(
     strategy: DetectionStrategy,
 ) -> MetricRecordResult:
     fingerprint = metric_payload_fingerprint(payload)
+    if payload.capture_context is not None:
+        payload = payload.model_copy(
+            update={
+                "window_start": payload.window_start.astimezone(UTC),
+                "window_end": payload.window_end.astimezone(UTC),
+            }
+        )
 
     # Serialize consent changes and metric writes for this profile until the
     # current transaction commits or rolls back.
@@ -304,6 +320,7 @@ async def record_metric_and_detect(
     # The consent must be read only after acquiring the same profile lock used
     # by consent revocations.
     await require_usage_metrics_consent(db, profile.id)
+    await validate_capture_consent(db, profile.id, payload)
 
     existing = await _existing_metric(db, profile.id, payload.client_metric_id)
     if existing is not None:
@@ -313,14 +330,27 @@ async def record_metric_and_detect(
         return MetricRecordResult(existing_metric, existing_intervention, replayed=True)
 
     context = await _resolve_context(db, profile.id, payload)
-    if payload.coverage_complete is False:
+    if payload.capture_context == "focus_work_v1" and (
+        not context.is_valid or context.session_evidence is None
+    ):
+        raise ConflictError("focus_work_v1 requires a window contained in a focus-v1 work block")
+    if payload.coverage_complete is False or (
+        payload.capture_context is not None and payload.coverage_complete is not True
+    ):
         context = replace(context, is_valid=False)
+    overlap_scope = and_(
+        UsageMetric.observed_category == payload.observed_category,
+        UsageMetric.category_taxonomy_version == payload.category_taxonomy_version.value,
+    )
+    if payload.capture_context != "general_usage_v1":
+        overlap_scope = or_(
+            overlap_scope, UsageMetric.context_type == DetectionContextType.GENERAL_USAGE_V1
+        )
     overlapping_metric_id = await db.scalar(
         select(UsageMetric.id)
         .where(
             UsageMetric.profile_id == profile.id,
-            UsageMetric.observed_category == payload.observed_category,
-            UsageMetric.category_taxonomy_version == payload.category_taxonomy_version.value,
+            overlap_scope,
             UsageMetric.window_start < payload.window_end,
             UsageMetric.window_end > payload.window_start,
         )
@@ -328,6 +358,9 @@ async def record_metric_and_detect(
     )
     if overlapping_metric_id is not None:
         raise ConflictError("Usage metric window overlaps existing data")
+    if payload.capture_context == "general_usage_v1":
+        await validate_general_focus_boundary(db, profile.id, payload)
+        await validate_general_partition(db, profile.id, payload)
 
     guiding_intention_id = await db.scalar(
         select(GuidingIntention.id)
@@ -366,7 +399,10 @@ async def record_metric_and_detect(
     if not isinstance(features, ExcludedSample):
         features = validate_feature_snapshot(features.to_dict())
     privacy_review = False
-    if settings.detection_backend == "random_forest":
+    if (
+        settings.detection_backend == "random_forest"
+        and payload.capture_context != "general_usage_v1"
+    ):
         times = (
             select(ConsentEvent.occurred_at)
             .where(
@@ -387,7 +423,26 @@ async def record_metric_and_detect(
             )
         privacy_review = await db.scalar(restrictions) is not None
     session_evidence = context.session_evidence if settings.detection_backend == "rules" else None
-    if session_evidence is not None and session_evidence.active and not is_old:
+    if payload.capture_context == "general_usage_v1":
+        reason = (
+            "general_usage_incomplete_coverage"
+            if payload.coverage_complete is False
+            else "general_usage_unknown_coverage"
+            if payload.coverage_complete is None
+            else "general_usage_missing_guiding_intention"
+            if guiding_intention_id is None
+            else "general_usage_detection_pending"
+        )
+        result = DetectionResult(
+            False,
+            0.0,
+            reason,
+            "",
+            "General usage is stored without operational detection.",
+            "capture",
+            "general-usage-v1",
+        )
+    elif session_evidence is not None and session_evidence.active and not is_old:
         result = await evaluate_session_offtask(
             db,
             profile.id,
