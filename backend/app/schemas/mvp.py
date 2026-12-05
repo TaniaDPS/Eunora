@@ -234,7 +234,9 @@ class UsageMetricCreate(ApiSchema):
         description=(
             "Opt-in capture contract: explicit everyday usage, a focus-v1 work block, or "
             "unknown context. Omission preserves historical context and consent semantics. "
-            "Versioned captures require consent throughout capture and reception."
+            "Versioned captures require consent throughout capture and reception. "
+            "General/unknown captures additionally require expanded notice authorization "
+            "and server enablement, which is off by default."
         ),
     )
     intention_id: UUID | None = None
@@ -427,7 +429,16 @@ class ConsentEventCreate(ApiSchema):
     action: ConsentAction
     notice_version: str = Field(min_length=1, max_length=30)
     # Version of the notice bundled with the client, not negotiated from GET /consents.
-    presented_notice_version: str | None = Field(default=None, min_length=1, max_length=30)
+    presented_notice_version: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=30,
+        description=(
+            "Version bundled with the notice actually presented by the client, never copied "
+            "from required_notice_version. Required for wellbeing and expanded usage grants, "
+            "including idempotent replays. Not required for revocation."
+        ),
+    )
 
     @model_validator(mode="after")
     def action_matches_consent_type(self) -> Self:

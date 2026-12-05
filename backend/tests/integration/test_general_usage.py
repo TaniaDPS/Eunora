@@ -23,7 +23,8 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.fixture
-async def general(client, session_factory, integration_engine):
+async def general(client, session_factory, integration_engine, monkeypatch):
+    monkeypatch.setattr(settings, "general_usage_capture_enabled", True)
     owner_id, token = await create_session(client)
     begin = datetime.now(UTC) - timedelta(minutes=30)
     async with session_factory() as db:
@@ -33,7 +34,7 @@ async def general(client, session_factory, integration_engine):
                 profile_id=UUID(owner_id),
                 consent_type=ConsentType.USAGE_METRICS_PROCESSING,
                 action=ConsentAction.GRANTED,
-                notice_version=settings.usage_metrics_notice_version,
+                notice_version=settings.usage_metrics_general_notice_version,
                 occurred_at=begin - timedelta(minutes=1),
             )
         )
@@ -176,7 +177,7 @@ async def test_owner_lock_does_not_block_another_owner(client, general, session_
                 profile_id=UUID(other_id),
                 consent_type=ConsentType.USAGE_METRICS_PROCESSING,
                 action=ConsentAction.GRANTED,
-                notice_version=settings.usage_metrics_notice_version,
+                notice_version=settings.usage_metrics_general_notice_version,
                 occurred_at=general.begin - timedelta(minutes=1),
             )
         )

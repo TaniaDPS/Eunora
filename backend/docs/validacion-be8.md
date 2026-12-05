@@ -4,7 +4,57 @@ Base: `ce3477aac1fcca15d4f65ba5ab7b5082c77f4392` (`origin/develop`, actualizada
 antes de crear `feat/general-usage-context`). Contrato y auditoría:
 [general-usage-context.md](general-usage-context.md).
 
-## Resultados locales reales
+## Corrección P1 sobre `b43a562`
+
+El hallazgo, la configuración segura por defecto, las dos autorizaciones y los
+contratos de Tania/Facundo están en
+[alcance del consentimiento](general-usage-consent-scope.md).
+Se conserva la misma rama y el PR #9.
+
+| Comprobación focalizada de la corrección | Resultado |
+| --- | --- |
+| BE-8, alcance, consentimiento versionado, bienestar y límite posrevocación BE-2 | 221 aprobadas, sin omitidas |
+| Archivo final de alcance tras añadir downgrade/replay con flag apagado | 30 aprobadas, sin omitidas |
+| PostgreSQL 16: BE-8, alcance, consentimiento versionado y dos pruebas de sesión afectadas | 36 aprobadas, sin omitidas |
+| PostgreSQL 16: revocación/reconcesión en foco con aviso histórico y ampliado | 2 aprobadas, sin omitidas |
+| Ruff / formato | Aprobados; 258 archivos conformes |
+| Mypy | Sin errores en 124 archivos |
+| Inventario API | Regenerado y comprobado, sin cambios de rutas/estados |
+| Alembic | Head único `20261203_0026`; sin migraciones nuevas |
+
+Los recuentos se solapan. Las 221 incluían 27 casos de alcance; el archivo final
+añade tres casos. Uno de los dos casos PostgreSQL de revocación ya estaba en
+las 36. No se repitieron las 946 pruebas ni las 124 PostgreSQL de la entrega original.
+
+Selección unitaria ejecutada desde `backend`:
+
+```text
+.venv/Scripts/python.exe -m pytest -q --tb=short tests/test_general_usage_consent_scope.py tests/test_general_usage.py tests/test_consent_versioning.py tests/test_wellbeing_capture_consent.py tests/test_session_offtask.py
+.venv/Scripts/python.exe -m pytest -q --tb=short tests/test_general_usage_consent_scope.py
+```
+
+Selección PostgreSQL mediante el adaptador local ignorado y runner aislado
+existentes, desde la raíz:
+
+```text
+backend/.venv/Scripts/python.exe backend/.tools/run_be2.py tests/integration/test_general_usage.py tests/integration/test_general_usage_consent_scope.py tests/integration/test_consent_versioning.py tests/integration/test_session_offtask.py
+backend/.venv/Scripts/python.exe backend/.tools/run_be2.py tests/integration/test_session_offtask.py::test_postgres_revocation_disqualifies_earlier_capture
+```
+
+Se usaron contenedores PostgreSQL 16 con tmpfs y loopback, creados y eliminados
+por el runner, sin bases persistentes. Se probaron denegación del aviso antiguo,
+aceptación nueva presentada, ausencia de promoción por copia de versión,
+revocación antigua, falta de autorización retroactiva, flag apagado y replays,
+reducción de alcance, continuidad de Enfoque y rechazo equivalente de `unknown_v1`.
+Una carrera real de dos transacciones comprueba que conceder el alcance ampliado
+mientras llega una ventana anterior nunca autoriza esa ventana retroactivamente.
+No se ejecutaron entrenamiento de modelos, builds Android ni pruebas en dispositivo.
+
+Los cambios de código P1 no alteran las reglas acumuladas BE-2. Solo se adapta
+la selección de avisos autorizantes de su piso posrevocación, validada con ambos
+alcances; categorías, umbrales, acumulación y consumo quedan iguales.
+
+## Resultados originales en `b43a562`
 
 | Comprobación | Resultado |
 | --- | --- |

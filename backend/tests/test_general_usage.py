@@ -41,6 +41,10 @@ def payload(**changes):
 
 @pytest.fixture
 def h(owners_client, monkeypatch):
+    monkeypatch.setattr(settings, "general_usage_capture_enabled", True)
+    for owner in owners_client.owners:
+        owner.consents[1].notice_version = settings.usage_metrics_general_notice_version
+    owners_client.store.commit()
     clock = Mock()
     clock.now.return_value = BASE - timedelta(minutes=5)
     for module in (focus, focus_routes, guiding_intentions, metrics):
@@ -61,7 +65,7 @@ def consent(h, at, action="granted", version=None, owner=None):
         profile_id=(owner or h.owner).profile_id,
         consent_type=ConsentType.USAGE_METRICS_PROCESSING,
         action=ConsentAction(action),
-        notice_version=version or settings.usage_metrics_notice_version,
+        notice_version=version or settings.usage_metrics_general_notice_version,
         occurred_at=BASE + timedelta(minutes=at),
     )
     h.store.add(row)
@@ -120,7 +124,7 @@ async def test_repeated_grants_do_not_interrupt_capture_and_training_consent_is_
 
 
 async def test_outdated_processing_notice_does_not_authorize_capture(h, monkeypatch):
-    monkeypatch.setattr(settings, "usage_metrics_notice_version", "consent-next")
+    monkeypatch.setattr(settings, "usage_metrics_general_notice_version", "consent-next")
     assert (await submit(h)).status_code == 403
     consent(h, 6)
     # Reception is now authorized, but the captured window used the old notice.

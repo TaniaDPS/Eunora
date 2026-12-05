@@ -4,6 +4,12 @@ Base auditada: `origin/develop` en `ce3477a`, actualizada antes de crear
 `feat/general-usage-context`. Este cambio prepara recepción y almacenamiento;
 no implementa captura cotidiana nativa ni intervenciones fuera de Enfoque.
 
+**Corrección P1:** el aviso histórico describe Enfoque y no autoriza el alcance
+general. La recepción de `general_usage_v1` y `unknown_v1` está **apagada por
+defecto** (`GENERAL_USAGE_CAPTURE_ENABLED=false`). Habilitarla exige aviso
+ampliado y aceptación explícita; véase el [contrato de alcance para Perfil,
+onboarding y captura Kotlin/Flutter](general-usage-consent-scope.md).
+
 ## Diagnóstico confirmado
 
 - `services/metrics.py` ya admitía métricas sin sesión, con contexto `none`.
@@ -83,10 +89,13 @@ solo para cuerpos anteriores.
 ## Consentimiento y permisos
 
 Todo envío, incluidos reintentos, sigue exigiendo `usage_metrics_processing`
-vigente y con el aviso actual al recibir. Para cualquiera de los tres valores
-nuevos se exige además:
+vigente y con un aviso admitido al recibir. Enfoque sigue admitiendo el aviso
+histórico. General y `unknown_v1` requieren `GENERAL_USAGE_CAPTURE_ENABLED=true`
+y una concesión explícita de `USAGE_METRICS_GENERAL_NOTICE_VERSION`
+(`usage-general-v1`), protegida con `presented_notice_version`; el aviso histórico
+no satisface ese alcance. Para cualquiera de los tres valores nuevos se exige además:
 
-1. Concesión del aviso actual vigente al inicio de captura.
+1. Concesión de un aviso que autorice el alcance al inicio de captura.
 2. Ausencia de revocaciones, acciones restrictivas o avisos incompatibles
    posteriores a ese inicio, incluso después del fin de ventana.
 3. Un único período de autorización continuo hasta la recepción. Repetir una
@@ -112,6 +121,7 @@ datos pendientes no autorizados. No se extienden leases en este PR.
 
 El consentimiento de entrenamiento sigue siendo independiente: ni su concesión
 activa captura, ni su revocación impide almacenar uso autorizado para el producto.
+El estado `is_active` del consentimiento histórico no acredita alcance ampliado.
 
 ## Cobertura, particiones e integridad
 
@@ -165,8 +175,9 @@ nuevo índice, tabla, tarea programada ni modificación de CI.
 
 ## Ejemplos
 
-Reemplazar las fechas por una ventana pasada dentro del período autorizado.
-El usuario debe tener consentimiento previo; una intención principal es
+Estos payloads solo se reciben operativamente con el flag habilitado y aviso
+ampliado aceptado explícitamente. Reemplazar las fechas por una ventana pasada
+dentro de ese período autorizado. Una intención principal es
 opcional para almacenar, y su ausencia queda explícita en la respuesta.
 
 ```json
@@ -196,6 +207,8 @@ Ejemplos inválidos, expresados como cambios sobre el JSON anterior:
 
 | Cambio | Resultado |
 | --- | --- |
+| General o `unknown_v1` con configuración predeterminada | 403 `general_usage_capture_disabled` |
+| Flag activo, pero solo autorización histórica de Enfoque | 403 `general_usage_consent_required` |
 | Añadir `focus_session_id` o `intention_id` al contexto general | 422 |
 | `focus_work_v1` sin sesión | 422 |
 | `focus_work_v1` con sesión de otro propietario | 404 |
@@ -220,6 +233,9 @@ una captura general y otra de foco sobre los mismos eventos del dispositivo.
 | Evento de foco pendiente, conflicto o frontera no observable | Detener o conservar agregado como `unknown_v1`; no repartir proporciones inventadas |
 | Cambio de intención principal | Cerrar ventana en el instante conocido; si no se puede, referencia principal nula |
 | Revocación, expiración de lease, pérdida de permiso o cambio de propietario | Detener, cortar autorización y descartar pendientes incompatibles; no capturar retroactivamente tras reautorizar |
+
+«Autorizado» para general o desconocido exige el alcance ampliado confirmado;
+ni un aviso histórico ni habilitar el flag satisfacen esa condición por sí solos.
 
 Enviar primero las transiciones confirmadas y después sus métricas, con límites
 adyacentes. Persistir cuerpo e ID antes del POST y conservarlos en reintentos;
