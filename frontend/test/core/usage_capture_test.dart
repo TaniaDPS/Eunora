@@ -529,7 +529,7 @@ void main() {
   );
 
   testWidgets(
-    'privacy keeps capture diagnostics in a dialog without changing consent',
+    'privacy hides capture diagnostics without changing consent',
     (tester) async {
       final server = SettingsServer();
       await server.api.sessions.connect();
@@ -551,17 +551,11 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('usage-capture-state')), findsNothing);
-      final info = find.byKey(const Key('capture-info'));
-      await tester.ensureVisible(info);
-      await tester.pumpAndSettle();
-      await tester.tap(info);
-      await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsOneWidget);
-      expect(find.byKey(const Key('usage-capture-state')), findsOneWidget);
-      expect(server.writes, isEmpty);
-      await tester.tap(find.text('Cerrar'));
-      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('capture-info')), findsNothing);
       expect(find.byKey(const Key('usage-capture-state')), findsNothing);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(server.writes, isEmpty);
+      expect(tester.takeException(), isNull);
     },
   );
 

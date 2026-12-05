@@ -625,16 +625,30 @@ void main() {
   });
 
   test('intention activation preserves the current chosen frequency', () async {
-    final server = SettingsServer()
-      ..intention = {'suggestion_frequency': 'frequent'};
-    await ApiIntentionRepository(
-      server.api,
-      LocalContent(server.api),
-    ).saveSelection(
-      const IntentionSelection(categoryId: 'enfoque', title: 'Estudiar'),
-    );
-    expect(server.intention!['suggestion_frequency'], 'frequent');
+    for (final entry in {
+      6: 'frequent',
+      4: 'balanced',
+      1: 'calm',
+    }.entries) {
+      final server = SettingsServer()
+        ..intention = {'suggestion_frequency': 'frequent'};
+      server.preferences['max_per_24_hours'] = entry.key;
+
+      await ApiIntentionRepository(
+        server.api,
+        LocalContent(server.api),
+      ).saveSelection(
+        const IntentionSelection(
+          categoryId: 'enfoque',
+          title: 'Estudiar',
+        ),
+      );
+
+      expect(server.intention!['suggestion_frequency'], entry.value);
+      expect(server.preferences['max_per_24_hours'], entry.key);
+    }
   });
+
 
   testWidgets(
     'settings send only changed fields and persist across reopening',

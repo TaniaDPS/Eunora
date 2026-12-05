@@ -47,7 +47,12 @@ class LocalReminders(private val context: Context) {
 
     private fun channels() {
         if (Build.VERSION.SDK_INT >= 26) {
-            for ((id, title) in listOf("agenda" to "Agenda y hábitos", "focus" to "Foco y descansos", "intervention" to "Intervenciones opcionales")) {
+            for ((id, title) in listOf(
+                "agenda" to "Agenda y hábitos",
+                "goals" to "Objetivos",
+                "focus" to "Foco y descansos",
+                "intervention" to "Intervenciones opcionales"
+            )) {
                 ensureChannel("eunora_$id", title,
                     if (id == "intervention") NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT)
             }
@@ -119,7 +124,7 @@ class LocalReminders(private val context: Context) {
         for (i in 0 until items.length()) {
             val item = items.getJSONObject(i)
             require(keys.add(item.getString("key")))
-            require(item.getString("kind") in setOf("agenda", "habit", "focus", "rest", "intervention", "postponed"))
+            require(item.getString("kind") in setOf("agenda", "habit", "goal", "focus", "rest", "intervention", "postponed"))
             require(item.getLong("at_ms") <= value.getLong("expires_ms"))
         }
         clear((0 until items.length()).map { "eunora-reminder:${identity(value.getString("owner"), items.getJSONObject(it).getString("key"))}" }.toSet())
@@ -165,15 +170,25 @@ class LocalReminders(private val context: Context) {
         val calendar = Calendar.getInstance(TimeZone.getTimeZone(current.getString("zone"))).apply { timeInMillis = now }
         val minute = calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
         val kind = item.getString("kind")
-        val channel = when (kind) { "agenda", "habit" -> "agenda"; "focus", "rest" -> "focus"; else -> "intervention" }
+        val channel = when (kind) {
+            "agenda", "habit" -> "agenda"
+            "goal" -> "goals"
+            "focus", "rest" -> "focus"
+            else -> "intervention"
+        }
         val count = delivered.keys().asSequence().count {
             val record = delivered.optJSONObject(it)
             record != null && record.optString("owner") == current.getString("owner") && record.optBoolean("sent") &&
                 record.optString("channel") == "intervention" && record.optLong("at") > now - DAY
         }
-        val eligible = now < at + HOUR && !quiet(minute, current.optInt("quiet_start", -1), current.optInt("quiet_end", -1)) &&
-            (channel != "intervention" || (now >= current.optLong("paused_until_ms", 0) && count < current.optInt("max_interventions_per_24_hours", 0))) &&
-            (Build.VERSION.SDK_INT < 26 || manager.getNotificationChannel("eunora_$channel")?.importance != NotificationManager.IMPORTANCE_NONE)
+        val eligible = now < at + HOUR &&
+                (channel != "intervention" ||
+                        (!quiet(minute, current.optInt("quiet_start", -1), current.optInt("quiet_end", -1)) &&
+                                now >= current.optLong("paused_until_ms", 0) &&
+                                count < current.optInt("max_interventions_per_24_hours", 0))) &&
+                (Build.VERSION.SDK_INT < 26 ||
+                        manager.getNotificationChannel("eunora_$channel")?.importance != NotificationManager.IMPORTANCE_NONE)
+
         // Commit the reservation first: a crash may lose an alert, never replay it.
         delivered.put(id, JSONObject().put("at", now).put("owner", current.getString("owner")).put("channel", channel).put("sent", eligible))
         for (entry in delivered.keys().asSequence().toList()) {
@@ -181,7 +196,18 @@ class LocalReminders(private val context: Context) {
         }
         check(prefs.edit().putString("delivered", delivered.toString()).commit())
         if (!eligible) return
-        val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val openIntent = Intent(context, MainActivity::class.java)
+            .setAction("com.example.eunora.OPEN_REMINDER.$id")
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra("reminder_owner", current.getString("owner"))
+            .putExtra("reminder_kind", kind)
+
+        val open = PendingIntent.getActivity(
+            context,
+            0,
+            openIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, "eunora_$channel") else {
             @Suppress("DEPRECATION")
             Notification.Builder(context)
@@ -190,10 +216,24 @@ class LocalReminders(private val context: Context) {
             @Suppress("DEPRECATION")
             builder.setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_SOUND)
         }
-        val title = when (kind) { "agenda" -> "Tu actividad se acerca"; "habit" -> "Un momento para tu hábito"; "focus" -> "Terminó tu bloque de enfoque"; "rest" -> "Terminó tu descanso"; "postponed" -> "Puedes revisar tu sugerencia pospuesta"; else -> "Tienes una sugerencia opcional" }
+        val title = when (kind) {
+            "agenda" -> "Tienes una actividad programada"
+            "habit" -> "Recuerda tus hábitos pendientes de hoy"
+            "goal" -> "Un momento para avanzar en tus objetivos"
+            "focus" -> "Terminó tu bloque de enfoque"
+            "rest" -> "Terminó tu descanso"
+            "postponed" -> "Puedes revisar tu sugerencia pospuesta"
+            else -> "Tienes una sugerencia opcional"
+        }
         if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) { clear(); return }
+        val message = when (kind) {
+            "agenda" -> "Es momento de revisar tu próxima actividad."
+            "habit" -> "Un pequeño paso también cuenta."
+            "goal" -> "Retoma lo que quieres lograr."
+            else -> "Abre Eunora para revisar el estado actual."
+        }
         manager.notify("eunora-reminder:$id", 15, builder.setSmallIcon(android.R.drawable.ic_popup_reminder)
-            .setContentTitle(title).setContentText("Abre Eunora para revisar el estado actual.")
+            .setContentTitle(title).setContentText(message)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(open).build())
     }
 

@@ -8,6 +8,7 @@ class EunoraProfileSubpage extends StatelessWidget {
     required this.child,
     this.onTabSelected,
     this.canPop = true,
+    this.onRefresh,
   });
 
   final String title;
@@ -15,13 +16,14 @@ class EunoraProfileSubpage extends StatelessWidget {
   final Widget child;
   final ValueChanged<int>? onTabSelected;
   final bool canPop;
+  final Future<void> Function()? onRefresh;
 
   void _selectTab(BuildContext context, int index) {
     if (!canPop) return;
     if (index == 3) {
-      Navigator.pop(context);
+      Navigator.popUntil(context, (route) => route.isFirst);
     } else if (onTabSelected != null) {
-      Navigator.pop(context);
+      Navigator.popUntil(context, (route) => route.isFirst);
       onTabSelected!(index);
     }
   }
@@ -29,6 +31,7 @@ class EunoraProfileSubpage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _ProfileShell(
     onTabSelected: (index) => _selectTab(context, index),
+    onRefresh: onRefresh,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -45,10 +48,39 @@ class EunoraProfileSubpage extends StatelessWidget {
 }
 
 class _ProfileShell extends StatelessWidget {
-  const _ProfileShell({required this.child, required this.onTabSelected});
+  const _ProfileShell({
+    required this.child,
+    required this.onTabSelected,
+    this.onRefresh,
+  });
 
   final Widget child;
   final ValueChanged<int> onTabSelected;
+  final Future<void> Function()? onRefresh;
+
+  Widget _scrollContent() {
+    final refresh = onRefresh;
+
+    final scroll = SingleChildScrollView(
+      physics: refresh == null
+          ? const ClampingScrollPhysics()
+          : const AlwaysScrollableScrollPhysics(
+        parent: ClampingScrollPhysics(),
+      ),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
+      child: child,
+    );
+
+    if (refresh == null) return scroll;
+
+    return RefreshIndicator(
+      onRefresh: refresh,
+      color: EunoraTokens.brandTeal,
+      backgroundColor: EunoraTokens.surface,
+      semanticsLabel: 'Actualizar',
+      child: scroll,
+    );
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -76,11 +108,8 @@ class _ProfileShell extends StatelessWidget {
                     alignment: Alignment.topCenter,
                     child: SizedBox(
                       width: contentWidth,
-                      child: SingleChildScrollView(
-                        physics: const ClampingScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
-                        child: child,
-                      ),
+                      height: onRefresh == null ? null : double.infinity,
+                      child: _scrollContent(),
                     ),
                   ),
                 ),

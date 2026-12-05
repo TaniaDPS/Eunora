@@ -15,7 +15,9 @@ import 'app_dependencies.dart';
 import 'eunora_shell.dart';
 import 'api_onboarding_gate.dart';
 import '../core/theme/eunora_typography.dart';
-import '../features/profile/pages/profile_data_page.dart';
+import '../core/reminders/notification_settings_return.dart';
+import 'dart:async';
+
 
 class EunoraApp extends StatefulWidget {
   const EunoraApp({
@@ -40,6 +42,15 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
   String? _onboardingIntentionId;
   Map<String, bool> _dataChoices = {};
   bool _notificationsPermissionRequested = false;
+  late final Future<Map<String, dynamic>?> _notificationReturn;
+  bool _notificationReturnConsumed = false;
+  bool _loadingNotificationReturn = false;
+  int? _notificationReturnProfileRevision;
+  bool _privacyInitialized = false;
+  bool _deletionMode = false;
+  bool _leavingDeletion = false;
+  String? _deletionNavigationError;
+  Timer? _deletionTimer;
 
   void _resetOnboardingChoices() {
     _dataChoices = {};
@@ -47,8 +58,15 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
     _onboardingIntentionId = null;
   }
 
-  Widget _product() {
-    final base = EunoraShell(dependencies: dependencies);
+
+  Widget _product({bool returnToPermissions = false}) {
+    final base = EunoraShell(
+      dependencies: dependencies,
+      returnToPermissions: returnToPermissions,
+      onNotificationReturnConsumed: () {
+        _notificationReturnProfileRevision = null;
+      },
+    );
     final capture = dependencies.usageCapture;
     final shell = capture == null
         ? base
@@ -65,6 +83,7 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _notificationReturn = NotificationSettingsReturn.take();
     WidgetsBinding.instance.addObserver(this);
     dependencies.reminders?.foreground =
         WidgetsBinding.instance.lifecycleState == null ||
@@ -86,6 +105,7 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
     dependencies.api?.operations?.lifecycle(false);
     dependencies.api?.sessions.removeListener(_sessionChanged);
     dependencies.privacy?.removeListener(_privacyChanged);
+    _deletionTimer?.cancel();
     super.dispose();
   }
 
@@ -99,6 +119,15 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
 
   void _sessionChanged() {
     if (!mounted) return;
+
+    final privacy = dependencies.privacy;
+    if (_deletionMode ||
+        privacy?.busy == true ||
+        privacy?.pending == true ||
+        privacy?.receipt != null) {
+      return;
+    }
+
     setState(() {
       _sessionRevision++;
       _restoration = _restoreSession();
@@ -106,11 +135,48 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
   }
 
   void _privacyChanged() {
-    if (dependencies.privacy?.pending == true) {
+    if (!mounted) return;
+
+    final privacy = dependencies.privacy;
+    final active = privacy != null &&
+        (privacy.busy ||
+            privacy.pending ||
+            privacy.receipt != null ||
+            privacy.error != null);
+
+    if (active) {
       _focusNotice?.stop().catchError((Object _) {});
     }
-    if (mounted) setState(() {});
+
+    setState(() {
+      if (active != _deletionMode) {
+        _deletionMode = active;
+        _sessionRevision++;
+
+        if (!active && _privacyInitialized) {
+          _deletionNavigationError = null;
+          _restoration = _restoreSession();
+        }
+      }
+    });
+
+    if (!active || privacy.busy || privacy.pending) {
+      _deletionTimer?.cancel();
+      _deletionTimer = null;
+      return;
+    }
+
+    if (_privacyInitialized &&
+        privacy.receipt != null &&
+        !_leavingDeletion &&
+        _deletionNavigationError == null) {
+      _deletionTimer ??= Timer(
+        const Duration(seconds: 3),
+        _continueAfterDeletion,
+      );
+    }
   }
+
 
   void _retry() => setState(() {
     _restoration = _restoreSession();
@@ -124,7 +190,27 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
   }
 
   Future<bool> _restoreWithLocalFocus() async {
-    await dependencies.privacy?.restore();
+    if (!_privacyInitialized) {
+      try {
+        final privacy = dependencies.privacy;
+        await privacy?.restore();
+
+        if (privacy != null) {
+          if (privacy.pending && privacy.error == null) {
+            await privacy.retryDeletion();
+          }
+
+          if (!privacy.pending &&
+              !privacy.busy &&
+              privacy.receipt != null) {
+            await privacy.continueWithoutProfile();
+          }
+        }
+      } finally {
+        _privacyInitialized = true;
+      }
+    }
+
     if (dependencies.privacy?.pending == true ||
         dependencies.privacy?.receipt != null) {
       return false;
@@ -196,14 +282,164 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _continueAfterDeletion() async {
+    final privacy = dependencies.privacy;
+    if (!mounted ||
+        _leavingDeletion ||
+        privacy == null ||
+        privacy.busy ||
+        privacy.pending ||
+        privacy.receipt == null) {
+      return;
+    }
+
+    _deletionTimer?.cancel();
+    _deletionTimer = null;
+
+    setState(() {
+      _leavingDeletion = true;
+      _deletionNavigationError = null;
+    });
+
+    try {
+      await privacy.continueWithoutProfile();
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _deletionNavigationError =
+          'Tu perfil ya fue eliminado. No pudimos abrir '
+              'el comienzo. Pulsa Continuar ahora para reintentar.';
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _leavingDeletion = false);
+      }
+    }
+  }
+
+  Widget _deletionStatus() {
+    final privacy = dependencies.privacy!;
+    final working = privacy.busy || _leavingDeletion;
+    final completed =
+        !privacy.pending && !privacy.busy && privacy.receipt != null;
+
+    return PopScope(
+      canPop: false,
+      child: Scaffold(
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            Image.asset(
+              'assets/images/backgrounds/03_botanical_background_profile.png',
+              fit: BoxFit.cover,
+            ),
+            SafeArea(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(28),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (working)
+                        const CircularProgressIndicator()
+                      else
+                        Icon(
+                          completed
+                              ? Icons.check_circle_outline
+                              : Icons.info_outline,
+                          size: 76,
+                          color: EunoraTokens.brandTeal,
+                        ),
+                      const SizedBox(height: 24),
+                      Text(
+                        completed
+                            ? 'Perfil eliminado'
+                            : working
+                            ? 'Eliminando tu perfil…'
+                            : 'No pudimos confirmar el borrado',
+                        textAlign: TextAlign.center,
+                        style: EunoraTypography.bodyStyle.copyWith(
+                          fontSize: 26,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        completed
+                            ? 'Tu perfil, su sesión y sus datos se '
+                            'eliminaron correctamente.\n\n'
+                            'Te llevaremos al comienzo.'
+                            : working
+                            ? 'Estamos comprobando el borrado y '
+                            'limpiando los datos de este teléfono.'
+                            : 'No podemos asegurar que el proceso '
+                            'haya terminado. Comprueba tu conexión '
+                            'y vuelve a intentarlo.',
+                        textAlign: TextAlign.center,
+                        style: EunoraTypography.bodyStyle,
+                      ),
+                      if (_deletionNavigationError != null) ...[
+                        const SizedBox(height: 16),
+                        Text(
+                          _deletionNavigationError!,
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                      if (completed && !working) ...[
+                        const SizedBox(height: 20),
+                        if (_deletionNavigationError == null)
+                          const Text('Continuando en unos segundos…'),
+                        const SizedBox(height: 20),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton(
+                            key: const Key('continue-after-deletion'),
+                            onPressed: _continueAfterDeletion,
+                            child: const Text('Continuar ahora'),
+                          ),
+                        ),
+                      ] else if (!working) ...[
+                        const SizedBox(height: 24),
+                        FilledButton(
+                          key: const Key('retry-profile-deletion'),
+                          onPressed: privacy.pending
+                              ? privacy.retryDeletion
+                              : privacy.deleteProfile,
+                          child: const Text('Reintentar'),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+
   Widget _sessionHome() => FutureBuilder<bool>(
     future: _restoration,
     builder: (context, snapshot) {
-      if (dependencies.privacy?.pending == true ||
-          dependencies.privacy?.receipt != null) {
-        return EunoraProfileDataPage(privacy: dependencies.privacy!);
+      if (!_privacyInitialized &&
+          snapshot.connectionState != ConnectionState.done) {
+        return const EunoraAccountBackdrop(
+          child: Center(child: CircularProgressIndicator()),
+        );
       }
-      if (snapshot.connectionState != ConnectionState.done) {
+      final privacy = dependencies.privacy;
+      if (privacy != null &&
+          (_deletionMode ||
+              privacy.busy ||
+              privacy.pending ||
+              privacy.receipt != null)) {
+        return _deletionStatus();
+      }
+      if (dependencies.api!.sessions.closingAnonymousSession ||
+          snapshot.connectionState != ConnectionState.done) {
         return const EunoraAccountBackdrop(
           child: Center(child: CircularProgressIndicator()),
         );
@@ -247,11 +483,123 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
           ),
         );
       }
-      return snapshot.data == true
-          ? _product()
-          : EunoraOnboardingWelcomePage(onFinished: _openFeatures);
+      return _homeWithNotificationReturn(snapshot.data == true);
     },
   );
+
+  Widget _homeWithNotificationReturn(bool restored) {
+    return FutureBuilder<Map<String, dynamic>?>(
+      future: _notificationReturn,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const EunoraAccountBackdrop(
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+
+        if (!_notificationReturnConsumed) {
+          _notificationReturnConsumed = true;
+
+          final entry = snapshot.data;
+          final api = dependencies.api!;
+          final owner = restored ? api.sessions.profileId : null;
+
+          final matches = entry != null &&
+              entry['base_url'] == api.transport.baseUrl &&
+              entry['profile_id'] == owner;
+
+          if (matches && restored && owner != null &&
+              entry['target'] == 'profile') {
+            _notificationReturnProfileRevision = _sessionRevision;
+          } else if (matches && !restored &&
+              entry['target'] == 'onboarding') {
+            final revision = _sessionRevision;
+            _loadingNotificationReturn = true;
+
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              void finishLoading() {
+                if (!mounted || !_loadingNotificationReturn) return;
+                setState(() => _loadingNotificationReturn = false);
+              }
+
+              if (!mounted ||
+                  !context.mounted ||
+                  revision != _sessionRevision ||
+                  api.sessions.profileId != null) {
+                finishLoading();
+                return;
+              }
+
+              _restoreNotificationOnboarding(entry);
+              _openFeatures(context);
+              final route = _openPermissions(context);
+
+              final animation = route.animation;
+              if (animation == null ||
+                  animation.status == AnimationStatus.completed) {
+                finishLoading();
+              } else {
+                animation.addStatusListener((status) {
+                  if (status == AnimationStatus.completed) {
+                    finishLoading();
+                  }
+                });
+              }
+
+              route.completed.then((_) => finishLoading());
+            });
+          }
+        }
+
+        return restored
+            ? _product(
+          returnToPermissions:
+          _notificationReturnProfileRevision == _sessionRevision,
+        )
+            : _loadingNotificationReturn
+            ? const EunoraAccountBackdrop(
+          child: Center(child: CircularProgressIndicator()),
+        )
+            : EunoraOnboardingWelcomePage(onFinished: _openFeatures);
+
+      },
+    );
+  }
+
+  void _restoreNotificationOnboarding(Map<String, dynamic> entry) {
+    final choices = entry['choices'];
+    _dataChoices = {
+      for (final type in ApiSettings.onboardingConsentVersions.keys)
+        type: choices is Map && choices[type] == true,
+    };
+
+    _notificationsPermissionRequested = true;
+
+    final saved = entry['accompaniment'];
+    if (saved is! Map) return;
+
+    final frequencies = EunoraSuggestionFrequency.values.where(
+          (value) => value.name == saved['frequency'],
+    );
+    final intentions = EunoraCareIntention.values.where(
+          (value) => value.name == saved['intention'],
+    );
+
+    if (frequencies.isEmpty || intentions.isEmpty) return;
+
+    _accompaniment = EunoraAccompanimentPreferences(
+      frequency: frequencies.first,
+      intention: intentions.first,
+      emotionLoggingEnabled: saved['emotion'] == true,
+      intentionTitle: saved['title'] is String
+          ? saved['title'] as String
+          : null,
+    );
+
+    _onboardingIntentionId = entry['intention_id'] is String
+        ? entry['intention_id'] as String
+        : null;
+  }
 
   Future<void> _finishOnboarding(
     BuildContext context,
@@ -505,41 +853,64 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
   }
 
   Future<EunoraPermissionStatus?> _requestDevicePermission(
-    EunoraPermissionType permission,
-    EunoraPermissionStatus status,
-  ) async {
+      EunoraPermissionType permission,
+      EunoraPermissionStatus status,
+      ) async {
     if (permission == EunoraPermissionType.appUsage) {
       await const AndroidUsageCapture().openSettings();
     } else if (permission == EunoraPermissionType.notifications) {
-      if (status == EunoraPermissionStatus.granted ||
-          _notificationsPermissionRequested) {
+      if (status == EunoraPermissionStatus.granted) {
+        final preferences = _accompaniment;
+
+        await NotificationSettingsReturn.open(
+          baseUrl: dependencies.api!.transport.baseUrl,
+          target: 'onboarding',
+          profileId: null,
+          platform: const AndroidReminders(),
+          draft: {
+            'choices': Map<String, bool>.from(_dataChoices),
+            'intention_id': _onboardingIntentionId,
+            if (preferences != null)
+              'accompaniment': {
+                'frequency': preferences.frequency.name,
+                'intention': preferences.intention.name,
+                'emotion': preferences.emotionLoggingEnabled,
+                'title': preferences.intentionTitle,
+              },
+          },
+        );
+      } else if (_notificationsPermissionRequested) {
         await const AndroidReminders().openSettings();
       } else {
         _notificationsPermissionRequested = true;
         await const AndroidReminders().requestPermission();
       }
     }
-    return null; // The page rereads both native permissions after the request.
+
+    return null;
   }
 
-  void _openPermissions(BuildContext context) {
-    Navigator.of(context).push(
-      eunoraOnboardingRoute<void>(
-        builder: (pageContext) => EunoraOnboardingPermissionsPage(
-          onBack: () => Navigator.of(pageContext).pop(),
-          onFinished: _openAccompaniment,
-          loadStatuses: dependencies.api == null ? null : _devicePermissions,
-          onPermissionRequested: dependencies.api == null
-              ? null
-              : _requestDevicePermission,
-          showCalendar: false,
-          showDataChoices: dependencies.api != null,
-          initialDataChoices: _dataChoices,
-          onDataChoicesChanged: (choices) => _dataChoices = choices,
-        ),
+
+  PageRoute<void> _openPermissions(BuildContext context) {
+    final route = eunoraOnboardingRoute<void>(
+      builder: (pageContext) => EunoraOnboardingPermissionsPage(
+        onBack: () => Navigator.of(pageContext).pop(),
+        onFinished: _openAccompaniment,
+        loadStatuses: dependencies.api == null ? null : _devicePermissions,
+        onPermissionRequested: dependencies.api == null
+            ? null
+            : _requestDevicePermission,
+        showCalendar: false,
+        showDataChoices: dependencies.api != null,
+        initialDataChoices: _dataChoices,
+        onDataChoicesChanged: (choices) => _dataChoices = choices,
       ),
     );
+
+    Navigator.of(context).push<void>(route);
+    return route;
   }
+
 
   void _openFeatures(BuildContext context) {
     Navigator.of(context).push(

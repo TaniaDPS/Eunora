@@ -47,6 +47,7 @@ class EunoraProfileInfoCard extends StatelessWidget {
     this.borderColor = EunoraTokens.border,
     this.textAlign = TextAlign.start,
     this.iconBackground = Colors.white,
+    this.spacious = false,
   });
 
   final String iconPath;
@@ -56,21 +57,23 @@ class EunoraProfileInfoCard extends StatelessWidget {
   final Color borderColor;
   final TextAlign textAlign;
   final Color iconBackground;
+  final bool spacious;
 
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
-    padding: const EdgeInsets.all(14),
+    padding: EdgeInsets.all(spacious ? 20 : 14),
     decoration: BoxDecoration(
       color: color,
       border: Border.all(color: borderColor),
       borderRadius: BorderRadius.circular(16),
     ),
     child: Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
+      crossAxisAlignment:
+      spacious ? CrossAxisAlignment.start : CrossAxisAlignment.center,
       children: [
         _AssetIcon(path: iconPath, background: iconBackground),
-        const SizedBox(width: 10),
+        SizedBox(width: spacious ? 14 : 10),
         Expanded(
           child: Column(
             crossAxisAlignment: textAlign == TextAlign.center
@@ -82,17 +85,17 @@ class EunoraProfileInfoCard extends StatelessWidget {
                   title!,
                   style: EunoraTypography.bodyStyle.copyWith(
                     color: EunoraTokens.ink,
-
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-              if (title != null) const SizedBox(height: 4),
+              if (title != null) SizedBox(height: spacious ? 8 : 4),
               Text(
                 text,
                 textAlign: textAlign,
-                style: EunoraTypography.captionStyle.copyWith(
-                  color: EunoraTokens.textSecondary,
-                ),
+                style: (spacious
+                    ? EunoraTypography.bodyStyle
+                    : EunoraTypography.captionStyle)
+                    .copyWith(color: EunoraTokens.textSecondary),
               ),
             ],
           ),

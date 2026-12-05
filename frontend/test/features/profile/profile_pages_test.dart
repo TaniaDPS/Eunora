@@ -25,10 +25,10 @@ void main() {
     expect(find.text('Privacidad y control'), findsOneWidget);
     expect(find.text('Preferencias'), findsOneWidget);
 
-    await tester.tap(find.text('Lo que Eunora conoce'));
+    await tester.tap(find.text('Datos y privacidad'));
     await tester.pumpAndSettle();
-    expect(find.text('Datos de Eunora'), findsOneWidget);
-    expect(find.text('Información que puedes registrar'), findsOneWidget);
+    expect(find.text('Lo que Eunora conoce'), findsOneWidget);
+    expect(find.text('No pudimos consultar tus datos.'), findsOneWidget);
     await tester.tap(find.byKey(const Key('profile-back')));
     await tester.pumpAndSettle();
 
@@ -49,35 +49,38 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Notificaciones'));
     await tester.pumpAndSettle();
-    expect(find.text('Qué quieres recibir'), findsOneWidget);
-    expect(find.byType(Switch), findsNWidgets(5));
+    expect(find.text('Recordatorios que programas'), findsOneWidget);
+    expect(find.text('Horario sin sugerencias'), findsOneWidget);
+    expect(find.text('Avisos de la sesión'), findsNothing);
+    expect(find.text('Resumen semanal'), findsNothing);
+    expect(find.byType(Switch), findsNWidgets(4));
+
   });
 
-  testWidgets('Privacidad permite activar y desactivar uso de apps', (
+  testWidgets('Permisos sin conexión nativa no inventa permisos ni cambios', (
     tester,
   ) async {
-    var latestUsagePermission = true;
-
+    var changed = false;
     await tester.pumpWidget(
       MaterialApp(
         home: EunoraPrivacyPage(
           usagePermission: true,
-          onUsagePermissionChanged: (value) => latestUsagePermission = value,
+          onUsagePermissionChanged: (_) => changed = true,
         ),
       ),
     );
     await tester.pumpAndSettle();
-
-    expect(find.text('Privacidad y permisos'), findsOneWidget);
-    expect(find.text('Permisos del dispositivo'), findsOneWidget);
+    expect(find.text('Permisos'), findsOneWidget);
+    expect(find.text('Permisos del teléfono'), findsOneWidget);
     expect(find.text('Uso de apps'), findsOneWidget);
-    expect(find.byType(Switch), findsNWidgets(3));
-
-    await tester.tap(find.byType(Switch).first);
+    expect(find.text('No disponible'), findsNWidgets(2));
+    expect(find.text('Calendario'), findsNothing);
+    expect(find.byType(Switch), findsNothing);
+    await tester.tap(find.text('Uso de apps'));
     await tester.pumpAndSettle();
-
-    expect(latestUsagePermission, isFalse);
-    expect(tester.widget<Switch>(find.byType(Switch).first).value, isFalse);
+    expect(changed, isFalse);
+    expect(find.text('Permitir'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Perfil se adapta a una pantalla compacta sin overflow', (

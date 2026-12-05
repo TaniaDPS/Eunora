@@ -275,7 +275,12 @@ void main() {
         throw http.ClientException('offline');
       });
       await tester.pumpWidget(
-        MaterialApp(home: EunoraProfileDataPage(privacy: h.privacy)),
+        MaterialApp(
+          home: EunoraProfileDataPage(
+            privacy: h.privacy,
+            section: ProfileDataSection.download,
+          ),
+        ),
       );
       expect(
         tester
@@ -285,10 +290,38 @@ void main() {
             .value,
         isFalse,
       );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EunoraProfileDataPage(
+            privacy: h.privacy,
+            section: ProfileDataSection.deletion,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.byKey(const Key('delete-profile')),
         300,
       );
+      expect(
+        tester
+            .widget<ButtonStyleButton>(
+          find.byKey(const Key('delete-profile')),
+        )
+            .onPressed,
+        isNull,
+      );
+
+      final acknowledgment =
+      find.byKey(const Key('acknowledge-profile-deletion'));
+
+      await tester.ensureVisible(acknowledgment);
+      await tester.tap(acknowledgment);
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.byKey(const Key('delete-profile')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('delete-profile')));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);

@@ -81,7 +81,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Privacidad y consentimientos'));
+    await tester.tap(find.text('Permisos'));
     await tester.pumpAndSettle();
     expect(find.byType(EunoraPrivacyPage), findsOneWidget);
     await tester.tap(find.text('Inicio'));

@@ -21,6 +21,8 @@ class AnonymousSessions extends ChangeNotifier {
   String? _token;
   String? _profileId;
   bool _unavailable = false;
+  bool _closingAnonymousSession = false;
+  bool get closingAnonymousSession => _closingAnonymousSession;
   bool _deletionBlocked = false;
   Future<void> Function()? beforeRevoke;
   void Function()? afterRevoke;
@@ -681,11 +683,16 @@ class AnonymousSessions extends ChangeNotifier {
   }
 
   Future<void> logoutAccount() async {
-    await revoke();
-    await beforeAccountChange?.call();
-    await startNew();
-    _accountEmail = null;
-    notifyListeners();
+    _closingAnonymousSession = true;
+    try {
+      await revoke();
+      await beforeAccountChange?.call();
+      await startNew();
+      _accountEmail = null;
+    } finally {
+      _closingAnonymousSession = false;
+      notifyListeners();
+    }
   }
 
   Future<void> rotate() => _serial(() async {

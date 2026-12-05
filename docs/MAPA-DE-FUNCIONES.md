@@ -25,7 +25,15 @@ La columna de persistencia indica las tablas relacionadas en modo API. Las consu
 | Consultar informe de tiempos | [analytics_times_page](../frontend/lib/features/analytics/pages/analytics_times_page.dart) | [ruta](../backend/app/api/routes/analytics.py) · [servicio](../backend/app/services/analytics.py) | focus_sessions, usage_metrics | [test_analytics](../backend/tests/integration/test_analytics.py) |
 | Retirar consentimiento | [api_settings_page](../frontend/lib/features/profile/pages/api_settings_page.dart) | [ruta](../backend/app/api/routes/privacy.py) · [servicio](../backend/app/services/consents.py) | consent_events | [test_consent_versioning](../backend/tests/test_consent_versioning.py) |
 
-## Datos y pruebas
+## Perfil: permisos y datos personales
+
+- **Permisos:** Perfil → Permisos. [Pantalla](../frontend/lib/features/profile/pages/privacy_page.dart), [tarjetas Android](../frontend/lib/features/profile/widgets/privacy/profile_privacy_widgets.dart) y opciones de datos compartidas con onboarding. Consulta el estado del teléfono, abre Ajustes y vuelve a consultar al regresar. Las autorizaciones se guardan por separado mediante `privacy/consents` y `privacy/consent-events`. No incluye calendario ni controles de datos.
+- **Datos y privacidad:** Perfil → Datos y privacidad. [Pantalla y destinos](../frontend/lib/features/profile/pages/profile_data_page.dart): consulta, pausa de captura de uso, descarga JSON y eliminación del perfil completo. Descargar no elimina ni cambia autorizaciones; eliminar conserva la confirmación y recuperación existentes. La pausa no promete detener otros registros ni borrar datos previos.
+- **Lo que Eunora conoce:** el [resumen y detalle por categoría](../frontend/lib/features/profile/pages/data_page.dart) usa la lectura de exportación del perfil y sus datos locales. No inventa patrones ni cantidades. Los textos personales permanecen en el teléfono. Errores e invalidación de sesión limpian la vista; Atrás vuelve a las categorías. La copia descargable ofrece información adicional al resumen.
+- **Aceptación:** [pruebas de navegación y privacidad](../frontend/test/features/profile/profile_privacy_navigation_test.dart), [regresión de preferencias](../frontend/test/features/profile/profile_api_preferences_test.dart) y [protección de exportación/borrado](../frontend/test/core/privacy_p17_test.dart). Comprobación visual con navegador de 393×852 y 320×640, datos de prueba aislados; Android físico pendiente.
+- **Pendiente de decisión:** borrar registros conservando el perfil. El botón actual dice expresamente «Eliminar perfil y datos»; no se cambió el backend.
+
+## Infraestructura de datos y pruebas
 
 - [AppDependencies](../frontend/lib/app/app_dependencies.dart) elige API o demo. Los adaptadores HTTP están en [core/api](../frontend/lib/core/api). Las siete implementaciones demo trasladadas viven en `features/<área>/data/demo/`. El contenido local del teléfono se administra en [local_content.dart](../frontend/lib/core/api/local_content.dart).
 - [El cargador demo](../backend/scripts/demo/seed_demo_account.py) escribe datos ficticios en la base local designada solo cuando se invoca. [Las pruebas de integración](../backend/tests/integration) tienen su propia base efímera. Los dobles y escenarios de interfaz están en [frontend/test](../frontend/test).

@@ -188,9 +188,7 @@ class _EunoraProfilePageState extends State<EunoraProfilePage> {
         const SizedBox(height: 9),
         _SummaryRow(
           iconPath: _securityIcon,
-          title: widget.api == null
-              ? 'Permisos del dispositivo'
-              : 'Privacidad y consentimientos',
+          title: 'Permisos',
           subtitle: 'Revisa qué puede usar Eunora',
           value: widget.api == null
               ? _ProfileDefaults.activePermissions
@@ -209,14 +207,15 @@ class _EunoraProfilePageState extends State<EunoraProfilePage> {
         ),
         _SummaryRow(
           iconPath: _eunoraknowledgeIcon,
-          title: 'Lo que Eunora conoce',
-          subtitle: 'Datos y patrones guardados',
+          title: 'Datos y privacidad',
+          subtitle: 'Consulta y controla tus datos',
           value: widget.api == null ? _ProfileDefaults.dataStatus : 'Revisar',
           onTap: () => _open(
             widget.privacy == null
                 ? EunoraDataPage(onTabSelected: widget.onTabSelected)
                 : EunoraProfileDataPage(
                     privacy: widget.privacy!,
+                    usageCapture: widget.usageCapture,
                     onTabSelected: widget.onTabSelected,
                   ),
           ),
@@ -254,22 +253,23 @@ class _EunoraProfilePageState extends State<EunoraProfilePage> {
               settings: widget.api == null ? null : ApiSettings(widget.api!),
               reminders: widget.reminders,
               onTabSelected: widget.onTabSelected,
+              onOpenPermissions: () async {
+                await Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (_) => EunoraPrivacyPage(
+                      usagePermission: true,
+                      onUsagePermissionChanged: (_) {},
+                      settings: widget.api == null ? null : ApiSettings(widget.api!),
+                      usageCapture: widget.usageCapture,
+                      reminders: widget.reminders,
+                      privacy: widget.privacy,
+                      onTabSelected: widget.onTabSelected,
+                    ),
+                  ),
+                );
+              },
             ),
-          ),
-        ),
-        _SummaryRow(
-          iconPath: _focusreminderIcon,
-          title: 'Recordatorios de foco',
-          subtitle: 'Según tus objetivos',
-          value: widget.api == null
-              ? _ProfileDefaults.focusRemindersStatus
-              : 'Configurar',
-          onTap: () => _open(
-            EunoraFocusRemindersPage(
-              settings: widget.api == null ? null : ApiSettings(widget.api!),
-              reminders: widget.reminders,
-              onTabSelected: widget.onTabSelected,
-            ),
+
           ),
         ),
         _SummaryRow(

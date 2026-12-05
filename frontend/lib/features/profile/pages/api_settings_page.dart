@@ -228,44 +228,6 @@ class _EunoraApiSettingsPageState extends State<EunoraApiSettingsPage> {
         EunoraProfileCard(
           child: UsageAccessTile(onChanged: widget.usageCapture?.refresh),
         ),
-        if (widget.usageCapture != null)
-          EunoraProfileCard(
-            child: ListTile(
-              key: const Key('capture-info'),
-              title: Text(
-                'Captura durante el foco',
-                style: EunoraTypography.cardTitleStyle,
-              ),
-              subtitle: Text(
-                'Consulta el estado y gestiona los envíos.',
-                style: EunoraTypography.captionStyle,
-              ),
-              trailing: const Icon(
-                Icons.info_outline,
-                color: EunoraTokens.brandPurple,
-              ),
-              onTap: () => showDialog<void>(
-                context: context,
-                builder: (c) => AlertDialog(
-                  title: const Text('Captura durante el foco'),
-                  content: SizedBox(
-                    width: 400,
-                    child: SingleChildScrollView(
-                      child: UsageCapturePanel(
-                        controller: widget.usageCapture!,
-                      ),
-                    ),
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(c),
-                      child: const Text('Cerrar'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
         const SizedBox(height: 12),
         const EunoraProfileInfoCard(
           iconPath: 'assets/icons/features/notification.png',
