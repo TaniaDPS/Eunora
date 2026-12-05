@@ -10,6 +10,7 @@ there is never a directory containing only one newly published file.
 import hashlib
 import json
 import os
+import re
 import shutil
 import tempfile
 from collections import Counter
@@ -20,8 +21,9 @@ from pathlib import Path
 from uuid import uuid4
 
 from app.domain.taxonomy import CURRENT_CATEGORY_TAXONOMY
+from app.ml import acceptance
 from app.ml.candidate import CandidateDataError
-from app.ml.dataset import DATASET_VERSION, FEATURE_VERSION
+from app.ml.dataset import DATASET_VERSION, FEATURE_VERSION, TARGET_NAME
 from app.ml.training import DEFAULT_TRAINING_CONFIG
 from app.services.training_dataset import ExtractionResult
 
@@ -121,6 +123,8 @@ async def export_candidate_bundle(
     overwrite: bool = False,
     allow_incomplete: bool = False,
     generated_at: datetime | None = None,
+    acceptance_origin: acceptance.DataOrigin | None = None,
+    source_registry_sha256: str | None = None,
 ) -> dict[str, object]:
     """No database writes, training or persistence outside the explicit destination.
 
@@ -129,6 +133,12 @@ async def export_candidate_bundle(
     complete bundle whose manifest still reports failed technical checks.
     """
     generated_at = generated_at or datetime.now(UTC)
+    if acceptance_origin is not None and (
+        acceptance_origin not in ("verified_real", "synthetic")
+        or source_registry_sha256 is None
+        or re.fullmatch(r"[0-9a-f]{64}", source_registry_sha256) is None
+    ):
+        raise CandidateDataError("Acceptance export requires a valid origin and registry hash.")
     if generated_at.tzinfo is None or generated_at.utcoffset() is None:
         raise CandidateDataError("Generation time must be timezone-aware.")
     output = output.absolute()
@@ -136,6 +146,7 @@ async def export_candidate_bundle(
     temporary: Path | None = None
     backup: Path | None = None
     provenance: dict[str, str] = {}
+    seen_evidence: set[str] = set()
     try:
         temporary = Path(tempfile.mkdtemp(prefix=".candidate-", dir=output.parent))
         _restrict_permissions(temporary, 0o700)
@@ -154,6 +165,19 @@ async def export_candidate_bundle(
                 if result.exclusion is not None:
                     raise CandidateDataError("Extraction result has both row and exclusion.")
                 row = result.row.to_dict()
+                target = acceptance.TARGET_NAME if acceptance_origin else TARGET_NAME
+                expected_version = (
+                    acceptance.DATASET_VERSION if acceptance_origin else DATASET_VERSION
+                )
+                if row.get("dataset_version") != expected_version:
+                    raise CandidateDataError("Incompatible export contract.")
+                if acceptance_origin:
+                    if result.subject_digest is None or source_registry_sha256 is None:
+                        raise CandidateDataError("Acceptance provenance is required.")
+                    evidence = str(row["evidence_key"])
+                    if evidence in seen_evidence:
+                        raise CandidateDataError("Duplicate acceptance evidence.")
+                    seen_evidence.add(evidence)
                 if result.subject_digest is not None:
                     provenance[result.subject_digest] = result.row.group_key
                 content = (
@@ -162,14 +186,14 @@ async def export_candidate_bundle(
                 ).encode("utf-8")
                 stream.write(content)
                 digest.update(content)
-                sample = result.row.sample
                 summary.included += 1
-                summary.labels[sample.is_divergent] += 1
+                label = int(row[target])
+                summary.labels[label] += 1
                 summary.groups.add(result.row.group_key)
-                summary.class_groups[sample.is_divergent].add(result.row.group_key)
-                summary.declared[sample.features.declared_category.value] += 1
-                summary.observed[sample.features.observed_category.value] += 1
-                summary.contexts[sample.features.context_type.value] += 1
+                summary.class_groups[label].add(result.row.group_key)
+                summary.declared[str(row["declared_category"])] += 1
+                summary.observed[str(row["observed_category"])] += 1
+                summary.contexts[str(row["context_type"])] += 1
             stream.flush()
             os.fsync(stream.fileno())
         manifest = summary.manifest(digest.hexdigest(), generated_at)
@@ -179,6 +203,32 @@ async def export_candidate_bundle(
             json.dump({"version": 1, "subjects": provenance}, private, sort_keys=True)
             private.flush()
             os.fsync(private.fileno())
+        if acceptance_origin:
+            from app.domain.enums import ConsentType
+            from app.services.consents import current_notice_version
+
+            manifest.update(
+                {
+                    "dataset_version": acceptance.DATASET_VERSION,
+                    "target_name": acceptance.TARGET_NAME,
+                    "target_version": acceptance.TARGET_VERSION,
+                    "evidence_version": acceptance.EVIDENCE_VERSION,
+                    "data_origin": acceptance_origin,
+                    "source_registry_sha256": source_registry_sha256,
+                    "provenance_sha256": hashlib.sha256(provenance_path.read_bytes()).hexdigest(),
+                    "consent_notice_versions": {
+                        kind.value: current_notice_version(kind)
+                        for kind in (
+                            ConsentType.USAGE_METRICS_PROCESSING,
+                            ConsentType.MODEL_TRAINING,
+                        )
+                    },
+                    "population_scope": (
+                        "rule_eligible_individual_interventions_with_explicit_response"
+                    ),
+                    "operational_activation_allowed": False,
+                }
+            )
         if not allow_incomplete and not manifest["minimum_technical_checks_passed"]:
             raise CandidateQualityError(manifest)
         manifest_path = temporary / "manifest.json"
