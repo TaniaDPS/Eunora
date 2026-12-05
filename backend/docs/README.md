@@ -20,6 +20,9 @@ siguen usando Bienestar Digital; su cambio global no forma parte de BE-S22.
 
 ## Contratos y funcionalidades
 
+- [Captura general de uso: contrato BE-8 y transición Kotlin/Flutter](general-usage-context.md).
+- [Validación técnica BE-8](validacion-be8.md).
+
 - [Cola móvil y garantías de reintento P-16](p16-sync.md).
 - [Avisos locales Android y validación P-15](validacion-p15.md).
 

@@ -3,11 +3,11 @@ import json
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError, ConflictError, NotFoundError
-from app.domain.enums import FocusOutcome
+from app.domain.enums import DetectionContextType, FocusOutcome
 from app.models import AgendaItem, FocusEvent, FocusSession, GoalTask, UsageMetric
 from app.schemas.mvp import FocusEventCreate, FocusSessionFinish, FocusSessionRead
 from app.services.goals import available_goal
@@ -196,9 +196,16 @@ async def record_focus_event(
     if timeline and instant < utc(timeline[-1].occurred_at):
         raise ConflictError("Focus events must be submitted in chronological order")
     # A delayed pause must not rewrite work already used to decide an intervention.
+    metric_scope = UsageMetric.focus_session_id == focus_id
+    if next_phase == "work":
+        # A delayed resume/end_rest must not turn accepted everyday capture
+        # into focus work retroactively. The shared owner lock serializes both.
+        metric_scope = or_(
+            metric_scope, UsageMetric.context_type == DetectionContextType.GENERAL_USAGE_V1
+        )
     metric_end = await db.scalar(
         select(func.max(UsageMetric.window_end)).where(
-            UsageMetric.profile_id == profile_id, UsageMetric.focus_session_id == focus_id
+            UsageMetric.profile_id == profile_id, metric_scope
         )
     )
     if metric_end is not None and instant < utc(metric_end):
