@@ -6,9 +6,11 @@ import 'focus_timer_page.dart';
 
 import '../../../core/theme/eunora_tokens.dart';
 import '../../../shared/widgets/eunora_bottom_nav.dart';
+import '../../../shared/widgets/eunora_loading_indicator.dart';
 import '../../home/domain/home_dashboard.dart';
 import '../../home/presentation/home_formatters.dart';
 import '../../goals/domain/goals_data.dart';
+import '../../messages_interventions/domain/messages_interventions.dart';
 import '../../goals/pages/analytics_goal_editor_page.dart';
 import '../../goals/pages/analytics_goals_page.dart';
 import '../domain/focus_overview.dart';
@@ -17,7 +19,7 @@ import '../domain/focus_preparation_repository.dart';
 import '../domain/focus_task_completion_store.dart';
 import '../presentation/focus_labels.dart';
 import '../widgets/focus_canvas_viewport.dart';
-import '../widgets/focus_activity_tile.dart';
+import '../widgets/focus_activity_picker.dart';
 import 'prepare_focus_page.dart';
 
 part '../widgets/focus_page_widgets.dart';
@@ -29,6 +31,8 @@ class EunoraFocusPage extends StatefulWidget {
     super.key,
     required this.repository,
     required this.goalsRepository,
+    this.messagesRepository,
+    this.preparationDraft,
     this.sessions,
     required this.preparationRepository,
     this.taskCompletionStore,
@@ -38,6 +42,8 @@ class EunoraFocusPage extends StatefulWidget {
 
   final FocusRepository repository;
   final GoalsRepository goalsRepository;
+  final MessagesInterventionsRepository? messagesRepository;
+  final FocusPreparationDraft? preparationDraft;
   final ApiFocusSessions? sessions;
   final FocusPreparationRepository preparationRepository;
   final FocusTaskCompletionStore? taskCompletionStore;
@@ -59,22 +65,30 @@ class _EunoraFocusPageState extends State<EunoraFocusPage> {
   bool _freeFocusSelected = false;
   bool _loading = true;
   bool _loadError = false;
+  bool _choosingActivity = false;
   int _requestVersion = 0;
+  late FocusPreparationDraft _preparationDraft;
 
   @override
   void initState() {
     super.initState();
+    _preparationDraft = widget.preparationDraft ?? FocusPreparationDraft();
+    _chosenActivityId = _preparationDraft.activityId;
+    _freeFocusSelected = _preparationDraft.free;
     _load(showLoading: false);
   }
 
   @override
   void didUpdateWidget(covariant EunoraFocusPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.repository != widget.repository) {
+    if (oldWidget.repository != widget.repository ||
+        oldWidget.preparationDraft != widget.preparationDraft) {
+      _preparationDraft = widget.preparationDraft ?? FocusPreparationDraft();
       _overview = null;
       _chosenActivityId = null;
       _freeFocusSelected = false;
       _loading = true;
+      _loadError = false;
       _load(showLoading: false);
     }
   }
@@ -96,8 +110,14 @@ class _EunoraFocusPageState extends State<EunoraFocusPage> {
         _loading = false;
         _loadError = false;
         if (_chosenActivityId != null &&
-            !data.eligibleActivities.any((a) => a.id == _chosenActivityId)) {
+            !data.eligibleActivities.any(
+              (a) =>
+                  a.id == _chosenActivityId &&
+                  !a.completed &&
+                  a.title.trim().isNotEmpty,
+            )) {
           _chosenActivityId = null;
+          _preparationDraft.activityId = null;
         }
       });
     } catch (_) {
@@ -109,18 +129,15 @@ class _EunoraFocusPageState extends State<EunoraFocusPage> {
     }
   }
 
-  void _notice(String value) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(content: Text(value), duration: const Duration(seconds: 2)),
-      );
-  }
-
   AgendaActivity? _selected(FocusOverview data) {
     if (_freeFocusSelected) return null;
     for (final activity in data.eligibleActivities) {
-      if (activity.id == _chosenActivityId) return activity;
+      if (activity.id == _chosenActivityId &&
+          !activity.completed &&
+          activity.id.trim().isNotEmpty &&
+          activity.title.trim().isNotEmpty) {
+        return activity;
+      }
     }
     return data.suggestedActivity;
   }
@@ -131,10 +148,12 @@ class _EunoraFocusPageState extends State<EunoraFocusPage> {
         builder: (_) => create
             ? EunoraGoalEditorPage(
                 repository: widget.goalsRepository,
+                messagesRepository: widget.messagesRepository,
                 onTabSelected: widget.onTabSelected,
               )
             : EunoraAnalyticsGoalsPage(
                 repository: widget.goalsRepository,
+                messagesRepository: widget.messagesRepository,
                 onTabSelected: widget.onTabSelected,
               ),
       ),
@@ -143,74 +162,29 @@ class _EunoraFocusPageState extends State<EunoraFocusPage> {
   }
 
   Future<void> _chooseActivity(FocusOverview overview) async {
+    if (_choosingActivity) return;
+    _choosingActivity = true;
     try {
-      overview = await widget.repository.loadOverview();
-    } catch (_) {
-      if (mounted) {
-        _notice('No pudimos cargar tus objetivos. Vuelve a intentar.');
-      }
-      return;
+      final selected = await showFocusActivityPicker(
+        context: context,
+        load: widget.repository.loadOverview,
+        selectedId: _selected(overview)?.id,
+      );
+      if (!mounted || selected == null) return;
+      // La elección confirmada incluye una consulta más reciente.
+      _requestVersion++;
+      setState(() {
+        _overview = selected.overview;
+        _loading = false;
+        _loadError = false;
+        _freeFocusSelected = false;
+        _chosenActivityId = selected.activity.id;
+        _preparationDraft.activityId = selected.activity.id;
+        _preparationDraft.free = false;
+      });
+    } finally {
+      _choosingActivity = false;
     }
-    if (!mounted) return;
-    final selected = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: const Color(0xFFF7FAF9),
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: EdgeInsets.fromLTRB(20, 0, 20, 10),
-                child: Text(
-                  'Elegir actividad de mi agenda',
-                  style: EunoraTypography.sectionTitleStyle.copyWith(
-                    color: _ink,
-                  ),
-                ),
-              ),
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.sizeOf(sheetContext).height * .60,
-                ),
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: overview.eligibleActivities.length + 1,
-                  itemBuilder: (context, index) {
-                    if (index == overview.eligibleActivities.length) {
-                      return ListTile(
-                        title: const Text('Enfoque libre'),
-                        onTap: () => Navigator.of(sheetContext).pop('__free__'),
-                      );
-                    }
-                    final activity = overview.eligibleActivities[index];
-                    return FocusActivityTile(
-                      activity: activity,
-                      activities: overview.eligibleActivities,
-                      selected:
-                          !_freeFocusSelected &&
-                          activity.id ==
-                              (_chosenActivityId ??
-                                  overview.suggestedActivity?.id),
-                      onTap: () => Navigator.of(sheetContext).pop(activity.id),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (!mounted || selected == null) return;
-    setState(() {
-      _overview = overview;
-      _freeFocusSelected = selected == '__free__';
-      _chosenActivityId = _freeFocusSelected ? null : selected;
-    });
   }
 
   Future<void> _prepare(
@@ -218,11 +192,16 @@ class _EunoraFocusPageState extends State<EunoraFocusPage> {
     FocusOverview overview,
   ) async {
     _freeFocusSelected = activity == null;
+    _chosenActivityId = activity?.id;
+    _preparationDraft.activityId = activity?.id;
+    _preparationDraft.free = activity == null;
     final updated = await Navigator.of(context).push<AgendaActivity?>(
       MaterialPageRoute(
         builder: (_) => EunoraPrepareFocusPage(
           sessions: widget.sessions,
           repository: widget.preparationRepository,
+          messagesRepository: widget.messagesRepository,
+          draft: _preparationDraft,
           taskCompletionStore: widget.taskCompletionStore,
           selectedActivity: activity,
           eligibleActivities: overview.eligibleActivities,
@@ -265,43 +244,9 @@ class _EunoraFocusPageState extends State<EunoraFocusPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading && _overview == null) {
-      return const Scaffold(
-        backgroundColor: Color(0xFFF7FAF9),
-        body: SafeArea(
-          child: Center(child: CircularProgressIndicator(color: _green)),
-        ),
-      );
-    }
-    if (_loadError) {
-      return Scaffold(
-        backgroundColor: const Color(0xFFF7FAF9),
-        body: SafeArea(
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text('No pudimos cargar Enfoque.'),
-                if (widget.sessions?.recoverable == true) _recoveryButton(),
-                const SizedBox(height: 12),
-                OutlinedButton(
-                  onPressed: () => _load(),
-                  child: const Text('Reintentar'),
-                ),
-                TextButton(
-                  onPressed: widget.onGoHome,
-                  child: const Text('Volver a Inicio'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    final overview = _overview;
-    if (overview == null) return const SizedBox.shrink();
-    final suggested = _selected(overview);
+    // El fallo de una consulta de sugerencias no bloquea la preparación libre.
+    final overview = _overview ?? FocusOverview(eligibleActivities: const []);
+    final suggested = _loading || _loadError ? null : _selected(overview);
 
     return Scaffold(
       backgroundColor: const Color(0xFFF7FAF9),

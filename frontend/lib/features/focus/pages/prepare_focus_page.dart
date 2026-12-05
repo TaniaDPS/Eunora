@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/eunora_typography.dart';
+import '../../../shared/widgets/eunora_loading_indicator.dart';
+import '../../goals/widgets/goal_support_message_picker.dart';
+import '../../messages_interventions/domain/messages_interventions.dart';
 
 import 'package:flutter/services.dart';
 
@@ -15,10 +18,21 @@ import '../domain/focus_session_progress.dart';
 import '../domain/focus_task_completion_store.dart';
 import 'focus_timer_page.dart';
 import '../presentation/focus_labels.dart';
-import '../widgets/focus_activity_tile.dart';
+import '../widgets/focus_activity_picker.dart';
+import '../domain/focus_overview.dart';
 import '../widgets/focus_canvas_viewport.dart';
 
 part '../widgets/prepare_focus_page_widgets.dart';
+
+/// Borrador en memoria, propiedad de la pantalla de Enfoque de esta cuenta.
+/// No comparte elecciones entre cuentas ni las convierte en preferencias globales.
+class FocusPreparationDraft {
+  String preset = 'Equilibrado';
+  String? activityId;
+  bool free = false;
+  (int, int)? customDuration;
+  final Map<String, (String?, String?)> messages = {};
+}
 
 /// Figma 02.2 · Preparar sesión (nodo 1:222; lienzo de 360 x 800).
 /// Los textos personales/tareas no se definen aquí, sino en el repositorio.
@@ -34,6 +48,8 @@ class EunoraPrepareFocusPage extends StatefulWidget {
     this.onTabSelected,
     this.activityRepository,
     this.onActivityChanged,
+    this.messagesRepository,
+    this.draft,
   });
 
   final FocusPreparationRepository repository;
@@ -44,6 +60,8 @@ class EunoraPrepareFocusPage extends StatefulWidget {
   final ValueChanged<int>? onTabSelected;
   final FocusRepository? activityRepository;
   final ValueChanged<AgendaActivity?>? onActivityChanged;
+  final MessagesInterventionsRepository? messagesRepository;
+  final FocusPreparationDraft? draft;
 
   @override
   State<EunoraPrepareFocusPage> createState() => _EunoraPrepareFocusPageState();
@@ -63,7 +81,12 @@ class _EunoraPrepareFocusPageState extends State<EunoraPrepareFocusPage>
   bool _loading = true;
   bool _starting = false;
   bool _error = false;
-  bool _preferQuiet = false;
+  bool _refreshing = false;
+  bool _editingMessage = false;
+  FocusPreparation? _supportData;
+  late final FocusPreparationDraft _draft;
+  String? _messageId;
+  String get _messageKey => _activity?.id ?? '__free__';
   int _focusMinutes = 30;
   int _breakMinutes = 10;
   // Los tres presets mantienen siempre sus valores originales.
@@ -90,6 +113,15 @@ class _EunoraPrepareFocusPageState extends State<EunoraPrepareFocusPage>
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
     _activity = widget.selectedActivity;
+    _draft = widget.draft ?? FocusPreparationDraft();
+    _customDuration = _draft.customDuration;
+    _selectedPreset = _draft.preset;
+    final duration = _selectedPreset == 'Personalizado'
+        ? _customDuration ?? _presets['Equilibrado']!
+        : _presets[_selectedPreset]!;
+    _focusMinutes = duration.$1;
+    _breakMinutes = duration.$2;
+    _restoreDraftMessage();
     _load();
   }
 
@@ -99,7 +131,7 @@ class _EunoraPrepareFocusPageState extends State<EunoraPrepareFocusPage>
     if (foreground == _foreground) return;
     _foreground = foreground;
     if (foreground) {
-      _load(preserveUserChoices: true);
+      _load();
     } else {
       _requestVersion++;
       setState(() => _supportVisible = false);
@@ -113,42 +145,46 @@ class _EunoraPrepareFocusPageState extends State<EunoraPrepareFocusPage>
     super.dispose();
   }
 
-  Future<void> _load({bool preserveUserChoices = false}) async {
+  void _restoreDraftMessage() {
+    final message = _draft.messages[_messageKey];
+    _message = message?.$1;
+    _messageId = message?.$2;
+  }
+
+  Future<void> _load() async {
     if (!_foreground) return;
-    final preserve =
-        preserveUserChoices &&
-        _data != null &&
-        _data!.activity?.id == _activity?.id;
+    final preserve = _data != null && _data!.activity?.id == _activity?.id;
     final currentRequest = ++_requestVersion;
+    final activity = _activity;
     setState(() {
-      if (!preserve) _loading = true;
+      _loading = !preserve;
+      _refreshing = preserve;
       _supportVisible = false;
       _error = false;
+      if (!preserve) _supportData = null;
     });
     try {
-      final loaded = await widget.repository.load(activity: _activity);
+      final loaded = await widget.repository.load(activity: activity);
       if (!mounted || !_foreground || currentRequest != _requestVersion) return;
       setState(() {
-        _data = loaded;
-        // La sugerencia de Eunora se muestra por separado. La duración
-        // configurada por el usuario no se pierde al cambiar actividad.
-        if (!preserve) {
-          final selectedDuration = _selectedPreset == 'Personalizado'
-              ? _customDuration ?? _presets['Equilibrado']!
-              : _presets[_selectedPreset]!;
-          _focusMinutes = selectedDuration.$1;
-          _breakMinutes = selectedDuration.$2;
-          _preferQuiet = loaded.preferQuietNotifications;
-          _message = loaded.personalMessage;
+        // El bloque de contexto se renueva; el formulario nunca se reinicializa.
+        if (!preserve) _data = loaded;
+        _supportData = loaded;
+        if (!preserve && !_draft.messages.containsKey(_messageKey)) {
+          _message = loaded.personalMessage?.trim().isNotEmpty == true
+              ? loaded.personalMessage
+              : null;
         }
         _supportVisible = true;
         _loading = false;
+        _refreshing = false;
       });
     } catch (_) {
       if (!mounted || !_foreground || currentRequest != _requestVersion) return;
       setState(() {
         _error = true;
         _loading = false;
+        _refreshing = false;
       });
     }
   }
@@ -160,6 +196,8 @@ class _EunoraPrepareFocusPageState extends State<EunoraPrepareFocusPage>
     if (preparation == null ||
         !_foreground ||
         _loading ||
+        _refreshing ||
+        _editingMessage ||
         _error ||
         _starting) {
       return;
@@ -168,7 +206,7 @@ class _EunoraPrepareFocusPageState extends State<EunoraPrepareFocusPage>
       preparation: preparation,
       focusMinutes: _focusMinutes,
       breakMinutes: _breakMinutes,
-      quietNotificationsRequested: widget.sessions == null && _preferQuiet,
+      quietNotificationsRequested: false,
       message: _message,
     );
     setState(() => _starting = true);
@@ -219,69 +257,26 @@ class _EunoraPrepareFocusPageState extends State<EunoraPrepareFocusPage>
   Future<void> _changeActivity() async {
     if (_choosingActivity) return;
     _choosingActivity = true;
-    var activities = widget.eligibleActivities;
     try {
-      if (widget.activityRepository != null) {
-        activities = (await widget.activityRepository!.loadOverview())
-            .eligibleActivities;
+      final selected = await showFocusActivityPicker(
+        context: context,
+        load: () async => widget.activityRepository == null
+            ? FocusOverview(eligibleActivities: widget.eligibleActivities)
+            : await widget.activityRepository!.loadOverview(),
+        selectedId: _activity?.id,
+      );
+      if (!mounted || selected == null) return;
+      final nextActivity = selected.activity;
+      if (nextActivity.id != _activity?.id) {
+        _activity = nextActivity;
+        _draft.activityId = nextActivity.id;
+        _draft.free = false;
+        _restoreDraftMessage();
+        widget.onActivityChanged?.call(nextActivity);
+        await _load();
       }
-    } catch (_) {
-      activities = [];
-      if (mounted) {
-        _notice(
-          'No pudimos cargar tus objetivos. Puedes usar Enfoque libre o volver a intentar.',
-        );
-      }
-    }
-    if (!mounted) return;
-    final selected = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: _background,
-      builder: (sheetContext) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(sheetContext).height * .7,
-          ),
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              ListTile(
-                title: Text(
-                  'Cambiar actividad de enfoque',
-                  style: EunoraTypography.bodyStyle.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              for (final item in activities)
-                FocusActivityTile(
-                  activity: item,
-                  activities: activities,
-                  selected: _activity?.id == item.id,
-                  onTap: () => Navigator.of(sheetContext).pop(item.id),
-                ),
-              ListTile(
-                title: const Text('Enfoque libre'),
-                onTap: () => Navigator.of(sheetContext).pop('__free__'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    _choosingActivity = false;
-    if (!mounted) return;
-    if (selected == null) return; // El usuario canceló el selector.
-    final nextActivity = selected == '__free__'
-        ? null
-        : activities.where((item) => item.id == selected).firstOrNull;
-    if (selected != '__free__' && nextActivity == null) return;
-    if (nextActivity?.id != _activity?.id) {
-      _activity = nextActivity;
-      widget.onActivityChanged?.call(nextActivity);
-      await _load();
+    } finally {
+      _choosingActivity = false;
     }
   }
 
@@ -293,6 +288,7 @@ class _EunoraPrepareFocusPageState extends State<EunoraPrepareFocusPage>
 
     setState(() {
       _selectedPreset = preset;
+      _draft.preset = preset;
       _focusMinutes = duration.$1;
       _breakMinutes = duration.$2;
     });
@@ -370,15 +366,73 @@ class _EunoraPrepareFocusPageState extends State<EunoraPrepareFocusPage>
     setState(() {
       _customDuration = (selection.$1, selection.$2);
       _selectedPreset = 'Personalizado';
+      _draft.preset = _selectedPreset;
+      _draft.customDuration = _customDuration;
       _focusMinutes = selection.$1;
       _breakMinutes = selection.$2;
     });
   }
 
   Future<void> _editMessage() async {
+    if (_editingMessage || _starting) return;
+    setState(() => _editingMessage = true);
+    final activity = _activity;
+    try {
+      String? text;
+      String? id;
+      if (widget.messagesRepository == null) {
+        text = await _writeMessage();
+        if (text == null) return;
+      } else {
+        final choice = await showModalBottomSheet<GoalSupportMessageChoice>(
+          context: context,
+          isScrollControlled: true,
+          useSafeArea: true,
+          showDragHandle: true,
+          backgroundColor: Colors.white,
+          builder: (_) => GoalSupportMessagePicker(
+            repository: widget.messagesRepository,
+            selectedId: _messageId,
+            selectedText: _message,
+            allowCustom: true,
+          ),
+        );
+        if (!mounted || choice == null) return;
+        if (choice.custom) {
+          text = await _writeMessage();
+          if (text == null) return;
+        } else {
+          text = choice.message?.text ?? '';
+          id = choice.message?.id;
+        }
+      }
+      if (!mounted || activity?.id != _activity?.id) return;
+      final selectedText = text.trim();
+      setState(() {
+        _message = selectedText.isEmpty ? null : selectedText;
+        _messageId = id;
+        _draft.messages[_messageKey] = (_message, id);
+      });
+      // La decisión queda en el borrador incluso si falla el guardado local.
+      await widget.repository.saveMessage(
+        activity: activity,
+        message: selectedText,
+      );
+    } catch (_) {
+      if (mounted) {
+        _notice(
+          'No se pudo guardar el mensaje. Se conserva en esta preparación.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _editingMessage = false);
+    }
+  }
+
+  Future<String?> _writeMessage() async {
     // TextFormField mantiene el controlador durante toda la vida del diálogo.
     var messageText = _message ?? '';
-    final result = await showDialog<String>(
+    return showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Mi mensaje'),
@@ -404,22 +458,6 @@ class _EunoraPrepareFocusPageState extends State<EunoraPrepareFocusPage>
         ],
       ),
     );
-    if (result == null || !mounted) return;
-    try {
-      await widget.repository.saveMessage(activity: _activity, message: result);
-      if (!mounted) return;
-      setState(() => _message = result.isEmpty ? null : result);
-    } catch (_) {
-      if (mounted) _notice('No se pudo guardar el mensaje.');
-    }
-  }
-
-  void _toggleQuietPreference() {
-    setState(() => _preferQuiet = !_preferQuiet);
-    _notice(
-      'Preferencia de demostración: todavía no cambia '
-      'las notificaciones de Android.',
-    );
   }
 
   @override
@@ -428,11 +466,13 @@ class _EunoraPrepareFocusPageState extends State<EunoraPrepareFocusPage>
       return const Scaffold(
         backgroundColor: _background,
         body: SafeArea(
-          child: Center(child: CircularProgressIndicator(color: _green)),
+          child: Center(
+            child: EunoraLoadingIndicator(label: 'Preparando enfoque…'),
+          ),
         ),
       );
     }
-    if (_error || _data == null) {
+    if (_data == null || _data!.activity?.id != _activity?.id) {
       return Scaffold(
         backgroundColor: _background,
         body: SafeArea(
@@ -442,7 +482,7 @@ class _EunoraPrepareFocusPageState extends State<EunoraPrepareFocusPage>
               children: [
                 const Text('No pudimos preparar la sesión.'),
                 TextButton(
-                  onPressed: () => _load(preserveUserChoices: _data != null),
+                  onPressed: () => _load(),
                   child: const Text('Reintentar'),
                 ),
                 TextButton(onPressed: _back, child: const Text('Volver')),

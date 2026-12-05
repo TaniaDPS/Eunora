@@ -65,7 +65,7 @@ void main() {
       await tester.pumpAndSettle();
     }
     expect(find.text('¿En qué quieres enfocarte?'), findsOneWidget);
-    await tester.tap(find.text('Usar esta tarea'));
+    await tester.tap(find.text('Usar actividad'));
     await tester.pumpAndSettle();
     expect(find.byType(EunoraPrepareFocusPage), findsOneWidget);
   }

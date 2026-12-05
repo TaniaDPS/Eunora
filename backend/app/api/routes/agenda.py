@@ -16,6 +16,7 @@ from app.schemas.agenda import (
     AgendaPatch,
     AgendaRange,
     AgendaRead,
+    AgendaReplacement,
     SourceKind,
 )
 from app.services import agenda
@@ -91,6 +92,29 @@ async def patch(
     agenda_item_id: UUID, payload: AgendaPatch, profile: CurrentProfile, db: DatabaseSession
 ) -> AgendaRead:
     return agenda.item_read(await agenda.update_item(db, profile.id, agenda_item_id, payload))
+
+
+@router.post(
+    "/items/{agenda_item_id}/replace",
+    response_model=AgendaRead,
+    status_code=201,
+    dependencies=[profile_limit("agenda-write", 240)],
+    responses={
+        200: {"model": AgendaRead, "description": "Identical replacement replay"},
+        **WRITE_ERRORS,
+    },
+)
+async def replace(
+    agenda_item_id: UUID,
+    payload: AgendaReplacement,
+    profile: CurrentProfile,
+    db: DatabaseSession,
+    response: Response,
+) -> AgendaRead:
+    item, replayed = await agenda.replace_task_planning(db, profile.id, agenda_item_id, payload)
+    if replayed:
+        response.status_code = 200
+    return agenda.item_read(item)
 
 
 @router.delete(

@@ -792,7 +792,7 @@ void main() {
       );
       expect(
         find.textContaining('No molestar se configura desde Android'),
-        findsOneWidget,
+        findsNothing,
       );
       expect(find.text('Apoyo P-14'), findsOneWidget);
       expect(tester.takeException(), isNull);

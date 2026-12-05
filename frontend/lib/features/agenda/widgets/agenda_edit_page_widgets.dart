@@ -48,6 +48,37 @@ extension _AgendaEditPageView on _EunoraAgendaEditPageState {
                             ],
                           ),
                           const SizedBox(height: 31),
+                          const Row(
+                            children: [
+                              Expanded(
+                                child: _EditLabel('Objetivo relacionado'),
+                              ),
+                              Text(
+                                'Opcional',
+                                style: TextStyle(
+                                  color: EunoraTokens.muted,
+                                  fontSize: 10,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          _InfoCard(
+                            key: const ValueKey('agenda_edit_objective'),
+                            background: EunoraTokens.amber50,
+                            iconPath: 'assets/icons/features/goal.png',
+                            iconColor: EunoraTokens.amber700,
+                            title:
+                                goalName ??
+                                (_goalId == null
+                                    ? 'Sin objetivo relacionado'
+                                    : 'Objetivo no disponible'),
+                            assetTint: const Color(0xFF9B8548),
+                            borderColor: EunoraTokens.amber300,
+                            onTap: _selectGoal,
+                            chevron: true,
+                          ),
+                          const SizedBox(height: 14),
                           _InfoCard(
                             key: const ValueKey('agenda_edit_schedule'),
                             background: EunoraTokens.blue100,
@@ -58,119 +89,13 @@ extension _AgendaEditPageView on _EunoraAgendaEditPageState {
                                 : 'Hoy · ${_time!.format(context)}',
                             onTap: _changeTime,
                           ),
-                          const SizedBox(height: 14),
-                          _InfoCard(
-                            key: const ValueKey('agenda_edit_objective'),
-                            background: EunoraTokens.amber100,
-                            iconPath: 'assets/icons/features/goal.png',
-                            iconColor: EunoraTokens.amber700,
-                            title: goalName ?? 'Sin objetivo vinculado',
-                            onTap: _selectGoal,
-                          ),
                           const SizedBox(height: 32),
                           const _EditLabel('Categoría'),
                           const SizedBox(height: 7),
-                          Container(
-                            height: 52,
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              border: Border.all(color: EunoraTokens.border),
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 8,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: const [
-                                      EunoraTokens.purple100,
-                                      EunoraTokens.blue100,
-                                      EunoraTokens.pink100,
-                                      EunoraTokens.teal100,
-                                    ][_kind.index],
-                                    borderRadius: BorderRadius.circular(32),
-                                  ),
-                                  child: Text(
-                                    const [
-                                      'Bienestar',
-                                      'Estudio',
-                                      'Personal',
-                                      'Trabajo',
-                                    ][_kind.index],
-
-                                    style: EunoraTypography.captionStyle
-                                        .copyWith(
-                                          color: EunoraTokens.ink,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                  ),
-                                ),
-                                const Spacer(),
-                                TextButton(
-                                  key: const ValueKey('agenda_edit_category'),
-                                  onPressed: () async {
-                                    final kind =
-                                        await showModalBottomSheet<
-                                          AgendaActivityKind
-                                        >(
-                                          context: context,
-                                          showDragHandle: true,
-                                          builder: (ctx) => SafeArea(
-                                            child: Column(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Text(
-                                                  'Elegir categoría',
-                                                  style: EunoraTypography
-                                                      .sectionTitleStyle
-                                                      .copyWith(
-                                                        color: EunoraTokens.ink,
-                                                      ),
-                                                ),
-                                                for (final value
-                                                    in AgendaActivityKind
-                                                        .values)
-                                                  ListTile(
-                                                    title: Text(
-                                                      value.label,
-                                                      style: EunoraTypography
-                                                          .bodyStyle
-                                                          .copyWith(
-                                                            color: EunoraTokens
-                                                                .ink,
-                                                          ),
-                                                    ),
-                                                    trailing: _kind == value
-                                                        ? const Icon(
-                                                            Icons.check,
-                                                          )
-                                                        : null,
-                                                    onTap: () => Navigator.pop(
-                                                      ctx,
-                                                      value,
-                                                    ),
-                                                  ),
-                                              ],
-                                            ),
-                                          ),
-                                        );
-                                    if (kind != null && mounted) {
-                                      _selectKind(kind);
-                                    }
-                                  },
-                                  child: const Text(
-                                    'Editar',
-                                    style: TextStyle(
-                                      color: EunoraTokens.purple600,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
+                          EunoraCategorySelector(
+                            key: const ValueKey('agenda_edit_category'),
+                            category: GoalCategory.values.byName(_kind.name),
+                            onTap: _chooseKind,
                           ),
                           const SizedBox(height: 48),
                           AgendaPrimaryButton(
@@ -186,6 +111,7 @@ extension _AgendaEditPageView on _EunoraAgendaEditPageState {
                               'assets/icons/actions/trash.png',
                               width: 22,
                               height: 22,
+                              color: EunoraTokens.coral600,
                               fit: BoxFit.contain,
                               errorBuilder: (_, _, _) => const Icon(
                                 Icons.delete_outline,
@@ -193,7 +119,7 @@ extension _AgendaEditPageView on _EunoraAgendaEditPageState {
                               ),
                             ),
 
-                            label: const Text('Quitar de la agenda'),
+                            label: const Text('Eliminar actividad'),
                             style: TextButton.styleFrom(
                               foregroundColor: EunoraTokens.coral600,
                             ),
@@ -240,6 +166,9 @@ class _InfoCard extends StatelessWidget {
     required this.iconColor,
     required this.title,
     required this.onTap,
+    this.chevron = false,
+    this.assetTint,
+    this.borderColor,
   });
 
   final Color background;
@@ -247,11 +176,19 @@ class _InfoCard extends StatelessWidget {
   final Color iconColor;
   final String title;
   final VoidCallback onTap;
+  final bool chevron;
+  final Color? assetTint;
+  final Color? borderColor;
 
   @override
   Widget build(BuildContext context) => Material(
     color: background,
-    borderRadius: BorderRadius.circular(17),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(17),
+      side: borderColor == null
+          ? BorderSide.none
+          : BorderSide(color: borderColor!),
+    ),
     child: InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(17),
@@ -264,6 +201,8 @@ class _InfoCard extends StatelessWidget {
               width: 28,
               height: 28,
               fit: BoxFit.contain,
+              color: assetTint,
+              colorBlendMode: BlendMode.srcIn,
               errorBuilder: (_, _, _) =>
                   Icon(Icons.info_outline, color: iconColor, size: 28),
             ),
@@ -278,13 +217,16 @@ class _InfoCard extends StatelessWidget {
                 ),
               ),
             ),
-            Text(
-              'Cambiar',
-              style: EunoraTypography.captionStyle.copyWith(
-                color: iconColor,
-                fontWeight: FontWeight.w500,
+            if (chevron)
+              Icon(Icons.chevron_right, color: iconColor)
+            else
+              Text(
+                'Cambiar',
+                style: EunoraTypography.captionStyle.copyWith(
+                  color: iconColor,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
-            ),
           ],
         ),
       ),

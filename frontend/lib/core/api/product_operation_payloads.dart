@@ -16,6 +16,7 @@ Json goalPayload(EunoraGoal g) => {
   'duration': g.duration.name,
   'deadline': g.deadline?.toIso8601String(),
   'support_message': g.supportMessage,
+  'support_message_id': g.supportMessageId,
   'completed': g.completed,
   'steps': [
     for (final s in g.steps)
@@ -29,6 +30,7 @@ EunoraGoal goalFromPayload(Json p) => EunoraGoal(
   duration: GoalDuration.values.byName(p['duration'] as String),
   deadline: DateTime.tryParse(p['deadline'] as String? ?? ''),
   supportMessage: p['support_message'] as String?,
+  supportMessageId: p['support_message_id'] as String?,
   completed: p['completed'] as bool,
   steps: [
     for (final s in (p['steps'] as List).cast<Json>())

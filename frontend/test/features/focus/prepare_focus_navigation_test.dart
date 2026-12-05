@@ -27,7 +27,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('nav_tab_1')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Usar esta tarea'));
+    await tester.tap(find.text('Usar actividad'));
     await tester.pumpAndSettle();
     expect(find.text('Preparar enfoque'), findsOneWidget);
     expect(find.text('Trabajo proyecto'), findsOneWidget);
@@ -57,12 +57,29 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('nav_tab_1')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Usar esta tarea'));
+    await tester.tap(find.text('Usar actividad'));
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Cambiar objetivo'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Reunión de equipo').last);
+    final sheet = find.byType(BottomSheet);
+    final meeting = find.descendant(
+      of: sheet,
+      matching: find.text('Reunión de equipo'),
+    );
+    await tester.scrollUntilVisible(
+      meeting,
+      180,
+      scrollable: find.descendant(of: sheet, matching: find.byType(Scrollable)),
+    );
+    await tester.ensureVisible(meeting);
     await tester.pumpAndSettle();
+    await tester.tap(meeting);
+    await tester.pumpAndSettle();
+    // FOC01: elegir una tarjeta no cambia la actividad hasta confirmar.
+    expect(sheet, findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('focus_picker_confirm')));
+    await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
     expect(find.text('Reunión de equipo'), findsOneWidget);
     expect(find.text('Revisar el borrador'), findsNothing);
     expect(

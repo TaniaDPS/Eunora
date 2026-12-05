@@ -1,5 +1,8 @@
 part of '../pages/analytics_wellbeing_page.dart';
 
+const double _wellbeingAxisIconSize = 30;
+const double _wellbeingPlotHeight = 160;
+
 extension _AnalyticsWellbeingPageWidgets on _WellbeingState {
   Widget _body() {
     final records = _records;
@@ -15,30 +18,16 @@ extension _AnalyticsWellbeingPageWidgets on _WellbeingState {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (widget.moodEnergyStore != null)
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
-              key: const ValueKey('wellbeing_manage'),
-              icon: const Icon(Icons.history),
-              label: const Text('Gestionar registros'),
-              onPressed: () async {
-                await Navigator.of(context).push<void>(
-                  MaterialPageRoute<void>(
-                    builder: (_) =>
-                        WellbeingHistoryPage(store: widget.moodEnergyStore!),
-                  ),
-                );
-                if (mounted) _load();
-              },
-            ),
-          ),
+        if (widget.moodEnergyStore != null) ...[
+          _registerCard(),
+          const SizedBox(height: 8),
+        ],
         if (widget.moodEnergyStore?.analyticsMessage != null)
           Text(widget.moodEnergyStore!.analyticsMessage!),
-        if (widget.moodEnergyStore?.api != null)
-          Text('Zona: ${widget.moodEnergyStore!.calendarTimeZone}'),
         _periodTabs(),
         const SizedBox(height: 14),
+        if ((_loading || _failed) && widget.moodEnergyStore != null)
+          _historyLink(),
         if (_loading)
           const Padding(
             padding: EdgeInsets.all(44),
@@ -52,12 +41,13 @@ extension _AnalyticsWellbeingPageWidgets on _WellbeingState {
             ),
           )
         else ...[
-          if (_period == WellbeingPeriod.today)
-            _todayEntries()
-          else ...[
+          if (_period == WellbeingPeriod.today) ...[
+            _todayEntries(),
+            if (widget.moodEnergyStore != null) _historyLink(),
+          ] else ...[
             _chart(records),
             const SizedBox(height: 6),
-            _metricSwitch(),
+            _chartControls(),
           ],
           const SizedBox(height: 16),
           Row(
@@ -101,6 +91,133 @@ extension _AnalyticsWellbeingPageWidgets on _WellbeingState {
       ],
     );
   }
+
+  Widget _chartControls() {
+    if (widget.moodEnergyStore == null) return _metricSwitch();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 310 ||
+            MediaQuery.textScalerOf(context).scale(14) > 17) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [_metricSwitch(), _historyLink()],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: _historyLink()),
+            const SizedBox(width: 8),
+            SizedBox(width: 164, child: _metricSwitch()),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _historyLink() => Align(
+    alignment: Alignment.centerLeft,
+    child: TextButton.icon(
+      key: const ValueKey('wellbeing_manage'),
+      icon: const Icon(Icons.history, size: 18),
+      label: const Text('Ver historial'),
+      style: TextButton.styleFrom(
+        foregroundColor: EunoraTokens.brandTeal,
+        textStyle: EunoraTypography.secondaryStyle,
+      ),
+      onPressed: () async {
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                WellbeingHistoryPage(store: widget.moodEnergyStore!),
+          ),
+        );
+        if (mounted) _load();
+      },
+    ),
+  );
+
+  Widget _registerCard() => Material(
+    color: EunoraTokens.pink100,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+      side: const BorderSide(color: EunoraTokens.pink200),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final description = Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                padding: const EdgeInsets.all(7),
+                decoration: const BoxDecoration(
+                  color: EunoraTokens.pink200,
+                  shape: BoxShape.circle,
+                ),
+                child: Image.asset(
+                  'assets/icons/emotions/emotion.png',
+                  color: EunoraTokens.pink700,
+                  colorBlendMode: BlendMode.srcIn,
+                  fit: BoxFit.contain,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '¿Cómo te sientes hoy?',
+                      style: EunoraTypography.cardTitleStyle.copyWith(
+                        color: _WellbeingState._ink,
+                      ),
+                    ),
+                    Text(
+                      'Registra tu ánimo y energía',
+                      style: EunoraTypography.captionStyle.copyWith(
+                        color: _WellbeingState._muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+          final button = FilledButton(
+            key: const ValueKey('wellbeing_register_mood'),
+            onPressed: _openMoodEnergy,
+            style: FilledButton.styleFrom(
+              backgroundColor: _WellbeingState._teal,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              textStyle: EunoraTypography.bodyStyle.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            child: const Text('Registrar'),
+          );
+          if (constraints.maxWidth < 285 ||
+              MediaQuery.textScalerOf(context).scale(14) > 17) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [description, const SizedBox(height: 8), button],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: description),
+              const SizedBox(width: 8),
+              button,
+            ],
+          );
+        },
+      ),
+    ),
+  );
 
   Widget _todayEntries() {
     final now = _calendarNow;
@@ -155,7 +272,7 @@ extension _AnalyticsWellbeingPageWidgets on _WellbeingState {
           else
             for (var i = 0; i < entries.length; i++) ...[
               _todayEntry(entries[i], i),
-              if (i + 1 < entries.length) const SizedBox(height: 8),
+              if (i + 1 < entries.length) const SizedBox(height: 10),
             ],
         ],
       ),
@@ -167,68 +284,10 @@ extension _AnalyticsWellbeingPageWidgets on _WellbeingState {
     final time =
         '${at.hour.toString().padLeft(2, '0')}:'
         '${at.minute.toString().padLeft(2, '0')}';
-
-    return Container(
+    return WellbeingEntryCard(
       key: ValueKey('wellbeing_today_entry_$index'),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF7FAF9),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE4E9F0)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.schedule_outlined,
-                size: 15,
-                color: _WellbeingState._teal,
-              ),
-              const SizedBox(width: 5),
-              Text(time, style: _style(12, weight: FontWeight.w600)),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 7,
-            children: [
-              _entryValue(
-                'Ánimo',
-                MoodEnergyStore.moodLabel(entry.mood),
-                const Color(0xFFFFF0F7),
-                const Color(0xFFB6538F),
-              ),
-              _entryValue(
-                'Energía',
-                MoodEnergyStore.energyLabel(entry.energy),
-                const Color(0xFFEAF8F2),
-                _WellbeingState._teal,
-              ),
-            ],
-          ),
-          if (entry.note != null && entry.note!.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(entry.note!, style: _style(11, color: _WellbeingState._muted)),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _entryValue(String title, String value, Color background, Color tone) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(11),
-      ),
-      child: Text(
-        '$title: $value',
-        style: _style(11, weight: FontWeight.w600, color: tone),
-      ),
+      entry: entry,
+      dateLabel: time,
     );
   }
 
@@ -282,9 +341,8 @@ extension _AnalyticsWellbeingPageWidgets on _WellbeingState {
     final hasValues = buckets.any((bucket) => bucket.value != null);
     final labels = _chartAxisLabels(buckets);
 
-    final metricLabel = _metric == WellbeingMetric.mood
-        ? 'Estado de ánimo'
-        : 'Energía';
+    final isMood = _metric == WellbeingMetric.mood;
+    final metricLabel = isMood ? 'Estado de ánimo' : 'Nivel de energía';
     final periodLabel = switch (_period) {
       WellbeingPeriod.today => 'por hora',
       WellbeingPeriod.week => 'esta semana',
@@ -314,26 +372,24 @@ extension _AnalyticsWellbeingPageWidgets on _WellbeingState {
           ),
           const SizedBox(height: 8),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SizedBox(
-                width: 31,
-                height: 112,
+                width: _wellbeingAxisIconSize,
+                height: _wellbeingPlotHeight,
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    _face(
-                      'assets/icons/emotions/happy.png',
-                      const Color(0xFFEEB7D5),
-                    ),
-                    _face(
-                      'assets/icons/emotions/neutral.png',
-                      const Color(0xFFF5D4E9),
-                    ),
-                    _face(
-                      'assets/icons/emotions/bad.png',
-                      const Color(0xFFE8A3CD),
-                    ),
-                  ],
+                  children: isMood
+                      ? [
+                          _face('happy', 5),
+                          _face('neutral', 3),
+                          _face('bad', 1),
+                        ]
+                      : [
+                          _battery(Icons.battery_full, 5),
+                          _battery(Icons.battery_3_bar, 3),
+                          _battery(Icons.battery_1_bar, 1),
+                        ],
                 ),
               ),
               const SizedBox(width: 10),
@@ -341,11 +397,14 @@ extension _AnalyticsWellbeingPageWidgets on _WellbeingState {
                 child: Column(
                   children: [
                     SizedBox(
-                      height: 96,
+                      height: _wellbeingPlotHeight,
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
-                          CustomPaint(painter: _MoodPainter(buckets)),
+                          CustomPaint(
+                            key: const ValueKey('wellbeing_plot'),
+                            painter: _WellbeingPainter(buckets, _metric),
+                          ),
                           if (!hasValues)
                             Center(
                               child: Container(
@@ -573,20 +632,42 @@ extension _AnalyticsWellbeingPageWidgets on _WellbeingState {
   bool _sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 
-  Widget _face(String iconAsset, Color color) {
-    return Container(
-      width: 30,
-      height: 30,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  Widget _face(String icon, int level) => Semantics(
+    label: 'Ánimo ${MoodEnergyStore.moodLabel(level)}',
+    child: Container(
+      key: ValueKey('wellbeing_mood_axis_$level'),
+      width: _wellbeingAxisIconSize,
+      height: _wellbeingAxisIconSize,
+      decoration: const BoxDecoration(
+        color: EunoraTokens.pink200,
+        shape: BoxShape.circle,
+      ),
       padding: const EdgeInsets.all(5),
       child: Image.asset(
-        iconAsset,
+        'assets/icons/emotions/$icon.png',
         fit: BoxFit.contain,
-        color: const Color(0xFF8B4268),
+        color: EunoraTokens.pink600,
         colorBlendMode: BlendMode.srcIn,
       ),
-    );
-  }
+    ),
+  );
+
+  Widget _battery(IconData icon, int level) => Semantics(
+    label: 'Energía ${MoodEnergyStore.energyLabel(level)}',
+    child: Container(
+      key: ValueKey('wellbeing_energy_axis_$level'),
+      width: _wellbeingAxisIconSize,
+      height: _wellbeingAxisIconSize,
+      decoration: const BoxDecoration(
+        color: EunoraTokens.teal200,
+        shape: BoxShape.circle,
+      ),
+      child: RotatedBox(
+        quarterTurns: 1,
+        child: Icon(icon, size: 21, color: EunoraTokens.teal700),
+      ),
+    ),
+  );
 
   Widget _metricSwitch() {
     return Align(
@@ -752,39 +833,39 @@ class _WellbeingChartBucket {
 
 /// Dibuja únicamente los valores disponibles. Los huecos de datos no se
 /// interpolan ni se conectan con líneas ficticias.
-class _MoodPainter extends CustomPainter {
-  const _MoodPainter(this.buckets);
+class _WellbeingPainter extends CustomPainter {
+  const _WellbeingPainter(this.buckets, this.metric);
 
   final List<_WellbeingChartBucket> buckets;
+  final WellbeingMetric metric;
 
   @override
   void paint(Canvas canvas, Size size) {
+    final isMood = metric == WellbeingMetric.mood;
+    final tone = isMood ? EunoraTokens.pink500 : EunoraTokens.teal600;
     final grid = Paint()
-      ..color = const Color(0xFFF4BDD9)
+      ..color = isMood ? EunoraTokens.pink300 : EunoraTokens.teal300
       ..strokeWidth = 1;
     final line = Paint()
-      ..color = const Color(0xFFE56CB0)
+      ..color = tone
       ..strokeWidth = 2
       ..style = PaintingStyle.stroke;
     final point = Paint()
-      ..color = Colors.white
+      ..color = tone
       ..style = PaintingStyle.fill;
-    final pointBorder = Paint()
-      ..color = const Color(0xFFE56CB0)
-      ..strokeWidth = 2
-      ..style = PaintingStyle.stroke;
 
-    const top = 8.0;
-    final chartBottom = size.height - 8;
-
-    for (var index = 0; index < 3; index++) {
-      final y = top + (chartBottom - top) * index / 2;
+    const top = _wellbeingAxisIconSize / 2;
+    final chartBottom = size.height - top;
+    // References for levels 5, 3 and 1 share the same scale as the points.
+    for (final index in const [0, 2, 4]) {
+      final y = top + (chartBottom - top) * index / 4;
       canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
     }
 
     if (buckets.isEmpty) return;
 
     final path = Path();
+    final points = <Offset>[];
     var previousIndex = -2;
 
     for (var index = 0; index < buckets.length; index++) {
@@ -794,9 +875,8 @@ class _MoodPainter extends CustomPainter {
         continue;
       }
 
-      final x = buckets.length == 1
-          ? size.width / 2
-          : 5 + (size.width - 10) * index / (buckets.length - 1);
+      // Match the center of each equally sized horizontal axis label.
+      final x = size.width * (index + 0.5) / buckets.length;
       final y = top + (5 - value) * (chartBottom - top) / 4;
       final pointOffset = Offset(x, y);
 
@@ -807,14 +887,16 @@ class _MoodPainter extends CustomPainter {
       }
 
       previousIndex = index;
-      canvas.drawCircle(pointOffset, 3.5, point);
-      canvas.drawCircle(pointOffset, 3.5, pointBorder);
+      points.add(pointOffset);
     }
 
     canvas.drawPath(path, line);
+    for (final offset in points) {
+      canvas.drawCircle(offset, 5, point);
+    }
   }
 
   @override
-  bool shouldRepaint(covariant _MoodPainter oldDelegate) =>
-      oldDelegate.buckets != buckets;
+  bool shouldRepaint(covariant _WellbeingPainter oldDelegate) =>
+      oldDelegate.buckets != buckets || oldDelegate.metric != metric;
 }

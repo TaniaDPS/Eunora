@@ -10,6 +10,7 @@ class AgendaSessionStore extends ChangeNotifier {
   Future<void> loadDay(DateTime day) => load();
   bool get supportsLocalReplanning => true;
   bool get usesServerData => false;
+  DateTime get calendarToday => DateUtils.dateOnly(DateTime.now());
 
   static List<AgendaItem> _initialItems() {
     final today = DateUtils.dateOnly(DateTime.now());
@@ -52,6 +53,7 @@ class AgendaSessionStore extends ChangeNotifier {
         id: 'book',
         title: 'Leer un libro',
         subtitle: 'Hábito · 20 min',
+        durationMinutes: 20,
         kind: AgendaActivityKind.wellbeing,
         scheduledDate: today,
       ),
@@ -59,6 +61,7 @@ class AgendaSessionStore extends ChangeNotifier {
         id: 'room',
         title: 'Ordenar mi pieza',
         subtitle: 'Pendiente · 30 min',
+        durationMinutes: 30,
         kind: AgendaActivityKind.personal,
         scheduledDate: today,
       ),
@@ -66,6 +69,7 @@ class AgendaSessionStore extends ChangeNotifier {
         id: 'walk',
         title: 'Caminar y despejarme',
         subtitle: 'Hábito · 30 min',
+        durationMinutes: 30,
         kind: AgendaActivityKind.wellbeing,
         scheduledDate: today,
       ),

@@ -59,7 +59,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Usar esta tarea'));
+      await tester.tap(find.text('Usar actividad'));
       await tester.pumpAndSettle();
       for (var i = 0; i < 12; i++) {
         await goals.saveGoal(goal('Otro $i'));
@@ -100,6 +100,8 @@ void main() {
         }
         await tester.tap(item);
         await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('focus_picker_confirm')));
+        await tester.pumpAndSettle();
       }
 
       await pick('Nuevo');
@@ -114,13 +116,22 @@ void main() {
       await pick('Tarea recién creada');
       expect(find.text('Tarea recién creada'), findsWidgets);
       expect(find.text('Paso nuevo'), findsNothing);
-      await pick('Enfoque libre');
-      expect(find.text('Enfoque libre'), findsOneWidget);
-      expect(find.text('Tarea recién creada'), findsNothing);
+      await tester.tap(find.bySemanticsLabel('Cambiar objetivo'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text('Enfoque libre'),
+        ),
+        findsNothing,
+      );
+      await tester.tap(find.byTooltip('Cerrar'));
+      await tester.pumpAndSettle();
       await tester.tap(find.bySemanticsLabel('Volver a Elegir actividad'));
       await tester.pumpAndSettle();
-      expect(find.text('Enfoque libre'), findsOneWidget);
-      await tester.tap(find.text('Preparar enfoque'));
+      await tester.tapAt(
+        tester.getCenter(find.text('Iniciar un enfoque libre')),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Enfoque libre'), findsOneWidget);
       expect(tester.takeException(), isNull);

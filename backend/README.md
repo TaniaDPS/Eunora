@@ -1,5 +1,7 @@
 # Bienestar Digital API
 
+Pipeline offline de aceptación de intervenciones: [contrato y ejecución BE-6](docs/be6-ml-training-pipeline.md).
+
 Guía operativa vigente: [arranque y verificación del monorepo](../README.md). Las secciones de contratos y antecedentes conservan la documentación del componente anterior.
 
 Backend de una aplicación de bienestar digital, autoconsciencia y recuperación del foco. Relaciona intenciones y sesiones de foco con métricas de uso agregadas para ofrecer intervenciones que el usuario puede aceptar, posponer o descartar.
@@ -258,7 +260,7 @@ ejecuciones. La migración `20261110_0018` añade la tabla sin modificar datos a
 
 Cinco operaciones protegidas bajo `/api/v1/wellbeing-check-ins`: creación idempotente
 con UUID cliente, detalle, historia por rango, exportación numérica paginada y borrado.
-El propósito independiente `wellbeing_history` exige aviso vigente `wellbeing-v1`.
+El propósito independiente `wellbeing_history` exige aviso vigente `wellbeing-v2`.
 Los valores son enteros estrictos 1–5; las notas permanecen en el dispositivo.
 Retención remota de 90 días, con limpieza diaria en el servicio Compose
 `wellbeing-retention`. La migración `20261110_0019` conserva datos anteriores;

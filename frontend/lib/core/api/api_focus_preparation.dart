@@ -20,9 +20,13 @@ class ApiFocusPreparationRepository implements FocusPreparationRepository {
   final GoalsRepository goals;
   final FocusTaskCompletionStore tasks;
   final ContextSupportRepository? support;
+  final Map<String, int> _taskRequests = {};
 
   @override
   Future<FocusPreparation> load({AgendaActivity? activity}) async {
+    final taskKey = activity?.taskCompletionKey;
+    final request = taskKey == null ? 0 : (_taskRequests[taskKey] ?? 0) + 1;
+    if (taskKey != null) _taskRequests[taskKey] = request;
     EunoraGoal? goal;
     if (activity?.goalId != null && !activity!.isAgendaItem) {
       goal = await goals.loadGoal(activity.goalId!);
@@ -60,7 +64,9 @@ class ApiFocusPreparationRepository implements FocusPreparationRepository {
     final steps = <FocusStep>[];
     for (final step in goal?.steps ?? <GoalStep>[]) {
       if (activity?.taskId != null && step.id != activity!.taskId) continue;
-      tasks.setCompleted(activity!.taskCompletionKey, step.id, step.completed);
+      if (taskKey != null && _taskRequests[taskKey] == request) {
+        tasks.setCompleted(taskKey, step.id, step.completed);
+      }
       steps.add(FocusStep(id: step.id, title: step.title));
     }
     final message = await local.read('focus_messages', activity?.id ?? 'free');

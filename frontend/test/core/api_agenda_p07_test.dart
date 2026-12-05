@@ -26,6 +26,7 @@ class AgendaServer extends ProductServer {
   bool stale = false;
   int? rejectApply;
   int? rejectDay;
+  bool rejectNextCompletion = false;
   Completer<void>? holdDay;
   String? heldDate;
   Json? extraSections;
@@ -161,6 +162,23 @@ class AgendaServer extends ProductServer {
     if (path == 'habits/daily-summary') {
       return response({'total_habits': 0, 'completed_habits': 0});
     }
+    if (RegExp(r'^habits/[^/]+/completions$').hasMatch(path) &&
+        request.method == 'POST' &&
+        rejectNextCompletion) {
+      rejectNextCompletion = false;
+      requests.add(request);
+      return response({
+        'error': {
+          'code': 'validation_error',
+          'message': "completed_on must not be in the habit's local future",
+        },
+      }, 422);
+    }
+    if (RegExp(r'^habits/[^/]+/completions/[^/]+$').hasMatch(path) &&
+        request.method == 'GET') {
+      requests.add(request);
+      return response({}, 405);
+    }
     if (!path.startsWith('agenda/')) return super.send(request);
     agendaRequests.add(request);
     final body = request.body.isEmpty
@@ -215,6 +233,40 @@ class AgendaServer extends ProductServer {
         throw http.ClientException('committed creation response lost');
       }
       return response(row, existing == null ? 201 : 200);
+    }
+    if (path.endsWith('/replace') && request.method == 'POST') {
+      final original = agenda[path.split('/')[2]]!;
+      final replay = agenda.values
+          .where(
+            (row) =>
+                row['client_agenda_item_id'] == body['client_agenda_item_id'],
+          )
+          .firstOrNull;
+      if (replay != null) return response(replay);
+      if (agenda.values.any(
+        (row) =>
+            row['archived_at'] == null &&
+            row['goal_task_id'] == body['goal_task_id'],
+      )) {
+        return response({
+          'error': {'code': 'conflict', 'message': 'Already planned'},
+        }, 409);
+      }
+      original['archived_at'] = '2030-01-02T12:00:00Z';
+      final replacement = <String, dynamic>{
+        ...body,
+        'id': serverId(9000 + agenda.length),
+        'archived_at': null,
+        'completed_at': null,
+        'updated_at': '2030-01-02T12:00:00Z',
+        'task': tasks[body['goal_task_id']],
+      }..remove('expected_updated_at');
+      agenda[replacement['id'] as String] = replacement;
+      if (loseCreation) {
+        loseCreation = false;
+        throw http.ClientException('committed replacement response lost');
+      }
+      return response(replacement, 201);
     }
     if (path.startsWith('agenda/items/')) {
       if (request.method == 'GET' && rejectItemRead != null) {
@@ -303,7 +355,12 @@ class AgendaServer extends ProductServer {
   }
 }
 
-ApiAgendaStore agendaStore(AgendaServer server, {http.Client? client}) {
+ApiAgendaStore agendaStore(
+  AgendaServer server, {
+  http.Client? client,
+  DateTime Function()? now,
+  bool durable = false,
+}) {
   final transport = ApiTransport(
     baseUrl: 'http://api/api/v1',
     client: client ?? MockClient(server.send),
@@ -312,7 +369,13 @@ ApiAgendaStore agendaStore(AgendaServer server, {http.Client? client}) {
     ..value = jsonEncode({'token': newSessionToken(), 'profile_id': 'owner'});
   final api = ApiClient(transport, AnonymousSessions(transport, credentials));
   final local = LocalContent(api);
-  return ApiAgendaStore(api, local, goals: ApiGoalsRepository(api, local));
+  if (durable) DurableOperations(api);
+  return ApiAgendaStore(
+    api,
+    local,
+    goals: ApiGoalsRepository(api, local),
+    now: now,
+  );
 }
 
 Json planningRequest(Iterable<String> ids) => {
@@ -558,6 +621,70 @@ void main() {
     expect(server.agenda, hasLength(2));
   });
 
+  test('replacement preserves time and old task, rejects duplicate without blocking', () async {
+    final server = AgendaServer();
+    final oldTask = server.task(1);
+    final newTask = server.task(2);
+    server.tasks[oldTask['id'] as String] = oldTask;
+    server.tasks[newTask['id'] as String] = newTask;
+    final original = server.activity(1, taskId: oldTask['id'] as String)
+      ..['updated_at'] = '2030-01-01T00:00:00Z';
+    final duplicate = server.activity(2, taskId: newTask['id'] as String);
+    server.agenda[original['id'] as String] = original;
+    server.agenda[duplicate['id'] as String] = duplicate;
+    final store = agendaStore(server, durable: true);
+    await store.loadDay(day);
+    final existing = store.items.singleWhere(
+      (item) => item.id == original['id'],
+    );
+    final changed = AgendaItem(
+      id: existing.id,
+      title: 'Otra tarea',
+      subtitle: 'Tarea',
+      kind: existing.kind,
+      source: AgendaSource.goalTask,
+      taskId: newTask['id'] as String,
+      goalId: existing.goalId,
+      scheduledDate: existing.scheduledDate,
+      time: existing.time,
+      durationMinutes: existing.durationMinutes,
+      startTimeValue: existing.startTimeValue,
+      endTimeValue: existing.endTimeValue,
+      timeZone: existing.timeZone,
+    );
+    await expectLater(
+      store.update(changed),
+      throwsA(
+        isA<ApiException>().having(
+          (e) => e.code,
+          'code',
+          'agenda_replacement_rejected',
+        ),
+      ),
+    );
+    expect(original['archived_at'], isNull);
+    expect(store.api.operations!.entries.last['state'], 'cancelled');
+    duplicate['archived_at'] = '2030-01-02T11:00:00Z';
+    await store.update(changed);
+    final active = server.agenda.values.singleWhere(
+      (row) => row['archived_at'] == null,
+    );
+    expect(active['goal_task_id'], newTask['id']);
+    expect(active['start_time'], original['start_time']);
+    expect(active['end_time'], original['end_time']);
+    expect(original['archived_at'], isNotNull);
+    expect(oldTask['archived_at'], isNull);
+    expect(store.api.operations!.entries.last['state'], 'confirmed');
+    expect(
+      store.items.any(
+        (item) =>
+            item.taskId == oldTask['id'] &&
+            item.source == AgendaSource.unplannedTask,
+      ),
+      isTrue,
+    );
+  });
+
   test('lost task removal is reconciled before replan; a failed absence check retains the creation key', () async {
     final server = AgendaServer();
     final task = server.task(1);
@@ -597,20 +724,195 @@ void main() {
     expect(store.items.single.source, AgendaSource.goalTask);
   });
 
+  test(
+    'future habit is rejected before the durable queue; today still works',
+    () async {
+      final server = AgendaServer();
+      final habit = server.habit(1);
+      server.habits[habit['id'] as String] = habit;
+      // 00:30 UTC on Dec 5 is still Dec 4 in Santiago.
+      final store = agendaStore(
+        server,
+        now: () => DateTime.utc(2026, 12, 5, 0, 30),
+        durable: true,
+      );
+      expect(store.calendarToday, DateTime(2026, 12, 4));
+      await store.loadDay(DateTime(2026, 12, 5));
+      await expectLater(
+        store.toggleCompleted(store.items.single.id),
+        throwsA(
+          isA<ApiException>().having(
+            (e) => e.code,
+            'code',
+            'habit_future_date',
+          ),
+        ),
+      );
+      expect(store.api.operations!.entries, isEmpty);
+      expect(server.completions, isEmpty);
+      await store.loadDay(store.calendarToday);
+      await store.toggleCompleted(store.items.single.id);
+      expect(server.completions.values.single['completed_on'], '2026-12-04');
+      expect(store.api.operations!.entries.single['state'], 'confirmed');
+      await store.toggleCompleted(store.items.single.id);
+      expect(server.completions, isEmpty);
+      expect(
+        store.api.operations!.entries.map((e) => e['state']),
+        everyElement('confirmed'),
+      );
+      expect(
+        server.requests.where(
+          (request) =>
+              request.method == 'GET' &&
+              request.url.path.contains('/completions/'),
+        ),
+        isEmpty,
+      );
+    },
+  );
+
+  test(
+    'a rejected habit completion does not block subsequent writes',
+    () async {
+      final server = AgendaServer();
+      final habit = server.habit(1);
+      server.habits[habit['id'] as String] = habit;
+      final store = agendaStore(
+        server,
+        now: () => DateTime.utc(2026, 12, 5, 0, 30),
+        durable: true,
+      );
+      await store.loadDay(store.calendarToday);
+      server.rejectNextCompletion = true;
+      await expectLater(
+        store.toggleCompleted(store.items.single.id),
+        throwsA(
+          isA<ApiException>().having(
+            (e) => e.code,
+            'code',
+            'habit_future_date',
+          ),
+        ),
+      );
+      expect(server.completions, isEmpty);
+      expect(store.api.operations!.entries.single['state'], 'cancelled');
+      expect(store.api.operations!.entries.single['http_status'], 422);
+      await store.add(
+        AgendaItem(
+          id: 'local-after-rejection',
+          title: 'Actividad posterior',
+          subtitle: 'Actividad',
+          kind: AgendaActivityKind.personal,
+          scheduledDate: store.calendarToday,
+        ),
+      );
+      expect(server.agenda, hasLength(1));
+      expect(store.api.operations!.entries.last['state'], 'confirmed');
+      final projectedHabit = store.items.singleWhere((i) => i.habitId != null);
+      await store.toggleCompleted(projectedHabit.id);
+      expect(server.completions.values.single['completed_on'], '2026-12-04');
+      expect(store.api.operations!.entries.last['state'], 'confirmed');
+      expect(
+        store.items.singleWhere((i) => i.habitId != null).completed,
+        isTrue,
+      );
+    },
+  );
+
   test('habit completion uses the selected local date and survives recreation without a copied activity', () async {
     final server = AgendaServer();
     final habit = server.habit(1);
     server.habits[habit['id'] as String] = habit;
-    var store = agendaStore(server);
+    DateTime now() => DateTime.utc(2030, 1, 2, 15);
+    var store = agendaStore(server, now: now);
     await store.loadDay(day);
     await store.toggleCompleted(store.items.single.id);
     expect(server.completions.values.single['completed_on'], '2030-01-02');
-    store = agendaStore(server);
+    store = agendaStore(server, now: now);
     await store.loadDay(day);
     expect(store.items.single.completed, isTrue);
     await store.toggleCompleted(store.items.single.id);
     expect(server.completions, isEmpty);
     expect(server.agenda, isEmpty);
+  });
+
+  test(
+    'AGE03 schedules the existing habit and preserves its completion',
+    () async {
+      final server = AgendaServer();
+      final habit = server.habit(1, frequency: 'times_per_week');
+      server.habits[habit['id'] as String] = habit;
+      final store = agendaStore(
+        server,
+        now: () => DateTime.utc(2030, 1, 2, 15),
+      );
+      await store.loadDay(day);
+      final originalId = store.items.single.id;
+      await store.toggleCompleted(originalId);
+      final originalCompletion = Map.of(server.completions.values.single);
+      await store.update(
+        store.items.single.copyWith(
+          time: const TimeOfDay(hour: 18, minute: 30),
+        ),
+      );
+      expect(server.habits, hasLength(1));
+      expect(server.agenda, isEmpty);
+      expect(habit['scheduled_time'], '18:30:00');
+      expect(habit['frequency_type'], 'times_per_week');
+      expect(habit['times_per_week'], 3);
+      expect(habit['goal_id'], serverId(1));
+      expect(server.completions.values.single, originalCompletion);
+      expect(store.items.single.id, originalId);
+      expect(store.items.single.completed, isTrue);
+      expect(store.items.single.time, const TimeOfDay(hour: 18, minute: 30));
+      expect(store.items.single.subtitle, isNot(contains('America/Santiago')));
+    },
+  );
+
+  test('AGE02 retains a personal activity duration after reload', () async {
+    final server = AgendaServer();
+    final store = agendaStore(server);
+    await store.loadDay(day);
+    await store.add(
+      AgendaItem(
+        id: 'custom-duration',
+        title: 'Lectura',
+        subtitle: '75 min',
+        kind: AgendaActivityKind.personal,
+        durationMinutes: 75,
+        scheduledDate: day,
+      ),
+    );
+    await store.loadDay(day);
+    final item = store.items.single;
+    expect(item.durationMinutes, 75);
+    expect(item.time, isNull);
+    await store.update(
+      item.copyWith(time: const TimeOfDay(hour: 9, minute: 0)),
+    );
+    await store.loadDay(day);
+    expect(store.items.single.id, item.id);
+    expect(store.items.single.durationMinutes, 75);
+    expect(server.agenda.values.single['end_time'], '10:15:00');
+  });
+
+  test('AGE02 preserves custom duration of an unscheduled task', () async {
+    final server = AgendaServer();
+    final task = server.task(1);
+    server.tasks[task['id'] as String] = task;
+    final store = agendaStore(server);
+    await store.loadDay(day);
+    await store.update(store.items.single.copyWith(durationMinutes: 75));
+    expect(store.items.single.durationMinutes, 75);
+    expect(store.items.single.time, isNull);
+    final plannedId = store.items.single.id;
+    await store.update(
+      store.items.single.copyWith(time: const TimeOfDay(hour: 9, minute: 0)),
+    );
+    expect(server.agenda, hasLength(1));
+    expect(store.items.single.id, plannedId);
+    expect(store.items.single.durationMinutes, 75);
+    expect(server.agenda.values.single['end_time'], '10:15:00');
   });
 
   test(

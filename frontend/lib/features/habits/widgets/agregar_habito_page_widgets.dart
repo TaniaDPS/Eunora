@@ -21,13 +21,24 @@ extension _AgregarHabitoPageWidgets on _EunoraAgregarHabitoPageState {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              widget.habit == null ? 'Crear hábito' : 'Editar hábito',
-              style: _text(16, weight: FontWeight.w600),
+            Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    widget.habit == null ? 'Crear hábito' : 'Editar hábito',
+                    style: EunoraTypography.pageTitleStyle.copyWith(
+                      color: _EunoraAgregarHabitoPageState._ink,
+                    ),
+                  ),
+                ),
+                OrganizationConceptsHelp(
+                  isCreating: widget.habit == null,
+                  compact: true,
+                ),
+              ],
             ),
-            const SizedBox(height: 2),
             Text(
-              'Una acción que quieras repetir',
+              'Una acción que repites en el tiempo',
               style: _text(12, color: _EunoraAgregarHabitoPageState._muted),
             ),
           ],
@@ -89,6 +100,11 @@ extension _AgregarHabitoPageWidgets on _EunoraAgregarHabitoPageState {
               style: _text(10, color: _EunoraAgregarHabitoPageState._muted),
             ),
           ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Puedes crear un hábito independiente o vincularlo a un objetivo.',
+          style: _text(10, color: _EunoraAgregarHabitoPageState._muted),
         ),
         const SizedBox(height: 7),
         Material(
@@ -157,7 +173,12 @@ extension _AgregarHabitoPageWidgets on _EunoraAgregarHabitoPageState {
   Widget _frequencySection() => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      _fieldLabel('¿Con qué frecuencia?'),
+      _fieldLabel('¿Con qué frecuencia quieres repetirlo?'),
+      const SizedBox(height: 4),
+      Text(
+        'Elige los días o la cantidad de veces por semana.',
+        style: _text(10, color: _EunoraAgregarHabitoPageState._muted),
+      ),
       const SizedBox(height: 9),
       Row(
         children: [
@@ -186,7 +207,12 @@ extension _AgregarHabitoPageWidgets on _EunoraAgregarHabitoPageState {
           ),
           child: Row(
             children: [
-              Text('$_targetPerWeek veces por semana', style: _text(11)),
+              Text(
+                _targetPerWeek == 1
+                    ? '1 vez por semana'
+                    : '$_targetPerWeek veces por semana',
+                style: _text(11),
+              ),
               Expanded(
                 child: Slider(
                   key: const ValueKey('add_habit_weekly_target'),
@@ -285,130 +311,34 @@ extension _AgregarHabitoPageWidgets on _EunoraAgregarHabitoPageState {
   Widget _agendaSection() => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      _fieldLabel('¿Quieres añadirlo a tu agenda?'),
+      _fieldLabel('¿Quieres asignarle un horario?'),
       const SizedBox(height: 8),
 
       Row(
         children: [
           Expanded(
-            child: _agendaChoice(
-              title: 'Sin horario',
-              detail: 'Aparecerá entre tus actividades pendientes.',
-              selected: !_withSchedule,
-              iconAsset: 'assets/icons/features/plan.png',
-              onTap: _selectWithoutSchedule,
+            child: EunoraScheduleOption(
+              key: const ValueKey('add_habit_agenda_time'),
+              label: _withSchedule && _scheduledTime != null
+                  ? _scheduledTime!.format(context)
+                  : 'Elegir horario',
+              selected: _withSchedule,
+              iconPath: 'assets/icons/features/clock.png',
+              onTap: _selectWithSchedule,
             ),
           ),
-
-          const SizedBox(width: 8),
-
+          const SizedBox(width: 12),
           Expanded(
-            child: _agendaChoice(
-              title: 'Elegir horario',
-              detail: _withSchedule && _scheduledTime != null
-                  ? 'Hora: ${_timeLabel(_scheduledTime!)}'
-                  : 'Se reflejará en tu agenda.',
-              selected: _withSchedule,
-              iconAsset: 'assets/icons/features/clock.png',
-              onTap: _selectWithSchedule,
+            child: EunoraScheduleOption(
+              key: const ValueKey('add_habit_agenda_none'),
+              label: 'Sin horario',
+              selected: !_withSchedule,
+              onTap: _selectWithoutSchedule,
             ),
           ),
         ],
       ),
     ],
-  );
-
-  Widget _agendaChoice({
-    required String title,
-    required String detail,
-    required bool selected,
-    String? iconAsset,
-    IconData? icon,
-    required VoidCallback onTap,
-  }) => Material(
-    color: selected ? _EunoraAgregarHabitoPageState._tealSoft : Colors.white,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(14),
-      side: BorderSide(
-        color: selected
-            ? _EunoraAgregarHabitoPageState._tealBorder
-            : _EunoraAgregarHabitoPageState._border,
-      ),
-    ),
-    child: InkWell(
-      key: ValueKey(
-        'add_habit_agenda_${title == 'Sin horario' ? 'none' : 'time'}',
-      ),
-      borderRadius: BorderRadius.circular(14),
-      onTap: onTap,
-      child: SizedBox(
-        height: 110,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(9, 9, 7, 7),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 28,
-                height: 28,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFDDF4EC),
-                  shape: BoxShape.circle,
-                ),
-                child: iconAsset != null
-                    ? Image.asset(
-                        iconAsset,
-                        width: 10,
-                        height: 10,
-                        fit: BoxFit.contain,
-                        color: _EunoraAgregarHabitoPageState._teal,
-                        colorBlendMode: BlendMode.srcIn,
-                      )
-                    : Icon(
-                        icon ?? Icons.circle_outlined,
-                        size: 17,
-                        color: _EunoraAgregarHabitoPageState._teal,
-                      ),
-              ),
-              const SizedBox(width: 7),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 2,
-                      textAlign: TextAlign.center,
-                      overflow: TextOverflow.ellipsis,
-                      style: _text(10, weight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 7),
-                    Text(
-                      detail,
-                      maxLines: 3,
-                      style: _text(
-                        8,
-                        color: _EunoraAgregarHabitoPageState._muted,
-                      ).copyWith(height: 1.25),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 3),
-              Icon(
-                selected
-                    ? Icons.radio_button_checked
-                    : Icons.radio_button_unchecked,
-                size: 19,
-                color: selected
-                    ? _EunoraAgregarHabitoPageState._teal
-                    : _EunoraAgregarHabitoPageState._border,
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
   );
 
   Widget _information() => Container(
@@ -430,7 +360,7 @@ extension _AgregarHabitoPageWidgets on _EunoraAgregarHabitoPageState {
               HabitFrequency.specificDays =>
                 'Podrás marcarlo como realizado los días que elijas.',
               HabitFrequency.timesPerWeek =>
-                'Podrás completar tu objetivo semanal a tu ritmo.',
+                'Podrás cumplir tu frecuencia semanal a tu ritmo.',
             },
             maxLines: 2,
             style: _text(10),
@@ -440,37 +370,28 @@ extension _AgregarHabitoPageWidgets on _EunoraAgregarHabitoPageState {
     ),
   );
 
-  Widget _activeSwitch() => Container(
-    height: 48,
-    padding: const EdgeInsets.symmetric(horizontal: 12),
-    decoration: BoxDecoration(
-      color: _EunoraAgregarHabitoPageState._tealSoft,
-      border: Border.all(color: _EunoraAgregarHabitoPageState._tealBorder),
-      borderRadius: BorderRadius.circular(16),
-    ),
-    child: Row(
-      children: [
-        CircleAvatar(
-          radius: 14,
-          backgroundColor: const Color(0xFFDDF4EC),
-          child: Image.asset(
-            'assets/icons/decorative/leaf.png',
-            width: 17,
-            height: 17,
-            fit: BoxFit.contain,
-            color: _EunoraAgregarHabitoPageState._teal,
-            colorBlendMode: BlendMode.srcIn,
+  Widget _footer(double horizontal) => ColoredBox(
+    color: const Color(0xFFF7FAF9),
+    child: Center(
+      heightFactor: 1,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(horizontal, 8, horizontal, 8),
+          child: Column(
+            key: const ValueKey('habit_editor_footer'),
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_error != null) ...[
+                Text(_error!, style: _text(11, color: Colors.red.shade700)),
+                const SizedBox(height: 8),
+              ],
+              _saveButton(),
+            ],
           ),
         ),
-        const SizedBox(width: 12),
-        Expanded(child: Text('Hábito activo', style: _text(12))),
-        Switch(
-          key: const ValueKey('add_habit_active'),
-          value: _active,
-          activeTrackColor: _EunoraAgregarHabitoPageState._teal,
-          onChanged: _setActive,
-        ),
-      ],
+      ),
     ),
   );
 

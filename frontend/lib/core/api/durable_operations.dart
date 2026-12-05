@@ -76,7 +76,14 @@ class DurableOperations extends ChangeNotifier {
       }
 
       if (response is Json && response['updated_at'] is String) {
-        remember(response, method == 'POST' ? '$base/${response['id']}' : base);
+        remember(
+          response,
+          method == 'POST'
+              ? (RegExp(r'^agenda/items/[^/]+/replace$').hasMatch(base)
+                    ? 'agenda/items/${response['id']}'
+                    : '$base/${response['id']}')
+              : base,
+        );
       } else if (response is List) {
         for (final row in response.whereType<Json>()) {
           if (row['id'] is String) remember(row, '$base/${row['id']}');
@@ -340,10 +347,14 @@ class DurableOperations extends ChangeNotifier {
     ); // Freeze the intent before any repository preflight.
     await _drain(owner, journal);
     if (entry['state'] != 'confirmed') {
-      throw ApiException(
-        entry['http_status'] as int?,
-        'Operación conservada para sincronizar. Revisa los pendientes antes de repetirla.',
-      );
+      final code = entry['error_code'] as String?;
+      throw ApiException(entry['http_status'] as int?, switch (code) {
+        'habit_future_date' =>
+          'Todavía no puedes completar un hábito de un día futuro.',
+        'agenda_replacement_rejected' => 'No se pudo cambiar la tarea. Puede que ya esté planificada, completada o que la actividad haya cambiado. Actualiza la agenda e inténtalo nuevamente.',
+        'habit_completion_invalid' => 'El servidor rechazó el cumplimiento del hábito. Revisa la fecha e intenta nuevamente.',
+        _ => 'Operación conservada para sincronizar. Revisa los pendientes antes de repetirla.',
+      }, code: code);
     }
   });
 
@@ -412,6 +423,20 @@ class DurableOperations extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<bool> consentRevocationPending(String type) async {
+    final owner = await api.sessions.localProfileId();
+    if (owner == null) return true;
+    final journal = await _read(owner);
+    return journal['stopped'] == true ||
+        (journal['entries'] as List).cast<Json>().any(
+          (entry) =>
+              entry['kind'] == 'consent.set' &&
+              (entry['payload'] as Json)['type'] == type &&
+              (entry['payload'] as Json)['granted'] == false &&
+              !['confirmed', 'cancelled'].contains(entry['state']),
+        );
+  }
+
   Future<bool> remindersBlocked() async {
     final owner = await api.sessions.localProfileId();
     if (owner == null) return true;
@@ -456,6 +481,7 @@ class DurableOperations extends ChangeNotifier {
           if ((await _read(owner))['stopped'] == true) break;
           entry['state'] = 'confirmed';
           entry.remove('http_status');
+          entry.remove('error_code');
         } catch (failure) {
           if ((await _read(owner))['stopped'] == true) break;
           final error = failure is ApiException
@@ -466,7 +492,58 @@ class DurableOperations extends ChangeNotifier {
                 );
           final status = error.status;
           entry['http_status'] = status;
+          entry.remove('error_code');
+          if ([
+            'habit_future_date',
+            'habit_completion_invalid',
+          ].contains(error.code)) {
+            entry['error_code'] = error.code;
+          }
           entry['attempts'] = (entry['attempts'] as int) + 1;
+          final requests = (entry['requests'] as List).cast<Json>();
+          if (kDebugMode &&
+              (entry['kind'] == 'habit.complete' ||
+                  (entry['kind'] == 'agenda.toggle' &&
+                      (entry['payload'] as Json)['habit'] != null))) {
+            final step = requests
+                .where((r) => r['confirmed'] != true)
+                .lastOrNull;
+            debugPrint(
+              '[Eunora] habit operation failed; HTTP=$status; '
+              'code=${error.code}; method=${step?['method']}; '
+              'resource=${(step?['path'] as String?)?.split('/').first}; '
+              'failure=${failure.runtimeType}',
+            );
+          }
+          // A rejected, single completion POST has not changed the server.
+          // Keep its diagnostic, but do not block unrelated queued edits.
+          final writes = requests.where((r) => r['method'] != 'GET').toList();
+          final rejectedCompletion =
+              status == 422 &&
+              [
+                'habit_future_date',
+                'habit_completion_invalid',
+              ].contains(error.code) &&
+              writes.length == 1 &&
+              writes.single['method'] == 'POST' &&
+              RegExp(r'^habits/[^/]+/completions$')
+                  .hasMatch(writes.single['path'] as String) &&
+              writes.single['confirmed'] != true;
+          final rejectedReplacement =
+              [404, 409, 422].contains(status) &&
+              writes.length == 1 &&
+              writes.single['method'] == 'POST' &&
+              RegExp(r'^agenda/items/[^/]+/replace$')
+                  .hasMatch(writes.single['path'] as String) &&
+              writes.single['confirmed'] != true;
+          if (rejectedReplacement) {
+            entry['error_code'] = 'agenda_replacement_rejected';
+          }
+          if (rejectedCompletion || rejectedReplacement) {
+            entry['state'] = 'cancelled';
+            await _save(owner, journal);
+            continue;
+          }
           entry['state'] = [403, 404, 409, 422].contains(status)
               ? 'blocked'
               : status == 401
@@ -584,7 +661,16 @@ class _OperationExecution {
       await queue._save(owner, journal);
     }
     if (['PATCH', 'DELETE', 'PUT'].contains(method)) {
-      if (step['if_match'] == null && step['attempted'] != true) {
+      // Completions are addressed by civil date and have no GET detail or
+      // updated_at. The initial DELETE is allowed without a version; an
+      // unconfirmed DELETE is still not blindly replayed below.
+      final completionDelete =
+          method == 'DELETE' &&
+          RegExp(r'^habits/[^/]+/completions/\d{4}-\d{2}-\d{2}$')
+              .hasMatch(path);
+      if (!completionDelete &&
+          step['if_match'] == null &&
+          step['attempted'] != true) {
         final versions = entry['baseline_versions'] as Json? ?? {};
         final owned = entry['owned_versions'] as Json? ?? {};
         step['if_match'] = owned[path] ?? versions[path];
@@ -653,7 +739,11 @@ class _OperationExecution {
         'owned_versions',
         () => <String, dynamic>{},
       ) as Json;
-      owned[method == 'POST' ? '$path/${result['id']}' : path] =
+      owned[method == 'POST'
+              ? (RegExp(r'^agenda/items/[^/]+/replace$').hasMatch(path)
+                    ? 'agenda/items/${result['id']}'
+                    : '$path/${result['id']}')
+              : path] =
           result['updated_at'];
     }
     await queue._save(owner, journal);

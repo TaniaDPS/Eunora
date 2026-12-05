@@ -43,6 +43,16 @@ class EunoraShell extends StatefulWidget {
 class _EunoraShellState extends State<EunoraShell>
     with WidgetsBindingObserver {
   int _selectedIndex = 0;
+  FocusPreparationDraft _focusDraft = FocusPreparationDraft();
+
+  @override
+  void didUpdateWidget(covariant EunoraShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.dependencies.focusPreparationRepository !=
+        widget.dependencies.focusPreparationRepository) {
+      _focusDraft = FocusPreparationDraft();
+    }
+  }
 
   @override
   void initState() {
@@ -215,7 +225,7 @@ class _EunoraShellState extends State<EunoraShell>
     } else if (section == 'Tiempos') {
       _openFocusTimes();
     } else if (section == 'Bienestar') {
-      _openConsciousUse();
+      _openWellbeing();
     } else if (section == 'Progreso') {
       _openProgressFromShortcut();
     }
@@ -262,7 +272,7 @@ class _EunoraShellState extends State<EunoraShell>
     );
   }
 
-  Future<void> _openConsciousUse() async {
+  Future<void> _openWellbeing() async {
     if (!mounted) return;
 
     await Navigator.of(context).push<void>(
@@ -277,11 +287,14 @@ class _EunoraShellState extends State<EunoraShell>
     );
   }
 
-  Future<void> _openMoodEnergy() async {
-    await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (_) => EunoraRegistrarAnimoEnergiaPage(
-          store: widget.dependencies.moodEnergyStore,
+  Future<void> _openGoals() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => EunoraAnalyticsGoalsPage(
+          repository: widget.dependencies.goalsRepository,
+          messagesRepository:
+              widget.dependencies.messagesInterventionsRepository,
+          homeRepository: widget.dependencies.homeRepository,
           onTabSelected: _selectTab,
         ),
       ),
@@ -319,6 +332,8 @@ class _EunoraShellState extends State<EunoraShell>
         builder: (_) => EunoraAgendaPage(
           onTabSelected: _selectTab,
           store: widget.dependencies.agendaStore,
+          messagesRepository:
+              widget.dependencies.messagesInterventionsRepository,
           goalsRepository: widget.dependencies.goalsRepository,
         ),
       ),
@@ -382,7 +397,9 @@ class _EunoraShellState extends State<EunoraShell>
       sessions: widget.dependencies.focusSessions,
       repository: widget.dependencies.focusRepository,
       goalsRepository: widget.dependencies.goalsRepository,
+      messagesRepository: widget.dependencies.messagesInterventionsRepository,
       preparationRepository: widget.dependencies.focusPreparationRepository,
+      preparationDraft: _focusDraft,
       taskCompletionStore: widget.dependencies.taskCompletionStore,
       onTabSelected: _selectTab,
       onGoHome: () => _selectTab(0),
@@ -423,10 +440,11 @@ class _EunoraShellState extends State<EunoraShell>
           : null,
       onTabSelected: _selectTab,
       onOpenFocusTimes: _openFocusTimes,
-      onOpenMoodEnergy: _openMoodEnergy,
+      onOpenMoodEnergy: _openWellbeing,
       moodEnergyStore: widget.dependencies.moodEnergyStore,
       userStore: widget.dependencies.userStore,
-      onOpenConsciousUse: _openConsciousUse,
+      onOpenGoals: _openGoals,
+      goalsRepository: widget.dependencies.goalsRepository,
       onOpenAgenda: _openAgenda,
       onOpenPause: _openPause,
       onOpenIntention: _openIntention,

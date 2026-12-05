@@ -1,4 +1,6 @@
+import 'package:eunora/core/theme/eunora_tokens.dart';
 import 'package:eunora/features/goals/pages/analytics_goal_editor_page.dart';
+import 'package:eunora/features/goals/pages/analytics_goals_page.dart';
 import 'package:eunora/features/habits/domain/habit.dart';
 import 'package:eunora/features/habits/data/in_memory_habit_repository.dart';
 import 'package:eunora/features/habits/pages/mis_habitos_page.dart';
@@ -112,65 +114,65 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> habitAction(
-    WidgetTester tester,
-    String id,
-    String action,
-  ) async {
-    await tester.tap(find.text('Ver todos'));
-    await tester.pumpAndSettle();
-    await tapKey(tester, 'habit_menu_$id');
-    await tester.tap(find.text(action));
-    await tester.pumpAndSettle();
-  }
-
   testWidgets(
     '100% progress does not select completion; explicit complete/reopen preserves tasks',
     (tester) async {
       viewport(tester);
-      final h = ProductHarness(ProductServer());
+      final server = ProductServer();
+      final h = ProductHarness(server);
       await h.goals.saveGoal(goalDraft());
       var goal = (await h.goals.loadGoals()).single;
-      await open(
-        tester,
-        EunoraGoalEditorPage(
-          repository: h.goals,
-          goal: goal,
-          onTabSelected: (_) {},
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EunoraAnalyticsGoalsPage(
+            repository: h.goals,
+            onTabSelected: (_) {},
+          ),
         ),
       );
+      await tester.pumpAndSettle();
+      final completionKey = 'goals_complete_${goal.id}';
+      final completion = find.byKey(ValueKey(completionKey));
+      expect(tester.widget<Switch>(completion).value, isFalse);
       expect(
-        tester
-            .widget<SwitchListTile>(
-              find.byKey(const ValueKey('goal_completed')),
-            )
-            .value,
-        isFalse,
+        tester.widget<Switch>(completion).activeTrackColor,
+        const Color(0xFF456EAB).withValues(alpha: .45),
       );
-      await tapKey(tester, 'goal_completed');
-      await tapKey(tester, 'goal_save');
+      expect(goal.isCompleted, isFalse);
+      expect(goal.completedSteps, 1);
+
+      server.rejectWrites = 503;
+      await tapKey(tester, completionKey);
+      expect(find.text('No se pudo actualizar el objetivo.'), findsOneWidget);
+      expect((await h.goals.loadGoal(goal.id))!.isCompleted, isFalse);
+      expect(tester.widget<Switch>(completion).onChanged, isNotNull);
+      server.rejectWrites = null;
+
+      await tapKey(tester, completionKey);
       goal = (await h.goals.loadGoal(goal.id))!;
       expect(goal.isCompleted, isTrue);
       expect(goal.completedSteps, 1);
-      await open(
-        tester,
-        EunoraGoalEditorPage(
-          repository: h.goals,
-          goal: goal,
-          onTabSelected: (_) {},
-        ),
-      );
-      await tapKey(tester, 'goal_completed');
+      expect(tester.widget<Switch>(completion).value, isTrue);
+      expect(find.text('Objetivo completado · 1 tarea'), findsOneWidget);
+      expect(find.byType(EunoraGoalEditorPage), findsNothing);
+
+      await tapKey(tester, 'goal_edit_${goal.id}');
+      expect(find.byType(EunoraGoalEditorPage), findsOneWidget);
+      expect(find.byKey(const ValueKey('goal_completed')), findsNothing);
       await tapKey(tester, 'goal_save');
+      expect((await h.goals.loadGoal(goal.id))!.isCompleted, isTrue);
+
+      await tapKey(tester, completionKey);
       final reopened = (await h.goals.loadGoal(goal.id))!;
       expect(reopened.isCompleted, isFalse);
       expect(reopened.completedSteps, 1);
+      expect(tester.widget<Switch>(completion).value, isFalse);
       expect(tester.takeException(), isNull);
     },
   );
 
   testWidgets(
-    'goal archive is explicit and a failed request leaves editor usable',
+    'goal archive is explicit and a failed request leaves list usable',
     (tester) async {
       viewport(tester);
       final server = ProductServer();
@@ -179,29 +181,42 @@ void main() {
       final goal = (await h.goals.loadGoals()).single;
       await open(
         tester,
-        EunoraGoalEditorPage(
-          repository: h.goals,
-          goal: goal,
-          onTabSelected: (_) {},
-        ),
+        EunoraAnalyticsGoalsPage(repository: h.goals, onTabSelected: (_) {}),
       );
-      await tapKey(tester, 'goal_delete');
+      await tapKey(tester, 'goal_archive_${goal.id}');
+      expect(find.textContaining('«${goal.title}»'), findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Archivar'))
+            .style!
+            .backgroundColor!
+            .resolve({}),
+        EunoraTokens.coral600,
+      );
+      expect(
+        find.textContaining('Los hábitos y mensajes relacionados'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Ya no podrás volver a acceder a este objetivo'),
+        findsOneWidget,
+      );
       expect(server.goals[goal.id]!['archived_at'], isNull);
       await tester.tap(find.text('Cancelar'));
       await tester.pumpAndSettle();
       server.rejectWrites = 503;
-      await tapKey(tester, 'goal_delete');
+      await tapKey(tester, 'goal_archive_${goal.id}');
       await tester.tap(find.text('Archivar'));
       await tester.pumpAndSettle();
       expect(find.text('No se pudo archivar el objetivo.'), findsOneWidget);
       expect(
         tester
-            .widget<FilledButton>(find.byKey(const ValueKey('goal_save')))
+            .widget<IconButton>(find.byKey(ValueKey('goal_archive_${goal.id}')))
             .onPressed,
         isNotNull,
       );
       server.rejectWrites = null;
-      await tapKey(tester, 'goal_delete');
+      await tapKey(tester, 'goal_archive_${goal.id}');
       await tester.tap(find.text('Archivar'));
       await tester.pumpAndSettle();
       expect(await h.goals.loadGoals(), isEmpty);
@@ -235,7 +250,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await habitAction(tester, 'h', 'Editar hábito');
+      await tapKey(tester, 'habit_edit_h');
       expect(find.byType(EunoraAgregarHabitoPage), findsOneWidget);
       expect(find.text('Editar hábito'), findsOneWidget);
       expect(find.text('Objetivo vinculado no disponible'), findsOneWidget);
@@ -277,7 +292,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await habitAction(tester, 'h', 'Ver cumplimientos');
+      final mark = find.byKey(const ValueKey('habit_toggle_h'));
+      expect(tester.widget<Switch>(mark).value, isFalse);
+      expect(find.byIcon(Icons.more_horiz), findsNothing);
+      await tester.tap(find.text('Ver todos'));
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'habit_history_h');
       expect(find.text('Cumplimientos registrados'), findsOneWidget);
       expect(
         find.text(
@@ -293,11 +313,26 @@ void main() {
       );
       await tester.tap(find.text('Cerrar'));
       await tester.pumpAndSettle();
-      await habitAction(tester, 'h', 'Archivar hábito');
+      await tapKey(tester, 'habit_archive_h');
+      expect(find.textContaining('«Caminar»'), findsOneWidget);
+      expect(find.textContaining('registros de cumplimiento'), findsOneWidget);
+      expect(
+        find.textContaining('Ya no podrás volver a acceder a este hábito'),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Archivar'))
+            .style!
+            .backgroundColor!
+            .resolve({}),
+        EunoraTokens.coral600,
+      );
       await tester.tap(find.text('Cancelar'));
       await tester.pumpAndSettle();
       expect(await habits.loadHabits(), hasLength(1));
-      await habitAction(tester, 'h', 'Archivar hábito');
+      expect(find.byType(EunoraMisHabitosPage), findsOneWidget);
+      await tapKey(tester, 'habit_archive_h');
       await tester.tap(find.widgetWithText(FilledButton, 'Archivar'));
       await tester.pumpAndSettle();
       expect(await habits.loadHabits(), isEmpty);

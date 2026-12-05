@@ -43,6 +43,9 @@ VERSION = "categories-provisional-v1"
 PROTECTED_OPERATIONS = [
     ("POST", "/auth/register", "account"),
     ("GET", "/auth/me", None),
+    ("GET", "/auth/email-verification/status", None),
+    ("POST", "/auth/email-verification/request", "email_code_request"),
+    ("POST", "/auth/email-verification/confirm", "email_code_confirm"),
     ("GET", "/catalog/labels", None),
     ("POST", "/support/context", "support"),
     ("GET", "/analytics/report", None),
@@ -64,6 +67,7 @@ PROTECTED_OPERATIONS = [
     ("POST", "/agenda/replanning/preview", "agenda_plan"),
     ("POST", "/agenda/replanning/apply", "agenda_apply"),
     ("POST", "/agenda/items", "agenda"),
+    ("POST", "/agenda/items/{agenda_item_id}/replace", "agenda_replace"),
     ("GET", "/agenda/items", None),
     ("GET", "/agenda/items/{agenda_item_id}", None),
     ("PATCH", "/agenda/items/{agenda_item_id}", "agenda_patch"),
@@ -135,9 +139,13 @@ def payload(kind):
     return {
         "display_name": {"display_name": "Apodo"},
         "account": {"email": "persona@example.org", "password": "Una clave privada de 16"},
+        "email_code_request": {"email": "persona@example.org"},
+        "email_code_confirm": {"email": "persona@example.org", "code": "123456"},
         "support": {"trigger": "start"},
         "wellbeing": {
             "recorded_at": NOW.isoformat(),
+            "consent_event_at": NOW.isoformat(),
+            "consent_notice_version": settings.wellbeing_notice_version,
             "time_zone": "UTC",
             "mood": 3,
             "energy": 4,
@@ -159,6 +167,14 @@ def payload(kind):
             "time_zone": "UTC",
         },
         "agenda_patch": {"position": 1},
+        "agenda_replace": {
+            "client_agenda_item_id": str(uuid4()),
+            "source_kind": "goal_task",
+            "goal_task_id": str(uuid4()),
+            "scheduled_date": "2026-11-02",
+            "time_zone": "UTC",
+            "expected_updated_at": NOW.isoformat(),
+        },
         "goal": {"client_goal_id": str(uuid4()), "label_kind": "custom_local"},
         "goal_task": {"client_task_id": str(uuid4()), "label_kind": "custom_local"},
         "goal_patch": {"is_completed": True},
@@ -350,7 +366,13 @@ def seed_owner(store, index):
 
 
 @pytest.fixture
-async def owners_client():
+async def owners_client(monkeypatch):
+    # SQLite owner-isolation tests must not inherit runtime authentication flags.
+    # Email-auth tests explicitly enable the feature and mock the PostgreSQL limiter.
+    monkeypatch.setattr(settings, "app_env", "test")
+    monkeypatch.setattr(settings, "rate_limit_enabled", False)
+    monkeypatch.setattr(settings, "email_auth_enabled", False)
+    monkeypatch.setattr(settings, "auth_detailed_errors", False)
     engine = create_engine("sqlite://")
 
     @event.listens_for(engine, "connect")
@@ -470,6 +492,9 @@ def test_authentication_inventory_preserves_public_routes():
         ("/ready", "get"),
         ("/sessions/anonymous", "post"),
         ("/auth/login", "post"),
+        ("/auth/password-reset/request", "post"),
+        ("/auth/password-reset/verify", "post"),
+        ("/auth/password-reset/confirm", "post"),
     ):
         assert not schema["paths"]["/api/v1" + path][method].get("security")
 

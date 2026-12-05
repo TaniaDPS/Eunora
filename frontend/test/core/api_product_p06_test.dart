@@ -162,6 +162,13 @@ class ProductServer {
     if (request.method == 'DELETE') {
       row['archived_at'] ??= '2026-11-07T00:00:00Z';
       if (kind == 'habits') row['is_active'] = false;
+      if (kind == 'goals' && !taskRoute) {
+        for (final habit in habits.values.where(
+          (h) => h['goal_id'] == row['id'],
+        )) {
+          habit['goal_id'] = null;
+        }
+      }
       return response(null, 204);
     }
     if (row['archived_at'] != null) return response({}, 409);
@@ -455,7 +462,8 @@ void main() {
     expect(await h.goals.loadGoals(), isEmpty);
     expect(await h.goals.loadGoal(goal.id), isNull);
     expect(server.tasks, hasLength(1));
-    expect(server.habits.values.single['goal_id'], goal.id);
+    expect(server.habits.values.single['goal_id'], isNull);
+    expect((await h.habits.loadHabits()).single.relatedGoalId, isNull);
     await expectLater(h.goals.saveGoal(goal), throwsA(isA<ApiException>()));
     expect(server.goals[goal.id]!['archived_at'], isNotNull);
   });

@@ -35,6 +35,20 @@ async def record_consent_event(
 ) -> ConsentEvent:
     if payload.client_event_id is None and payload.action != ConsentAction.REVOKED:
         validate_notice_version(payload.consent_type, payload.notice_version)
+    # Older clients copy the required version from the server even when their
+    # displayed notice is outdated. Require an explicit, client-bundled version
+    # for every wellbeing grant, including idempotent requests. Revocations
+    # remain available to old clients. This is a compatibility guard, not attestation.
+    if (
+        payload.consent_type == ConsentType.WELLBEING_HISTORY
+        and payload.action == ConsentAction.GRANTED
+        and payload.presented_notice_version != payload.notice_version
+    ):
+        raise AppError(
+            409,
+            "consent_version_mismatch",
+            "The submitted notice version is not current",
+        )
     # Serialize writes across API workers until commit or rollback, including the
     # first event of a type (where there is no consent row to lock yet).
     locked_profile_id = await db.scalar(
@@ -53,7 +67,9 @@ async def record_consent_event(
         if previous is not None:
             if any(
                 getattr(previous, key) != value
-                for key, value in payload.model_dump(exclude={"client_event_id"}).items()
+                for key, value in payload.model_dump(
+                    exclude={"client_event_id", "presented_notice_version"}
+                ).items()
             ):
                 raise ConflictError("client_event_id was already used with different content")
             # Replaying an old grant after a revocation must never grant again.
@@ -73,7 +89,11 @@ async def record_consent_event(
         if occurred_at <= latest_at:
             occurred_at = latest_at + timedelta(microseconds=1)
 
-    event = ConsentEvent(profile_id=profile_id, occurred_at=occurred_at, **payload.model_dump())
+    event = ConsentEvent(
+        profile_id=profile_id,
+        occurred_at=occurred_at,
+        **payload.model_dump(exclude={"presented_notice_version"}),
+    )
     db.add(event)
     await db.commit()
     await db.refresh(event)

@@ -144,7 +144,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('nav_tab_1')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Usar esta tarea'));
+    await tester.tap(find.text('Usar actividad'));
     await tester.pumpAndSettle();
     expect(find.text('4 pendientes · 0 completadas'), findsOneWidget);
     await tester.ensureVisible(find.text('Iniciar enfoque'));

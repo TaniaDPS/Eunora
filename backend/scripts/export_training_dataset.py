@@ -17,8 +17,11 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.config import settings
+from app.ml.acceptance import SourceRegistry
 from app.ml.candidate import CandidateDataError, Pseudonymizer
 from app.ml.export import CandidateQualityError, export_candidate_bundle
+from app.ml.offline import read_json, verified_bytes
+from app.services.acceptance_dataset import iter_acceptance_rows
 from app.services.training_dataset import iter_candidate_rows
 
 
@@ -28,6 +31,16 @@ async def run(args: argparse.Namespace) -> dict[str, object]:
     repository = Path(__file__).resolve().parents[1]
     if output.resolve().is_relative_to(repository):
         raise CandidateDataError("Output must be outside the repository.")
+    registry = None
+    if getattr(args, "contract", "legacy-v1") == "acceptance-v1":
+        if args.source_registry is None or args.source_registry_sha256 is None:
+            raise CandidateDataError("Acceptance export requires a trusted source registry.")
+        if output.resolve().is_relative_to(repository.parent):
+            raise CandidateDataError("Acceptance output must be outside the repository.")
+        registry = SourceRegistry.model_validate(
+            read_json(verified_bytes(args.source_registry, args.source_registry_sha256))
+        )
+        registry.index()
     # Ignore DB_ECHO: SQL parameters can contain internal identifiers.
     engine = create_async_engine(settings.database_url, echo=False, hide_parameters=True)
     factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
@@ -38,11 +51,26 @@ async def run(args: argparse.Namespace) -> dict[str, object]:
             if not isinstance(as_of, datetime):
                 raise CandidateDataError("Unable to establish database snapshot time.")
             return await export_candidate_bundle(
-                iter_candidate_rows(db, pseudonymizer, as_of=as_of, batch_size=args.batch_size),
+                iter_acceptance_rows(
+                    db,
+                    pseudonymizer,
+                    as_of=as_of,
+                    batch_size=args.batch_size,
+                    registry=registry,
+                    data_origin=args.data_origin,
+                )
+                if registry is not None
+                else iter_candidate_rows(
+                    db, pseudonymizer, as_of=as_of, batch_size=args.batch_size
+                ),
                 output,
                 overwrite=args.overwrite,
                 allow_incomplete=args.allow_incomplete,
                 generated_at=as_of,
+                acceptance_origin=args.data_origin if registry is not None else None,
+                source_registry_sha256=args.source_registry_sha256
+                if registry is not None
+                else None,
             )
     finally:
         await engine.dispose()
@@ -51,6 +79,12 @@ async def run(args: argparse.Namespace) -> dict[str, object]:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build an offline BE-S19 candidate bundle.")
     parser.add_argument("--output", required=True, type=Path, help="Explicit new output directory")
+    parser.add_argument("--contract", choices=["legacy-v1", "acceptance-v1"], default="legacy-v1")
+    parser.add_argument("--source-registry", type=Path)
+    parser.add_argument("--source-registry-sha256")
+    parser.add_argument(
+        "--data-origin", choices=["verified_real", "synthetic"], default="verified_real"
+    )
     parser.add_argument(
         "--batch-size", type=int, default=500, choices=range(1, 10_001), metavar="1..10000"
     )

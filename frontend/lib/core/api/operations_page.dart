@@ -99,7 +99,7 @@ class _OperationsPageState extends State<OperationsPage> {
             ListTile(
               title: Text(_label(row['kind'] as String)),
               subtitle: Text(
-                '${_state(row['state'] as String)}${row['http_status'] == null ? '' : ' · HTTP ${row['http_status']}'}',
+                '${_entryState(row)}${row['http_status'] == null ? '' : ' · HTTP ${row['http_status']}'}',
               ),
               trailing: ['confirmed', 'cancelled'].contains(row['state'])
                   ? null
@@ -130,6 +130,18 @@ class _OperationsPageState extends State<OperationsPage> {
       ),
     ),
   );
+  String _entryState(Json row) {
+    if (row['state'] == 'cancelled' && row['http_status'] == 422) {
+      if (row['error_code'] == 'habit_future_date') {
+        return 'Rechazada: fecha futura';
+      }
+      if (row['error_code'] == 'habit_completion_invalid') {
+        return 'Rechazada: cumplimiento no válido';
+      }
+    }
+    return _state(row['state'] as String);
+  }
+
   String _label(String kind) => switch (kind.split('.').first) {
     'goal' => 'Objetivo',
     'task' => 'Tarea',

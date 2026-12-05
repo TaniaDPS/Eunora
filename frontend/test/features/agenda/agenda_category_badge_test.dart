@@ -71,7 +71,7 @@ void main() {
       );
       expect(
         decorations[AgendaActivityKind.work]!.color,
-        EunoraTokens.amber400.withValues(alpha: .12),
+        EunoraTokens.teal400.withValues(alpha: .12),
       );
     },
   );

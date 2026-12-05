@@ -106,15 +106,6 @@ async def email_limit(
             window_seconds=3600,
             force=True,
         )
-    if issue:
-        await enforce_rate_limit(
-            db,
-            scope="email-code-daily",
-            subject="global",
-            max_requests=100,
-            window_seconds=86_400,
-            force=True,
-        )
 
 
 @router.get("/email-verification/status", response_model=EmailVerificationStatus, responses=ERRORS)
@@ -162,11 +153,16 @@ async def password_reset_request(
     payload: EmailCodeRequest, db: DatabaseSession, request: Request, background: BackgroundTasks
 ) -> EmailCodeAccepted:
     await email_limit(db, request, payload.email, issue=True, purpose="reset")
-    code = await account_email.request_reset(db, payload.email)
     if settings.auth_detailed_errors:
+        await account_email.request_reset(db, payload.email)
         return EmailCodeAccepted(message="Enviamos un código a tu correo.")
-    if code is not None:
-        background.add_task(account_email.deliver_reset, payload.email, code)
+    # All account-dependent work runs after the generic response, including
+    # the global issuance quota. Do not pass the request-scoped session.
+    background.add_task(
+        account_email.process_reset_request,
+        account_email.reset_session_factory(db),
+        payload.email,
+    )
     return EmailCodeAccepted(
         message="Si tu cuenta admite recuperación, recibirás un código en tu correo."
     )

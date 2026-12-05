@@ -3,6 +3,7 @@ import '../../../app/analytics_destinations.dart';
 import 'dart:math' as math;
 
 import 'wellbeing_history_page.dart';
+import 'registrar_animo_energia_page.dart';
 
 import 'package:flutter/material.dart';
 
@@ -14,6 +15,7 @@ import '../../goals/domain/progress_data.dart';
 import 'analytics_focus_pattern_page.dart';
 import '../domain/wellbeing_data.dart';
 import '../data/mood_energy_store.dart';
+import '../widgets/wellbeing_entry_card.dart';
 import '../../analytics/widgets/analytics_section_header.dart';
 import '../../../core/theme/eunora_tokens.dart';
 
@@ -180,6 +182,19 @@ class _WellbeingState extends State<EunoraAnalyticsWellbeingPage> {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text('$tab: pantalla pendiente.')));
     }
+  }
+
+  Future<void> _openMoodEnergy() async {
+    final store = widget.moodEnergyStore;
+    if (store == null) return;
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => EunoraRegistrarAnimoEnergiaPage(
+          store: store,
+          onTabSelected: widget.onTabSelected,
+        ),
+      ),
+    );
   }
 
   void _openAllPatterns() {

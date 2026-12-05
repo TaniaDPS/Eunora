@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/theme/eunora_tokens.dart';
-import '../../../core/theme/eunora_typography.dart';
+import '../../../shared/widgets/eunora_goal_picker.dart';
 import '../../home/domain/home_dashboard.dart';
 import '../../home/presentation/home_formatters.dart';
 import '../presentation/focus_labels.dart';
@@ -35,40 +34,40 @@ class FocusActivityTile extends StatelessWidget {
               )
               .firstOrNull
         : null;
-    return ListTile(
-      contentPadding: EdgeInsetsDirectional.only(
-        start: isTask ? 36 : 20,
-        end: 20,
-      ),
-      tileColor: isGoal ? EunoraTokens.teal50 : null,
-      leading: Icon(
-        isTask
-            ? Icons.subdirectory_arrow_right
-            : isGoal
-            ? Icons.flag_outlined
-            : Icons.event_note_outlined,
-        color: EunoraTokens.brandTeal,
-      ),
-      title: Text(
-        activity.title,
-        style: EunoraTypography.bodyStyle.copyWith(
-          fontWeight: isGoal ? FontWeight.w600 : FontWeight.w400,
-        ),
-      ),
-      subtitle: Text(
-        [
-          if (isGoal) 'Objetivo',
-          if (isTask) 'Tarea',
-          if (parent != null) 'Objetivo: ${parent.title}',
-          '${activity.hasFixedTime ? '${HomeFormatters.time(activity.startsAt)} · ' : ''}${FocusLabels.category(activity.category)}',
-        ].join('\n'),
-      ),
-      trailing: selected
-          ? const Icon(
-              Icons.check_circle_outline,
-              color: EunoraTokens.brandTeal,
-            )
-          : null,
+    final pendingTasks = isGoal
+        ? activities
+              .where(
+                (candidate) =>
+                    !candidate.isAgendaItem &&
+                    candidate.taskId != null &&
+                    candidate.goalId == activity.goalId,
+              )
+              .length
+        : 0;
+    final category = FocusLabels.category(activity.category);
+    final schedule = activity.hasFixedTime
+        ? '${HomeFormatters.time(activity.startsAt)} · $category'
+        : category;
+    return EunoraGoalChoiceTile(
+      title: activity.title,
+      subtitle: [
+        if (isGoal)
+          'Objetivo · $pendingTasks ${pendingTasks == 1 ? 'tarea pendiente' : 'tareas pendientes'}',
+        if (isTask)
+          parent == null ? 'Tarea' : 'Tarea · Objetivo: ${parent.title}',
+        if (!isGoal && !isTask)
+          activity.category == AgendaCategory.habits ? 'Hábito' : 'Actividad',
+        schedule,
+      ].join('\n'),
+      selected: selected,
+      activityTone: activity.isAgendaItem || activity.goalId == null,
+      asset: isGoal
+          ? 'assets/icons/features/goal.png'
+          : isTask
+          ? 'assets/icons/features/task.png'
+          : activity.category == AgendaCategory.habits
+          ? 'assets/icons/features/habit.png'
+          : 'assets/icons/navigation/calendar.png',
       onTap: onTap,
     );
   }

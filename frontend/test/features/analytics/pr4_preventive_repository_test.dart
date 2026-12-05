@@ -48,6 +48,11 @@ void main() {
       expect((await messages.loadMessages()).single.active, isFalse);
       overview = await dependencies.progressRepository.loadOverview();
       expect(overview.messages, [updatedMessage.text]);
+
+      await messages.deleteMessage(message.id);
+      expect(await messages.loadMessages(), isEmpty);
+      overview = await dependencies.progressRepository.loadOverview();
+      expect(overview.messages, isEmpty);
     },
   );
 

@@ -40,6 +40,7 @@ class SettingsServer {
   final writes = <Json>[];
   List<String> areas = [];
   String version = 'consent-v1';
+  String wellbeingVersion = 'wellbeing-v2';
   bool loseConsentResponse = false;
   bool failPreferences = false;
   bool versionedPreferences = false;
@@ -80,7 +81,9 @@ class SettingsServer {
               'is_active': entry.value,
               'is_current': !stale.contains(entry.key),
               'last_action': actions[entry.key],
-              'required_notice_version': version,
+              'required_notice_version': entry.key == 'wellbeing_history'
+                  ? wellbeingVersion
+                  : version,
             },
         ]);
       }
@@ -542,6 +545,70 @@ void main() {
         },
       ]);
       expect(server.stale, isEmpty);
+    },
+  );
+
+  test(
+    'wellbeing grants identify the bundled notice and revocation does not',
+    () async {
+      final server = SettingsServer();
+      server.consent['wellbeing_history'] = false;
+      await server.settings.setConsent(
+        'wellbeing_history',
+        true,
+        noticeVersion: 'wellbeing-v2',
+      );
+      expect(server.writes.single['presented_notice_version'], 'wellbeing-v2');
+      await server.settings.setConsent(
+        'wellbeing_history',
+        false,
+        noticeVersion: 'wellbeing-v1',
+      );
+      expect(server.writes.last['action'], 'revoked');
+      expect(
+        server.writes.last.containsKey('presented_notice_version'),
+        isFalse,
+      );
+    },
+  );
+
+  test('onboarding sends its bundled wellbeing notice version', () async {
+    final server = SettingsServer();
+    server.consent['wellbeing_history'] = false;
+    await server.api.sessions.connect();
+    final draft = dataDraft(owner: 'profile', usage: false);
+    final choices = draft['consent_choices'] as Json;
+    choices['wellbeing_history'] = {
+      'granted': true,
+      'notice_version': 'wellbeing-v2',
+      'client_event_id': '2b53575d-4066-4c05-a347-f1611bd42e41',
+    };
+    await server.settings.prepareOnboarding(draft);
+    await server.settings.finishPreparedOnboarding(draft);
+    final wellbeingGrant = server.writes.singleWhere(
+      (row) =>
+          row['consent_type'] == 'wellbeing_history' &&
+          row['action'] == 'granted',
+    );
+    expect(wellbeingGrant['notice_version'], 'wellbeing-v2');
+    expect(wellbeingGrant['presented_notice_version'], 'wellbeing-v2');
+    expect(server.consent['wellbeing_history'], isTrue);
+  });
+
+  test(
+    'wellbeing cannot grant a server version not bundled in the app',
+    () async {
+      final server = SettingsServer()..wellbeingVersion = 'wellbeing-v3';
+      server.consent['wellbeing_history'] = false;
+      await expectLater(
+        server.settings.setConsent(
+          'wellbeing_history',
+          true,
+          noticeVersion: 'wellbeing-v3',
+        ),
+        throwsA(isA<ApiException>()),
+      );
+      expect(server.writes, isEmpty);
     },
   );
 

@@ -120,6 +120,14 @@ class AnalyticsHarness {
           data = {'time_zone': 'America/New_York'};
         } else if (path.endsWith('/analytics/report')) {
           data = fixture;
+        } else if (path.endsWith('/privacy/consents')) {
+          data = [
+            {
+              'consent_type': 'wellbeing_history',
+              'is_active': false,
+              'is_current': false,
+            },
+          ];
         } else if (path.endsWith('/wellbeing-check-ins')) {
           data = <Json>[];
         } else {

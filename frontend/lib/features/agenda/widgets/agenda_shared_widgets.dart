@@ -92,7 +92,15 @@ class AgendaHeader extends StatelessWidget {
         IconButton(
           key: const ValueKey('agenda_back'),
           onPressed: () => Navigator.maybePop(context),
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF26385A)),
+          tooltip: 'Volver',
+          icon: Image.asset(
+            'assets/icons/actions/back.png',
+            width: 24,
+            height: 24,
+            fit: BoxFit.contain,
+            color: const Color(0xFF26385A),
+            colorBlendMode: BlendMode.srcIn,
+          ),
         ),
         const SizedBox(width: 4),
         Expanded(
@@ -196,22 +204,34 @@ class AgendaChoiceChip extends StatelessWidget {
             color: selected || alwaysColored ? selectedColor : Colors.white,
             borderRadius: BorderRadius.circular(50),
             border: Border.all(
-              color: selected ? EunoraTokens.ink : EunoraTokens.border,
-              width: selected ? 2 : 1,
+              color: selected ? EunoraTokens.purple400 : EunoraTokens.border,
             ),
           ),
           alignment: Alignment.center,
           child: FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text(
-              label,
-              maxLines: 1,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: EunoraTokens.ink,
-                fontSize: 11,
-                fontWeight: FontWeight.w500,
-              ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (selected) ...[
+                  const Icon(
+                    Icons.check_rounded,
+                    size: 13,
+                    color: EunoraTokens.purple700,
+                  ),
+                  const SizedBox(width: 3),
+                ],
+                Text(
+                  label,
+                  maxLines: 1,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: EunoraTokens.ink,
+                    fontSize: 11,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+              ],
             ),
           ),
         ),

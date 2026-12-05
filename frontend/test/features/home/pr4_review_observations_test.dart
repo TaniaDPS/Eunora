@@ -49,7 +49,7 @@ void main() {
     viewport(tester, const Size(360, 800));
     await tester.pumpWidget(demoApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('home_metric_conscious_use')));
+    await tester.tap(find.byKey(const ValueKey('home_metric_mood_energy')));
     await tester.pumpAndSettle();
     expect(find.byType(EunoraAnalyticsWellbeingPage), findsOneWidget);
 

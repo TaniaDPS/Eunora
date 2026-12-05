@@ -56,4 +56,4 @@ detección ni entrenamiento. Los títulos y notas privados permanecen locales.
 Para desplegar las revisiones 0024 y 0025, seguir la sección de actualización
 de autenticación en [P-18 Railway](p18-railway-staging.md).
 
-Los errores genéricos siguen siendo el valor predeterminado. La opción `AUTH_DETAILED_ERRORS=true` permite mensajes específicos de acceso y recuperación, con riesgo de enumeración de cuentas; ver [configuración y privacidad](email-verification.md).
+Los errores genéricos siguen siendo el valor predeterminado. La opción `AUTH_DETAILED_ERRORS=true` permite mensajes específicos de acceso y recuperación solo en desarrollo o pruebas controladas, con riesgo de enumeración de cuentas. En producción se exige `false`; ver [configuración y privacidad](email-verification.md).

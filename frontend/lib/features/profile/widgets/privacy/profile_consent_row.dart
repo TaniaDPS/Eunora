@@ -26,9 +26,9 @@ class EunoraProfileConsentRow extends StatelessWidget {
     final (title, description, icon, notice) = switch (type) {
       'wellbeing_history' => (
         'Historial de bienestar',
-        'Solo los registros que elijas. Nunca tus notas.',
+        'Sincroniza ánimo y energía automáticamente. Nunca tus notas.',
         'features/info',
-        'Opcional: ánimo y energía 1–5, fecha y zona. Solo se envían los registros elegidos. Sin notas ni entrenamiento. Retención remota de 90 días; revocar detiene nuevos envíos y conserva la historia hasta borrado o vencimiento.',
+        'Opcional: ánimo y energía 1–5, fecha y zona. Los nuevos registros se sincronizan automáticamente si tu autorización ya estaba vigente al capturarlos y sigue siendo la misma al enviarlos. Los envíos pendientes se reintentan al abrir el historial. Si no se puede comprobar la autorización al guardar, el registro queda solo en el dispositivo. Una nueva autorización no comparte registros anteriores. Nunca se envían notas ni se usan estos datos para entrenamiento. Retención remota de 90 días; revocar detiene nuevos envíos y conserva la historia hasta borrado o vencimiento.',
       ),
       'model_training' => (
         'Ayudar a mejorar las intervenciones',
@@ -44,10 +44,8 @@ class EunoraProfileConsentRow extends StatelessWidget {
       ),
     };
     final stale =
-        (profilePresentation
-            ? state['last_action'] == 'granted'
-            : state['is_active'] == true) &&
-        state['is_current'] != true;
+        (state['last_action'] == 'granted' || state['is_active'] == true) &&
+            state['is_current'] != true;
     return EunoraProfileToggleRow(
       key: Key('consent-$type'),
       grouped: grouped,

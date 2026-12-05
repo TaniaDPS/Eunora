@@ -60,7 +60,10 @@ void main() {
     expect(find.text('4.5 h'), findsNothing);
     expect(find.text('3/3'), findsNothing);
     expect(find.text('Reducir mi tiempo en redes'), findsNothing);
-    expect(find.text('—'), findsNWidgets(4));
+    expect(find.text('—'), findsNWidgets(3));
+    expect(find.text('Mis objetivos'), findsOneWidget);
+    final count = find.byKey(const ValueKey('home_active_goal_count'));
+    expect(tester.widget<Text>(count).data, '0');
   });
 
   testWidgets('Marcar actividad actualiza repositorio y el widget', (

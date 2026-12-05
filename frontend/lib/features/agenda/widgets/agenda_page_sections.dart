@@ -2,7 +2,7 @@ part of '../pages/agenda_page.dart';
 
 extension _AgendaPageSections on _EunoraAgendaPageState {
   Widget _days() {
-    final today = DateUtils.dateOnly(DateTime.now());
+    final today = _store.calendarToday;
     final yesterday = DateTime(today.year, today.month, today.day - 1);
     final tomorrow = DateTime(today.year, today.month, today.day + 1);
 
@@ -29,29 +29,6 @@ extension _AgendaPageSections on _EunoraAgendaPageState {
             number: tomorrow.day.toString(),
             selected: DateUtils.isSameDay(_selectedDate, tomorrow),
             onTap: () => _selectDate(tomorrow),
-          ),
-          const SizedBox(width: 6),
-          SizedBox(
-            width: 76,
-            child: TextButton(
-              key: const ValueKey('agenda_week_picker'),
-              onPressed: _chooseDate,
-              style: TextButton.styleFrom(
-                padding: EdgeInsets.zero,
-                minimumSize: const Size(76, 48),
-                tapTargetSize: MaterialTapTargetSize.padded,
-              ),
-              child: const Text(
-                'Ver semana',
-                textAlign: TextAlign.end,
-                maxLines: 1,
-                style: TextStyle(
-                  color: EunoraTokens.purple600,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
           ),
         ],
       ),
@@ -185,30 +162,28 @@ extension _AgendaPageSections on _EunoraAgendaPageState {
             ),
           ),
         ),
-        SizedBox(
-          width: 96,
-          height: 36,
-          child: OutlinedButton.icon(
-            key: const ValueKey('agenda_add'),
-            onPressed: () => _add(),
-            icon: const Icon(Icons.add, size: 16),
-            label: const Text('Agregar'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: EunoraTokens.purple500,
-              backgroundColor: Colors.white,
-              side: const BorderSide(color: EunoraTokens.border),
-              shape: const StadiumBorder(),
-              padding: const EdgeInsets.symmetric(horizontal: 7),
-              minimumSize: const Size(96, 36),
-              textStyle: const TextStyle(
-                fontSize: EunoraTypography.caption,
-                fontFamily: EunoraTypography.fontFamily,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ),
+        if (_visible.isNotEmpty) _addButton(),
       ],
+    ),
+  );
+
+  Widget _addButton({bool empty = false}) => OutlinedButton.icon(
+    key: const ValueKey('agenda_add'),
+    onPressed: _busy || _loading || _loadError ? null : () => _add(),
+    icon: const Icon(Icons.add, size: 16),
+    label: Text(empty ? 'Agregar actividad' : 'Agregar'),
+    style: OutlinedButton.styleFrom(
+      foregroundColor: EunoraTokens.purple500,
+      backgroundColor: Colors.white,
+      side: const BorderSide(color: EunoraTokens.border),
+      shape: const StadiumBorder(),
+      padding: EdgeInsets.symmetric(horizontal: empty ? 16 : 7),
+      minimumSize: Size(empty ? 160 : 96, 36),
+      textStyle: const TextStyle(
+        fontSize: EunoraTypography.caption,
+        fontFamily: EunoraTypography.fontFamily,
+        fontWeight: FontWeight.w600,
+      ),
     ),
   );
 
@@ -216,10 +191,15 @@ extension _AgendaPageSections on _EunoraAgendaPageState {
     padding: const EdgeInsets.fromLTRB(24, 28, 24, 32),
     child: Column(
       children: [
-        Icon(
-          scheduled ? Icons.event_available_outlined : Icons.spa_outlined,
-          size: 34,
-          color: EunoraTokens.purple400,
+        Image.asset(
+          scheduled
+              ? 'assets/icons/navigation/calendar.png'
+              : 'assets/icons/features/plan.png',
+          key: const ValueKey('agenda_empty_icon'),
+          width: 34,
+          height: 34,
+          fit: BoxFit.contain,
+          color: EunoraTokens.purple500,
         ),
         const SizedBox(height: 10),
         Text(
@@ -244,19 +224,8 @@ extension _AgendaPageSections on _EunoraAgendaPageState {
             fontFamily: EunoraTypography.fontFamily,
           ),
         ),
-        if (!scheduled) ...[
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            key: const ValueKey('agenda_empty_add'),
-            onPressed: () => _add(),
-            icon: const Icon(Icons.add, size: 16),
-            label: const Text('Agregar actividad'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: EunoraTokens.purple600,
-              side: const BorderSide(color: EunoraTokens.border),
-            ),
-          ),
-        ],
+        const SizedBox(height: 12),
+        _addButton(empty: true),
       ],
     ),
   );

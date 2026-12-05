@@ -14,6 +14,9 @@ class _TestInterventionsRepository extends MessagesInterventionsRepository {
   Future<void> saveMessage(EunoraMessage message) async {}
 
   @override
+  Future<void> deleteMessage(String messageId) async {}
+
+  @override
   Future<void> setMessageActive({
     required String messageId,
     required bool active,

@@ -558,3 +558,45 @@ async def test_postgres_habit_projections_weekly_progress_and_archived_sources(
             )
             == 2
         )
+
+
+async def test_replace_planning_postgres_preserves_history_and_replays(client, session_factory):
+    owner_id, token = await create_session(client)
+    headers = authorization(token)
+    _, first = await new_task(client, headers)
+    _, second = await new_task(client, headers)
+    original = await new_item(
+        client, headers, planning_payload(first, start_time="08:35:00", end_time="09:05:00")
+    )
+    duplicate = await new_item(client, headers, planning_payload(second))
+    url = PATH + "/items/" + original["id"] + "/replace"
+    payload = planning_payload(
+        second,
+        start_time="08:35:00",
+        end_time="09:05:00",
+        expected_updated_at=original["updated_at"],
+    )
+    rejected = await client.post(url, headers=headers, json=payload)
+    assert rejected.status_code == 409
+    async with session_factory() as db:
+        row = await db.get(AgendaItem, UUID(original["id"]))
+        assert row is not None and row.archived_at is None
+    archived = await client.delete(PATH + "/items/" + duplicate["id"], headers=headers)
+    assert archived.status_code == 204
+    result = await client.post(url, headers=headers, json=payload)
+    assert result.status_code == 201, result.text
+    replacement = result.json()
+    replay = await client.post(url, headers=headers, json=payload)
+    assert replay.status_code == 200 and replay.json()["id"] == replacement["id"]
+    async with session_factory() as db:
+        rows = list(
+            await db.scalars(sa.select(AgendaItem).where(AgendaItem.profile_id == UUID(owner_id)))
+        )
+        assert len(rows) == 3
+        active = [row for row in rows if row.archived_at is None]
+        assert len(active) == 1 and active[0].goal_task_id == UUID(second["id"])
+        assert active[0].start_time == time(8, 35)
+        assert active[0].end_time == time(9, 5)
+        for task_id in (first["id"], second["id"]):
+            task = await db.get(GoalTask, UUID(task_id))
+            assert task is not None and task.archived_at is None and task.completed_at is None

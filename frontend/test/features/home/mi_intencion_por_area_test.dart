@@ -1,4 +1,6 @@
 import 'package:eunora/features/intentions/intentions.dart';
+import 'package:eunora/features/onboarding/pages/onboarding_accompaniment_page.dart';
+import 'package:eunora/features/onboarding/widgets/onboarding_progress.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -77,7 +79,7 @@ void main() {
     const Size(412, 915),
   ]) {
     testWidgets(
-      'Bienestar emocional queda centrada en ${size.width}x${size.height}',
+      'Selector compartido de las cinco áreas se adapta en ${size.width}x${size.height}',
       (tester) async {
         setViewport(tester, size);
         await tester.pumpWidget(
@@ -89,20 +91,15 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final centerTile = find.byKey(
-          const ValueKey('intention_centered_bienestar'),
+        expect(find.byType(EunoraOnboardingAccompanimentPage), findsOneWidget);
+        expect(find.byType(EunoraOnboardingProgress), findsNothing);
+        for (final area in ['focus', 'appTime', 'sleep', 'emotions', 'goals']) {
+          expect(find.byKey(ValueKey('intention-$area')), findsOneWidget);
+        }
+        expect(
+          find.widgetWithText(ElevatedButton, 'Elegir intención'),
+          findsOneWidget,
         );
-        final firstTile = find.byKey(const ValueKey('intention_area_redes'));
-        final lastTile = find.byKey(const ValueKey('intention_area_bienestar'));
-        final firstBounds = tester.getRect(firstTile);
-        final finalBounds = tester.getRect(lastTile);
-        final wrapperBounds = tester.getRect(centerTile);
-        final left = 18.0;
-        final right = size.width - 18.0;
-        final expectedCenter = (left + right) / 2;
-        expect(finalBounds.center.dx, closeTo(expectedCenter, 0.6));
-        expect(wrapperBounds.width, closeTo(firstBounds.width, 0.6));
-        expect(finalBounds.top, greaterThan(firstBounds.top));
         expect(find.text('Otro'), findsNothing);
         expect(
           find.byKey(const ValueKey('intention_custom_choice')),
@@ -113,10 +110,7 @@ void main() {
     );
   }
 
-  // La tercera fila de categorías aumenta el contenido de 01.1. En un
-  // dispositivo de 360x800, la última sugerencia puede quedar por debajo del
-  // área desplazable. No se debe tocar hasta traerla a la zona visible: si
-  // se hace, el tester podría pulsar accidentalmente 'Elegir intención'.
+  // Bring the shared selector controls into view before tapping.
   Future<void> tapVisible(WidgetTester tester, String key) async {
     final finder = find.byKey(ValueKey(key));
     await Scrollable.ensureVisible(
@@ -145,23 +139,25 @@ void main() {
     await tester.pumpAndSettle();
     // Elegir en el área Redes una sugerencia que queda debajo del primer
     // pliegue, sin activar por error el botón fijo de la parte inferior.
-    await tapVisible(tester, 'intention_suggestion_2');
+    await tapVisible(tester, 'onboarding-statement-2');
     expect(await repo.loadSelection(), isNull);
 
-    await tapVisible(tester, 'intention_area_descanso');
-    await tapVisible(tester, 'intention_suggestion_1');
-    await tapVisible(tester, 'intention_area_redes');
+    await tapVisible(tester, 'intention-sleep');
+    await tapVisible(tester, 'onboarding-statement-1');
+    await tapVisible(tester, 'intention-appTime');
 
     // La sugerencia de Redes que marcamos al principio sigue seleccionada.
-    final selected = find.byKey(const ValueKey('intention_suggestion_2'));
+    final selected = find.byKey(const ValueKey('onboarding-statement-2'));
     expect(
       find.descendant(
         of: selected,
-        matching: find.byIcon(Icons.radio_button_checked),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Semantics && widget.properties.selected == true,
+        ),
       ),
       findsOneWidget,
     );
-    final choose = find.byKey(const ValueKey('intention_choose'));
+    final choose = find.widgetWithText(ElevatedButton, 'Elegir intención');
     expect(choose.hitTestable(), findsOneWidget);
     await tester.tap(choose);
     await tester.pumpAndSettle();

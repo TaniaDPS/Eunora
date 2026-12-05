@@ -61,7 +61,9 @@ extension _MisHabitosPageWidgets on _EunoraMisHabitosPageState {
   Widget _weeklyCard() {
     final planned = [..._todayHabits, ..._flexibleHabits];
     final total = planned.length;
-    final done = planned.where((habit) => habit.isCompletedOn(_today)).length;
+    final done = planned
+        .where((habit) => habit.isCompletedOn(_todayFor(habit)))
+        .length;
     final fraction = total == 0 ? 0.0 : done / total;
     return Container(
       constraints: const BoxConstraints(minHeight: 121),
@@ -159,9 +161,9 @@ extension _MisHabitosPageWidgets on _EunoraMisHabitosPageState {
   );
 
   Widget _habitCard(Habit habit) {
-    final completed = habit.isCompletedOn(_today);
+    final completed = habit.isCompletedOn(_todayFor(habit));
     final tone = _tone(habit.category);
-    final progress = habit.completedInWeek(_today);
+    final progress = habit.completedInWeek(_todayFor(habit));
     final schedule = switch (habit.frequency) {
       HabitFrequency.daily =>
         habit.scheduledTime == null
@@ -174,158 +176,173 @@ extension _MisHabitosPageWidgets on _EunoraMisHabitosPageState {
         '${habit.targetPerWeek} veces por semana'
             '${habit.scheduledTime == null ? ' · Sin horario' : ' · ${habit.scheduledTime}'}',
     };
+    final updating = _updating.contains(habit.id);
     return Container(
-      constraints: const BoxConstraints(minHeight: 76),
-      padding: const EdgeInsets.fromLTRB(11, 10, 10, 9),
+      constraints: const BoxConstraints(minHeight: 96),
+      padding: const EdgeInsets.fromLTRB(12, 10, 8, 8),
       decoration: BoxDecoration(
         color: Colors.white,
         border: Border.all(color: _EunoraMisHabitosPageState._border),
         borderRadius: BorderRadius.circular(16),
       ),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: tone.withValues(alpha: .14),
-              shape: BoxShape.circle,
-            ),
-            child: Center(
-              child: Image.asset(
-                _habitIconAsset(habit),
-                width: 25,
-                height: 25,
-                fit: BoxFit.contain,
-                color: tone,
-                colorBlendMode: BlendMode.srcIn,
-                errorBuilder: (_, _, _) =>
-                    Icon(_iconFor(habit.category), color: tone, size: 25),
+          Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: tone.withValues(alpha: .14),
+                  shape: BoxShape.circle,
+                ),
+                child: Center(
+                  child: Image.asset(
+                    _habitIconAsset(habit),
+                    width: 22,
+                    height: 22,
+                    fit: BoxFit.contain,
+                    color: tone,
+                    colorBlendMode: BlendMode.srcIn,
+                    errorBuilder: (_, _, _) =>
+                        Icon(_iconFor(habit.category), color: tone, size: 22),
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      habit.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: _text(11, FontWeight.w600),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      schedule,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: _text(
+                        9,
+                        FontWeight.w400,
+                        color: _EunoraMisHabitosPageState._muted,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (
+                            var i = 0;
+                            i < habit.targetPerWeek.clamp(1, 7);
+                            i++
+                          ) ...[
+                            Container(
+                              width: 12,
+                              height: 12,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: i < progress
+                                    ? tone
+                                    : const Color(0xFFDEE5E9),
+                              ),
+                            ),
+                            if (i < habit.targetPerWeek.clamp(1, 7) - 1)
+                              const SizedBox(width: 7),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '$progress de ${habit.targetPerWeek} ${habit.frequency == HabitFrequency.daily ? 'días' : 'veces'}',
+                      style: _text(
+                        8,
+                        FontWeight.w400,
+                        color: _EunoraMisHabitosPageState._muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  habit.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: _text(11, FontWeight.w600),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  schedule,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+          const SizedBox(height: 6),
+          const Divider(height: 1, color: _EunoraMisHabitosPageState._border),
+          Row(
+            children: [
+              Switch(
+                key: ValueKey('habit_toggle_${habit.id}'),
+                value: completed,
+                activeTrackColor: EunoraTokens.purple300,
+                activeThumbColor: EunoraTokens.purple600,
+                onChanged: updating ? null : (_) => _toggle(habit),
+              ),
+              Expanded(
+                child: Text(
+                  completed ? 'Completado hoy' : 'Pendiente hoy',
                   style: _text(
-                    9,
-                    FontWeight.w400,
-                    color: _EunoraMisHabitosPageState._muted,
+                    12,
+                    FontWeight.w500,
+                    color: completed
+                        ? EunoraTokens.purple600
+                        : _EunoraMisHabitosPageState._muted,
                   ),
                 ),
-                const SizedBox(height: 5),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (
-                        var i = 0;
-                        i < habit.targetPerWeek.clamp(1, 7);
-                        i++
-                      ) ...[
-                        Container(
-                          width: 12,
-                          height: 12,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: i < progress
-                                ? tone
-                                : const Color(0xFFDEE5E9),
-                          ),
-                        ),
-                        if (i < habit.targetPerWeek.clamp(1, 7) - 1)
-                          const SizedBox(width: 7),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '$progress de ${habit.targetPerWeek} ${habit.frequency == HabitFrequency.daily ? 'días' : 'veces'}',
-                  style: _text(
-                    8,
-                    FontWeight.w400,
-                    color: _EunoraMisHabitosPageState._muted,
-                  ),
-                ),
-              ],
-            ),
+              ),
+              _editButton(habit, disabled: updating),
+              _archiveButton(habit, disabled: updating),
+            ],
           ),
-          const SizedBox(width: 6),
-          _statusButton(habit, completed),
         ],
       ),
     );
   }
 
-  Widget _statusButton(Habit habit, bool completed) => Material(
-    color: completed ? const Color(0xFFE4F7F0) : const Color(0xFFEDE8FF),
-    borderRadius: BorderRadius.circular(16),
-    child: InkWell(
-      key: ValueKey('habit_toggle_${habit.id}'),
-      onTap: _updating.contains(habit.id) ? null : () => _toggle(habit),
-      borderRadius: BorderRadius.circular(16),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (completed)
-              const Icon(Icons.check, size: 15, color: Color(0xFF1F806E)),
-            if (completed) const SizedBox(width: 3),
-            Text(
-              completed ? 'Completado' : 'Marcar',
-              style: _text(
-                8,
-                FontWeight.w600,
-                color: completed
-                    ? const Color(0xFF1F806E)
-                    : _EunoraMisHabitosPageState._purple,
-              ),
-            ),
-          ],
-        ),
-      ),
+  Widget _editButton(
+    Habit habit, {
+    VoidCallback? beforeAction,
+    bool disabled = false,
+  }) => IconButton(
+    key: ValueKey(
+      beforeAction == null
+          ? 'habit_edit_${habit.id}'
+          : 'habit_all_edit_${habit.id}',
     ),
+    tooltip: 'Editar hábito',
+    onPressed: disabled || _updating.contains(habit.id)
+        ? null
+        : () {
+            beforeAction?.call();
+            _editHabit(habit);
+          },
+    icon: const Icon(Icons.edit_outlined, size: 22, color: EunoraTokens.ink),
   );
 
-  Widget _habitMenu(Habit habit, {VoidCallback? beforeAction}) =>
-      PopupMenuButton<String>(
-        key: ValueKey('habit_menu_${habit.id}'),
-        tooltip: 'Opciones del hábito',
-        onSelected: (action) {
-          beforeAction?.call();
-          switch (action) {
-            case 'edit':
-              _editHabit(habit);
-            case 'history':
-              _history(habit);
-            case 'archive':
-              _archiveHabit(habit);
-          }
-        },
-        itemBuilder: (_) => const [
-          PopupMenuItem(value: 'edit', child: Text('Editar hábito')),
-          PopupMenuItem(value: 'history', child: Text('Ver cumplimientos')),
-          PopupMenuItem(value: 'archive', child: Text('Archivar hábito')),
-        ],
-      );
+  Widget _archiveButton(Habit habit, {bool disabled = false}) => IconButton(
+    key: ValueKey('habit_archive_${habit.id}'),
+    tooltip: 'Archivar hábito',
+    onPressed: disabled || _updating.contains(habit.id)
+        ? null
+        : () => _archiveHabit(habit),
+    icon: Image.asset(
+      'assets/icons/actions/trash.png',
+      width: 22,
+      height: 22,
+      color: disabled
+          ? _EunoraMisHabitosPageState._muted
+          : EunoraTokens.coral600,
+      colorBlendMode: BlendMode.srcIn,
+    ),
+  );
 
   Widget _addButton() => SizedBox(
     height: 48,
@@ -440,7 +457,7 @@ extension _MisHabitosPageWidgets on _EunoraMisHabitosPageState {
   );
 
   // Muestra todos los hábitos, incluidos los inactivos, para que ninguno
-  // quede inaccesible después de guardarlo con «Hábito activo» desactivado.
+  // quede inaccesible después de pausarlo.
   void _showAll() {
     final updating = <String>{};
     showModalBottomSheet<void>(
@@ -457,7 +474,7 @@ extension _MisHabitosPageWidgets on _EunoraMisHabitosPageState {
                 Text('Todos mis hábitos', style: _text(17, FontWeight.w600)),
                 const SizedBox(height: 8),
                 Text(
-                  'Puedes activar o pausar cualquier hábito cuando quieras.',
+                  'Consulta tus cumplimientos o activa y pausa tus hábitos cuando quieras.',
                   style: _text(
                     11,
                     FontWeight.w400,
@@ -468,9 +485,16 @@ extension _MisHabitosPageWidgets on _EunoraMisHabitosPageState {
                 for (final habit in _habits)
                   ListTile(
                     key: ValueKey('habit_all_${habit.id}'),
-                    leading: _habitMenu(
-                      habit,
-                      beforeAction: () => Navigator.pop(sheetContext),
+                    leading: IconButton(
+                      key: ValueKey('habit_history_${habit.id}'),
+                      tooltip: 'Ver cumplimientos',
+                      icon: const Icon(Icons.history),
+                      onPressed: updating.contains(habit.id)
+                          ? null
+                          : () {
+                              Navigator.pop(sheetContext);
+                              _history(habit);
+                            },
                     ),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 4),
                     title: Text(
@@ -478,49 +502,82 @@ extension _MisHabitosPageWidgets on _EunoraMisHabitosPageState {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    subtitle: Text(
-                      '${habit.category} · ${habit.active ? 'Activo' : 'Inactivo'}',
-                      style: _text(
-                        11,
-                        FontWeight.w400,
-                        color: _EunoraMisHabitosPageState._muted,
-                      ),
+                    subtitle: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${habit.category} · ${habit.active ? 'Activo' : 'Inactivo'}',
+                          style: _text(
+                            11,
+                            FontWeight.w400,
+                            color: _EunoraMisHabitosPageState._muted,
+                          ),
+                        ),
+                        TextButton(
+                          key: ValueKey('habit_all_archive_${habit.id}'),
+                          onPressed:
+                              updating.contains(habit.id) ||
+                                  _updating.contains(habit.id)
+                              ? null
+                              : () {
+                                  Navigator.pop(sheetContext);
+                                  _archiveHabit(habit);
+                                },
+                          style: TextButton.styleFrom(
+                            foregroundColor: EunoraTokens.coral600,
+                            padding: EdgeInsets.zero,
+                            alignment: Alignment.centerLeft,
+                          ),
+                          child: const Text('Archivar'),
+                        ),
+                      ],
                     ),
-                    trailing: Switch.adaptive(
-                      key: ValueKey('habit_active_toggle_${habit.id}'),
-                      value: habit.active,
-                      onChanged: updating.contains(habit.id)
-                          ? null
-                          : (enabled) async {
-                              refreshSheet(() {
-                                updating.add(habit.id);
-                              });
-                              try {
-                                await widget.repository.setActive(
-                                  habitId: habit.id,
-                                  active: enabled,
-                                );
-                                await _load();
-                              } catch (_) {
-                                if (sheetContext.mounted) {
-                                  ScaffoldMessenger.of(sheetContext)
-                                    ..hideCurrentSnackBar()
-                                    ..showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                          'No pudimos actualizar este hábito.',
-                                        ),
-                                      ),
-                                    );
-                                }
-                              } finally {
-                                if (sheetContext.mounted) {
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _editButton(
+                          habit,
+                          beforeAction: () => Navigator.pop(sheetContext),
+                          disabled: updating.contains(habit.id),
+                        ),
+                        Switch.adaptive(
+                          key: ValueKey('habit_active_toggle_${habit.id}'),
+                          value: habit.active,
+                          onChanged: updating.contains(habit.id)
+                              ? null
+                              : (enabled) async {
                                   refreshSheet(() {
-                                    updating.remove(habit.id);
+                                    updating.add(habit.id);
                                   });
-                                }
-                              }
-                            },
+                                  try {
+                                    await widget.repository.setActive(
+                                      habitId: habit.id,
+                                      active: enabled,
+                                    );
+                                    await _load();
+                                  } catch (_) {
+                                    if (sheetContext.mounted) {
+                                      ScaffoldMessenger.of(sheetContext)
+                                        ..hideCurrentSnackBar()
+                                        ..showSnackBar(
+                                          const SnackBar(
+                                            content: Text(
+                                              'No pudimos actualizar este hábito.',
+                                            ),
+                                          ),
+                                        );
+                                    }
+                                  } finally {
+                                    if (sheetContext.mounted) {
+                                      refreshSheet(() {
+                                        updating.remove(habit.id);
+                                      });
+                                    }
+                                  }
+                                },
+                        ),
+                      ],
                     ),
                   ),
               ],

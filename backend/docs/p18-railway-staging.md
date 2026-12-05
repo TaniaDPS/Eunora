@@ -235,7 +235,14 @@ La revisión `20261203_0026` agrega una columna nullable y una tabla para códig
 sin alterar los datos existentes. Antes del despliegue, comprobar el head real
 (no asumir que staging está actualizado), respaldar y probar la restauración.
 Actualizar `EXPECTED_DB_REVISION=20261203_0026` al desplegar la nueva revisión.
-Mantener `EMAIL_AUTH_ENABLED=false` hasta que el APK compatible y Gmail estén
-validados. Para credenciales, límites y activación, consultar
+Configurar `AUTH_DETAILED_ERRORS=false` antes de desplegar el backend: con
+`APP_ENV=production` el arranque rechazará el valor `true`. Mantener
+`EMAIL_AUTH_ENABLED=false` mientras se coordina la migración y se valida el
+APK compatible. Configurar las credenciales de Gmail y `EMAIL_CODE_SECRET`
+como variables secretas del servicio, sin activarlas aún; comprobar CI,
+readiness, verificación y recuperación en un entorno aislado. Solo habilitar
+`EMAIL_AUTH_ENABLED=true` de forma coordinada cuando backend, migración,
+frontend y Gmail estén listos. No se modifica Railway desde este cambio.
+Para credenciales, límites y activación, consultar
 [verificación y recuperación de correo](email-verification.md). No reutilizar
 ni modificar `GOOGLE_CLIENT_ID` para enviar mensajes.

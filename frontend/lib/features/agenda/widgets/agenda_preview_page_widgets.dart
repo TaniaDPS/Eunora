@@ -9,7 +9,7 @@ class _PreviewRow extends StatelessWidget {
     AgendaActivityKind.personal => EunoraTokens.pink400,
     AgendaActivityKind.study => EunoraTokens.blue400,
     AgendaActivityKind.wellbeing => EunoraTokens.purple500,
-    AgendaActivityKind.work => EunoraTokens.amber400,
+    AgendaActivityKind.work => EunoraTokens.teal400,
     AgendaActivityKind.other => EunoraTokens.neutral500,
   };
 

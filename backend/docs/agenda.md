@@ -12,6 +12,7 @@ No hay títulos, notas, descripciones ni ubicaciones libres: Flutter conserva el
 | GET `/items` | Paginación `limit` 1–100 (50 por defecto), `offset` >= 0; headers X-Total-Count/X-Limit/X-Offset |
 | GET `/items/{agenda_item_id}` | Detalle propio, incluso archivado; mismo 404 para ajeno e inexistente |
 | PATCH `/items/{agenda_item_id}` | Fecha, ambas horas, zona, posición, etiqueta personal, `is_completed` |
+| POST `/items/{agenda_item_id}/replace` | Sustituye una planificación de tarea por otra en una única transacción |
 | DELETE `/items/{agenda_item_id}` | Archivo lógico idempotente; 204 sin contenido |
 | GET `/day?date=YYYY-MM-DD` | Agenda de una fecha local |
 | GET `/range?from=YYYY-MM-DD&to=YYYY-MM-DD` | Fechas inclusivas ordenadas, máximo 31; 422 si invertido o demasiado amplio |
@@ -52,6 +53,16 @@ completa antes de tocar el ORM. Fecha, zona, posición e `is_completed` no admit
 Una solicitud vacía no cambia timestamps funcionales. No se permite modificar
 fuente, tarea relacionada, IDs, propietario, timestamps ni fingerprint.
 No se aceptan modificaciones de etiquetas en planificaciones de tareas.
+
+Para cambiar la tarea de una planificación existente, usar `POST /items/{agenda_item_id}/replace`.
+El cuerpo conserva el contrato de `AgendaCreate` (`source_kind=goal_task`, una nueva
+`client_agenda_item_id`, una tarea diferente y la configuración horaria) y agrega
+`expected_updated_at` con el timestamp de la planificación original. La operación
+archiva la planificación original y crea la nueva dentro de una sola transacción.
+No cambia el estado de cumplimiento de las tareas ni sus objetivos. Una tarea ya
+planificada, completada, archivada, ajena o una versión obsoleta se rechazan antes de
+archivar la original. El replay idéntico devuelve 200 con la misma planificación;
+la primera creación devuelve 201. Comparte el límite `agenda-write` del CRUD.
 
 ## Fechas locales, zonas y proyecciones
 

@@ -147,6 +147,7 @@ class _EunoraAnalyticsProgressPageState
         builder: (_) => EunoraAnalyticsGoalsPage(
           repository: repository,
           homeRepository: widget.homeRepository,
+          messagesRepository: widget.messagesInterventionsRepository,
           initialGoalId: initialGoalId,
           onTabSelected: (index) {
             Navigator.of(context).popUntil((route) => route.isFirst);

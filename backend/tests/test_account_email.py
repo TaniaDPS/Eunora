@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from datetime import timedelta
 from unittest.mock import AsyncMock, Mock
 
@@ -22,12 +23,25 @@ PREFIX = "/api/v1/auth"
 
 
 @pytest.fixture
-def email_auth(monkeypatch):
+def email_auth(owners_client, monkeypatch):
     monkeypatch.setattr(settings, "email_auth_enabled", True)
     monkeypatch.setattr(settings, "auth_detailed_errors", False)
     monkeypatch.setattr(settings, "email_code_secret", SecretStr("a7b8c9d0" * 8))
     # The owner fixture is SQLite; real shared quotas need PostgreSQL integration tests.
-    monkeypatch.setattr(routes, "enforce_rate_limit", AsyncMock())
+    limiter = AsyncMock()
+    monkeypatch.setattr(routes, "enforce_rate_limit", limiter)
+    monkeypatch.setattr(account_email, "enforce_rate_limit", limiter)
+
+    @asynccontextmanager
+    async def mock_session():
+        try:
+            yield owners_client.db
+        finally:
+            owners_client.store.rollback()
+
+    # The real background task uses a fresh session. Reuse the isolated SQLite
+    # fixture here only; PostgreSQL tests exercise the real session factory.
+    monkeypatch.setattr(account_email, "reset_session_factory", lambda db: mock_session)
     sender = Mock()
     monkeypatch.setattr(gmail_mail, "send_code", sender)
     return sender
@@ -229,7 +243,7 @@ async def test_email_rate_limit_scopes_are_separate(owners_client, email_auth):
     scopes = [call.kwargs["scope"] for call in calls]
     assert scopes.count("email-verify-issue") == 2
     assert scopes.count("email-reset-issue") == 2
-    assert scopes.count("email-code-daily") == 2
+    assert scopes.count("email-code-daily") == 1
 
 
 async def test_detailed_account_errors_and_delivery(owners_client, email_auth, monkeypatch):
@@ -280,3 +294,36 @@ async def test_detailed_account_errors_and_delivery(owners_client, email_auth, m
     assert accepted.status_code == 202
     assert accepted.json()["message"] == "Enviamos un código a tu correo."
     assert (await post(h, path, {"email": EMAIL})).status_code == 429
+
+
+@pytest.mark.parametrize("status_code", [429, 503])
+async def test_public_reset_does_not_reveal_global_quota_failure(
+    owners_client, email_auth, status_code
+):
+    h = owners_client
+    owner = h.owners[0]
+    h.store.add(
+        Account(
+            profile_id=owner.profile_id,
+            email=EMAIL,
+            password_hash=password_hash(PASSWORD),
+            email_verified_at=utc_now(),
+        )
+    )
+    h.store.commit()
+    limiter = routes.enforce_rate_limit
+
+    async def deny_global(*args, **kwargs):
+        if kwargs["scope"] == "email-code-daily":
+            code = "rate_limit_exceeded" if status_code == 429 else "rate_limit_unavailable"
+            raise AppError(status_code, code, "Unavailable")
+
+    limiter.side_effect = deny_global
+    eligible = await post(h, "/password-reset/request", {"email": EMAIL})
+    missing = await post(h, "/password-reset/request", {"email": "missing@example.org"})
+    assert eligible.status_code == missing.status_code == 202
+    assert eligible.json() == missing.json()
+    assert "Retry-After" not in eligible.headers
+    assert h.store.get(AccountVerificationCode, (owner.profile_id, account_email.RESET)) is None
+    email_auth.assert_not_called()
+    assert sum(call.kwargs["scope"] == "email-code-daily" for call in limiter.await_args_list) == 1
