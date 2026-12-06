@@ -1,4 +1,4 @@
-from datetime import UTC
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends
@@ -50,6 +50,10 @@ async def update_preferences(
         "intention_deviation_enabled",
         "support_style",
         "notifications_enabled",
+        "recreational_daily_limit_seconds",
+        "rest_start",
+        "rest_end",
+        "rest_minimum_usage_seconds",
     ):
         if field not in payload.model_fields_set:
             values.pop(field)
@@ -94,6 +98,17 @@ async def _save_preferences(
         raise AppError(
             422, "validation_error", "Invalid combined intervention preferences"
         ) from exc
+    if any(
+        field in values and values[field] != getattr(preference, field)
+        for field in (
+            "time_zone",
+            "recreational_daily_limit_seconds",
+            "rest_start",
+            "rest_end",
+            "rest_minimum_usage_seconds",
+        )
+    ):
+        preference.general_rules_valid_from = datetime.now(UTC)
     for field, value in values.items():
         setattr(preference, field, value)
     await db.commit()

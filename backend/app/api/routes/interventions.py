@@ -12,6 +12,7 @@ from app.api.responses import error_responses
 from app.core.errors import NotFoundError
 from app.domain.enums import ConsentType, InterventionStatus
 from app.models import (
+    AnonymousProfile,
     Intervention,
     InterventionFeedback,
     InterventionPreference,
@@ -25,6 +26,7 @@ from app.schemas.mvp import (
     InterventionResponseEventRead,
 )
 from app.services.consents import consent_is_active
+from app.services.general_usage_rules import general_delivery_filter
 from app.services.interventions import record_intervention_response
 from app.services.metrics import intervention_delivery_allowed
 
@@ -71,8 +73,12 @@ async def list_interventions(
 ) -> list[Intervention]:
     statement = select(Intervention).where(Intervention.profile_id == profile.id)
     if deliverable_only:
+        # Serialize this eligibility snapshot with changes to consent/preferences/intention.
+        await db.scalar(
+            select(AnonymousProfile.id).where(AnonymousProfile.id == profile.id).with_for_update()
+        )
         now = datetime.now(UTC)
-        preference = await db.get(InterventionPreference, profile.id)
+        preference = await db.get(InterventionPreference, profile.id, populate_existing=True)
         allowed = (
             preference is not None
             and intervention_delivery_allowed(preference, now)
@@ -81,12 +87,14 @@ async def list_interventions(
         if not allowed:
             statement = statement.where(false())
         else:
+            assert preference is not None
             statement = statement.where(
+                await general_delivery_filter(db, profile.id, preference, now),
                 or_(
                     Intervention.status == InterventionStatus.PENDING,
                     (Intervention.status == InterventionStatus.POSTPONED)
                     & (Intervention.postponed_until <= now),
-                )
+                ),
             )
     return await paginate_collection(
         db,

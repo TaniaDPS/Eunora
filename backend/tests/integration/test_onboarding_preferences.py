@@ -106,6 +106,11 @@ def test_migration_preserves_preferences_and_downgrades_cleanly(migration_databa
             "intention_deviation_enabled": True,
             "support_style": "brief",
             "notifications_enabled": False,
+            "recreational_daily_limit_seconds": None,
+            "rest_start": None,
+            "rest_end": None,
+            "rest_minimum_usage_seconds": None,
+            "general_rules_valid_from": None,
         }
     command.downgrade(database.config, "20261102_0014")
     with database.engine.connect() as db:

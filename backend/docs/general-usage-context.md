@@ -1,5 +1,9 @@
 # BE-8: contrato de captura general
 
+Actualización BE-9: `general_usage_v1` incorpora reglas optativas de intervención.
+El comportamiento vigente se describe en [motor general](general-usage-rules.md).
+Este documento conserva la auditoría y los contratos de recepción de BE-8.
+
 Base auditada: `origin/develop` en `ce3477a`, actualizada antes de crear
 `feat/general-usage-context`. Este cambio prepara recepción y almacenamiento;
 no implementa captura cotidiana nativa ni intervenciones fuera de Enfoque.

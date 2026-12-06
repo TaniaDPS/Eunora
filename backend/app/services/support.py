@@ -26,8 +26,9 @@ from app.schemas.personal_messages import PersonalMessageRead
 from app.schemas.support import SupportContextQuery, SupportContextRead, SupportRecommendation
 from app.services.consents import consent_is_active
 from app.services.focus import utc, work_intervals
+from app.services.general_usage_rules import GENERAL_RULES_VERSION, general_delivery_filter
 from app.services.goals import owned_goal
-from app.services.metrics import support_delivery_allowed
+from app.services.metrics import intervention_delivery_allowed, support_delivery_allowed
 
 
 async def focus_recommendation(
@@ -176,6 +177,19 @@ async def context_support(
         return result
     triggers = [payload.trigger]
     if intervention is not None:
+        if intervention.strategy_version == GENERAL_RULES_VERSION and (
+            not intervention_delivery_allowed(preference, now)
+            or await db.scalar(
+                select(Intervention.id).where(
+                    Intervention.id == intervention.id,
+                    Intervention.profile_id == profile_id,
+                    await general_delivery_filter(db, profile_id, preference, now),
+                )
+            )
+            is None
+        ):
+            result.message_reason = "context_unavailable"
+            return result
         due = intervention.status == InterventionStatus.PENDING or (
             intervention.status == InterventionStatus.POSTPONED
             and intervention.postponed_until is not None

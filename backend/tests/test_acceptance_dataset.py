@@ -117,6 +117,7 @@ async def test_success_and_feedback_does_not_relabel(fixture):
         ("feature_version", "incompatible", AcceptanceExclusion.VERSION),
         ("category_taxonomy_version", "incompatible", AcceptanceExclusion.VERSION),
         ("strategy_version", "rules-session-v1", AcceptanceExclusion.ACCUMULATED),
+        ("strategy_version", "rules-general-v1", AcceptanceExclusion.ACCUMULATED),
         ("strategy_version", "unknown", AcceptanceExclusion.STRATEGY),
         ("divergence_detected", False, AcceptanceExclusion.STRATEGY),
         ("intention_id", None, AcceptanceExclusion.CONTEXT),

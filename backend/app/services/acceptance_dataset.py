@@ -53,8 +53,9 @@ async def _eligible_features(
 ) -> AcceptanceExclusion | None:
     if metric.coverage_complete is not True:
         return AcceptanceExclusion.COVERAGE
-    if metric.strategy_version == "rules-session-v1" or (
-        intervention is not None and intervention.strategy_version == "rules-session-v1"
+    if metric.strategy_version in {"rules-session-v1", "rules-general-v1"} or (
+        intervention is not None
+        and intervention.strategy_version in {"rules-session-v1", "rules-general-v1"}
     ):
         return AcceptanceExclusion.ACCUMULATED
     if (

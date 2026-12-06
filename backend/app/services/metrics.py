@@ -36,6 +36,7 @@ from app.schemas.mvp import UsageMetricCreate
 from app.services.consents import require_usage_metrics_consent
 from app.services.detection import DetectionInput, DetectionResult, DetectionStrategy
 from app.services.focus import focus_events, utc, work_intervals
+from app.services.general_usage_rules import GENERAL_RULES_VERSION, evaluate_general_usage
 from app.services.session_offtask import SessionEvidence, evaluate_session_offtask
 from app.services.usage_capture import (
     validate_capture_consent,
@@ -381,7 +382,7 @@ async def record_metric_and_detect(
     )
     window_seconds = int((payload.window_end - payload.window_start).total_seconds())
     # The existing profile preference is the only source of the local time zone.
-    preference = await db.get(InterventionPreference, profile.id)
+    preference = await db.get(InterventionPreference, profile.id, populate_existing=True)
     detection_input = DetectionInput(
         declared_category=context.declared_category,
         observed_category=payload.observed_category,
@@ -424,23 +425,8 @@ async def record_metric_and_detect(
         privacy_review = await db.scalar(restrictions) is not None
     session_evidence = context.session_evidence if settings.detection_backend == "rules" else None
     if payload.capture_context == "general_usage_v1":
-        reason = (
-            "general_usage_incomplete_coverage"
-            if payload.coverage_complete is False
-            else "general_usage_unknown_coverage"
-            if payload.coverage_complete is None
-            else "general_usage_missing_guiding_intention"
-            if guiding_intention_id is None
-            else "general_usage_detection_pending"
-        )
-        result = DetectionResult(
-            False,
-            0.0,
-            reason,
-            "",
-            "General usage is stored without operational detection.",
-            "capture",
-            "general-usage-v1",
+        result = await evaluate_general_usage(
+            db, profile.id, payload, guiding_intention_id, preference, now
         )
     elif session_evidence is not None and session_evidence.active and not is_old:
         result = await evaluate_session_offtask(
@@ -494,6 +480,10 @@ async def record_metric_and_detect(
         if isinstance(features, ExcludedSample)
         else None,
     )
+    if payload.capture_context == "general_usage_v1":
+        # The general decision and its evidence share the captured decision time;
+        # never persist generated_at before the associated metric's created_at.
+        metric.created_at = now
     db.add(metric)
     try:
         await db.flush()
@@ -523,7 +513,9 @@ async def record_metric_and_detect(
             strategy_version=result.strategy_version,
             score=result.score,
             reason_code=result.reason_code,
-            message={
+            message=result.message
+            if result.strategy_version == GENERAL_RULES_VERSION
+            else {
                 "reflective": (
                     "¿Cómo se relaciona lo que estás haciendo con tu intención? "
                     "Puedes decidir continuar."
@@ -535,6 +527,8 @@ async def record_metric_and_detect(
             }.get(preference.support_style, result.message),
             explanation=result.explanation,
         )
+        if result.strategy_version == GENERAL_RULES_VERSION:
+            intervention.generated_at = now
         db.add(intervention)
 
     try:

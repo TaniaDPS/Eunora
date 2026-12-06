@@ -74,7 +74,7 @@ def consent(h, at, action="granted", version=None, owner=None):
 
 
 @pytest.mark.parametrize("coverage", [True, False, None])
-async def test_general_storage_is_explicit_and_never_runs_detection_or_training(h, coverage):
+async def test_general_storage_is_explicit_and_never_runs_legacy_detection_or_training(h, coverage):
     guiding = await h.client.post(
         "/api/v1/guiding-intentions", headers=h.owner.headers, json=guiding_payload()
     )
@@ -90,7 +90,7 @@ async def test_general_storage_is_explicit_and_never_runs_detection_or_training(
     assert row["coverage_complete"] is coverage
     assert row["observed_duration_seconds"] == 120
     assert row["opening_count"] == 2
-    assert row["strategy_version"] == "general-usage-v1"
+    assert row["strategy_version"] == "rules-general-v1"
     assert row["divergence_detected"] is False
     assert result["intervention"] is None
     stored = h.store.get(UsageMetric, UUID(row["id"]))
@@ -148,7 +148,7 @@ async def test_general_capture_abstains_even_when_random_forest_is_configured(h,
     monkeypatch.setattr(settings, "detection_backend", "random_forest")
     response = await submit(h)
     assert response.status_code == 201, response.text
-    assert response.json()["metric"]["strategy_name"] == "capture"
+    assert response.json()["metric"]["strategy_name"] == "rules"
     h.strategy.evaluate.assert_not_called()
 
 

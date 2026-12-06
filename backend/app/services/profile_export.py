@@ -93,7 +93,9 @@ COLLECTIONS: tuple[tuple[str, type[Any], str], ...] = (
         "preferences",
         m.InterventionPreference,
         "max_per_24_hours paused_until quiet_start quiet_end time_zone suggestions_enabled "
-        "intention_deviation_enabled support_style notifications_enabled updated_at",
+        "intention_deviation_enabled support_style notifications_enabled "
+        "recreational_daily_limit_seconds rest_start rest_end rest_minimum_usage_seconds "
+        "general_rules_valid_from updated_at",
     ),
     (
         "consent_events",

@@ -452,7 +452,7 @@ async def test_metric_flow_persists_model_decision(
     assert metric["divergence_detected"] is (outcome == "positive")
     assert builder.call_args.args[0].time_zone == "America/Santiago"
     assert builder.call_args.args[0].window_start == NOW - timedelta(minutes=10)
-    h.db.get.assert_awaited_once_with(InterventionPreference, h.profile.id)
+    h.db.get.assert_awaited_once_with(InterventionPreference, h.profile.id, populate_existing=True)
     stored = h.db.add.call_args_list[0].args[0]
     assert isinstance(stored, UsageMetric)
     assert stored.profile_id == h.profile.id
