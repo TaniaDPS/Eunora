@@ -21,8 +21,18 @@ def current_notice_version(consent_type: ConsentType) -> str:
     }[consent_type]
 
 
+def usage_metrics_notice_versions() -> tuple[str, str]:
+    """Both scopes authorize focus; only the second authorizes general capture."""
+    return settings.usage_metrics_notice_version, settings.usage_metrics_general_notice_version
+
+
 def validate_notice_version(consent_type: ConsentType, notice_version: str) -> None:
-    if notice_version != current_notice_version(consent_type):
+    versions = (
+        usage_metrics_notice_versions()
+        if consent_type == ConsentType.USAGE_METRICS_PROCESSING
+        else (current_notice_version(consent_type),)
+    )
+    if notice_version not in versions:
         raise AppError(
             409,
             "consent_version_mismatch",
@@ -37,10 +47,16 @@ async def record_consent_event(
         validate_notice_version(payload.consent_type, payload.notice_version)
     # Older clients copy the required version from the server even when their
     # displayed notice is outdated. Require an explicit, client-bundled version
-    # for every wellbeing grant, including idempotent requests. Revocations
+    # for wellbeing and expanded usage grants, including idempotent requests. Revocations
     # remain available to old clients. This is a compatibility guard, not attestation.
     if (
-        payload.consent_type == ConsentType.WELLBEING_HISTORY
+        (
+            payload.consent_type == ConsentType.WELLBEING_HISTORY
+            or (
+                payload.consent_type == ConsentType.USAGE_METRICS_PROCESSING
+                and payload.notice_version == settings.usage_metrics_general_notice_version
+            )
+        )
         and payload.action == ConsentAction.GRANTED
         and payload.presented_notice_version != payload.notice_version
     ):
@@ -143,6 +159,17 @@ def resolve_consent_state(
     required = (
         current_notice_version(consent_type) if required_version is None else required_version
     )
+    # Keep old clients' focus authorization/currentness intact. A client which
+    # already granted the expanded notice sees that exact version; copying it
+    # back without the bundled presented version cannot grant it again.
+    # Explicit required_version (e.g. BE-6) retains its exact historical policy.
+    if (
+        required_version is None
+        and consent_type == ConsentType.USAGE_METRICS_PROCESSING
+        and event is not None
+        and event.notice_version == settings.usage_metrics_general_notice_version
+    ):
+        required = settings.usage_metrics_general_notice_version
     return ConsentStateRead(
         consent_type=consent_type,
         is_active=_event_is_active(event, consent_type, required),
@@ -156,7 +183,7 @@ def resolve_consent_state(
 
 async def consent_is_active(db: AsyncSession, profile_id: UUID, consent_type: ConsentType) -> bool:
     event = await latest_consent_event(db, profile_id, consent_type)
-    return _event_is_active(event, consent_type, current_notice_version(consent_type))
+    return resolve_consent_state(event, consent_type).is_active
 
 
 async def require_usage_metrics_consent(db: AsyncSession, profile_id: UUID) -> None:

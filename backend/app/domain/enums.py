@@ -54,6 +54,7 @@ class DetectionContextType(StrEnum):
     NONE = "none"
     INTENTION = "intention"
     FOCUS_SESSION = "focus_session"
+    GENERAL_USAGE_V1 = "general_usage_v1"
 
 
 class GuidingIntentionArea(StrEnum):

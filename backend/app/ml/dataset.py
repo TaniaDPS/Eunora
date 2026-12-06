@@ -325,7 +325,8 @@ def validate_feature_snapshot(snapshot: object) -> FeatureRecord | ExcludedSampl
     if (
         record.declared_category == ActivityCategory.UNKNOWN
         or record.observed_category == ActivityCategory.UNKNOWN
-        or record.context_type == DetectionContextType.NONE
+        or record.context_type
+        not in {DetectionContextType.INTENTION, DetectionContextType.FOCUS_SESSION}
         or any(snapshot[name] not in (0, 1) for name in INDICATOR_FEATURES)
         or record.categories_match != int(record.declared_category == record.observed_category)
         or record.window_duration_seconds <= 0

@@ -229,6 +229,16 @@ class FocusEventRead(ApiSchema):
 
 class UsageMetricCreate(ApiSchema):
     client_metric_id: UUID
+    capture_context: Literal["general_usage_v1", "focus_work_v1", "unknown_v1"] | None = Field(
+        default=None,
+        description=(
+            "Opt-in capture contract: explicit everyday usage, a focus-v1 work block, or "
+            "unknown context. Omission preserves historical context and consent semantics. "
+            "Versioned captures require consent throughout capture and reception. "
+            "General/unknown captures additionally require expanded notice authorization "
+            "and server enablement, which is off by default."
+        ),
+    )
     intention_id: UUID | None = None
     focus_session_id: UUID | None = None
     observed_category: ActivityCategory
@@ -248,11 +258,22 @@ class UsageMetricCreate(ApiSchema):
             raise ValueError("the metric window cannot exceed 24 hours")
         if self.observed_duration_seconds > window_seconds + 1:
             raise ValueError("observed_duration_seconds cannot exceed the metric window")
-        latest_allowed = datetime.now(UTC).timestamp() + settings.metric_max_clock_skew_seconds
+        now_timestamp = datetime.now(UTC).timestamp()
+        latest_allowed = now_timestamp + settings.metric_max_clock_skew_seconds
         if self.window_end.timestamp() > latest_allowed:
             raise ValueError("window_end is too far in the future")
+        if self.capture_context is not None and self.window_end.timestamp() > now_timestamp:
+            raise ValueError("versioned capture must have ended")
         if self.intention_id is not None and self.focus_session_id is not None:
             raise ValueError("provide at most one detection context")
+        if self.capture_context in {"general_usage_v1", "unknown_v1"} and (
+            self.intention_id is not None or self.focus_session_id is not None
+        ):
+            raise ValueError("general or unknown capture cannot reference a focus or intention")
+        if self.capture_context == "focus_work_v1" and self.focus_session_id is None:
+            raise ValueError("focus_work_v1 requires focus_session_id")
+        if self.capture_context is not None and self.observed_duration_seconds > window_seconds:
+            raise ValueError("versioned capture duration cannot exceed the metric window")
         return self
 
 
@@ -408,7 +429,16 @@ class ConsentEventCreate(ApiSchema):
     action: ConsentAction
     notice_version: str = Field(min_length=1, max_length=30)
     # Version of the notice bundled with the client, not negotiated from GET /consents.
-    presented_notice_version: str | None = Field(default=None, min_length=1, max_length=30)
+    presented_notice_version: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=30,
+        description=(
+            "Version bundled with the notice actually presented by the client, never copied "
+            "from required_notice_version. Required for wellbeing and expanded usage grants, "
+            "including idempotent replays. Not required for revocation."
+        ),
+    )
 
     @model_validator(mode="after")
     def action_matches_consent_type(self) -> Self:

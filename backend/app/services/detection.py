@@ -173,7 +173,8 @@ class RuleBasedDetectionStrategy:
         return (
             features.context_is_valid is True
             and isinstance(features.context_type, DetectionContextType)
-            and features.context_type != DetectionContextType.NONE
+            and features.context_type
+            in {DetectionContextType.INTENTION, DetectionContextType.FOCUS_SESSION}
             and features.category_taxonomy_version == CURRENT_CATEGORY_TAXONOMY
             and isinstance(features.declared_category, ActivityCategory)
             and features.declared_category != ActivityCategory.UNKNOWN

@@ -21,6 +21,14 @@ router = APIRouter(prefix="/usage-metrics")
     "",
     response_model=UsageMetricResult,
     status_code=status.HTTP_201_CREATED,
+    description=(
+        "Store an owner-scoped aggregate idempotently. Use capture_context=general_usage_v1 "
+        "for explicit everyday usage; these records never create interventions or training "
+        "features. focus_work_v1 requires an existing work interval; unknown_v1 preserves "
+        "uncertain context. Legacy bodies retain their original context semantics."
+        " General and unknown versioned capture require explicit expanded consent and "
+        "GENERAL_USAGE_CAPTURE_ENABLED, disabled by default."
+    ),
     dependencies=[profile_limit("metric-write", 240)],
     responses={
         200: {
