@@ -302,6 +302,11 @@ class UsageMetricRead(ApiSchema):
     created_at: datetime
 
 
+class RecommendedAction(ApiSchema):
+    kind: Literal["open_exercise"]
+    exercise_id: Literal["screenBreak", "breathing"]
+
+
 class InterventionRead(ApiSchema):
     id: UUID
     intention_id: UUID | None
@@ -316,6 +321,25 @@ class InterventionRead(ApiSchema):
     generated_at: datetime
     responded_at: datetime | None
     postponed_until: datetime | None
+    recommended_action: RecommendedAction | None = None
+
+    @model_validator(mode="after")
+    def derive_recommended_action(self) -> "InterventionRead":
+        # Stable, server-owned catalog IDs. No client navigation or new columns.
+        if self.strategy_name == "rules" and self.strategy_version == "rules-general-v1":
+            exercise = {
+                "recreational_daily_limit_reached": "screenBreak",
+                "rest_usage_minimum_reached": "breathing",
+            }.get(self.reason_code)
+            if exercise == "screenBreak":
+                self.recommended_action = RecommendedAction(
+                    kind="open_exercise", exercise_id="screenBreak"
+                )
+            elif exercise == "breathing":
+                self.recommended_action = RecommendedAction(
+                    kind="open_exercise", exercise_id="breathing"
+                )
+        return self
 
 
 class UsageMetricResult(ApiSchema):
@@ -378,8 +402,12 @@ class InterventionPreferenceUpdate(ApiSchema):
     intention_deviation_enabled: bool = Field(default=True, strict=True)
     support_style: Literal["brief", "reflective", "practical", "disabled"] = "brief"
     notifications_enabled: bool = Field(default=False, strict=True)
+    recreational_daily_limit_seconds: int | None = Field(default=None, ge=1, le=86400, strict=True)
+    rest_start: time | None = None
+    rest_end: time | None = None
+    rest_minimum_usage_seconds: int | None = Field(default=None, ge=1, le=86400, strict=True)
 
-    @field_validator("quiet_start", "quiet_end")
+    @field_validator("quiet_start", "quiet_end", "rest_start", "rest_end")
     @classmethod
     def quiet_times_must_be_local(cls, value: time | None) -> time | None:
         if value is not None and value.tzinfo is not None:
@@ -390,6 +418,10 @@ class InterventionPreferenceUpdate(ApiSchema):
     def quiet_period_and_zone_are_valid(self) -> "InterventionPreferenceUpdate":
         if (self.quiet_start is None) != (self.quiet_end is None):
             raise ValueError("quiet_start and quiet_end must be provided together")
+        rest = (self.rest_start, self.rest_end, self.rest_minimum_usage_seconds)
+        if any(value is not None for value in rest):
+            if any(value is None for value in rest) or self.rest_start == self.rest_end:
+                raise ValueError("rest requires distinct start/end and minimum observed seconds")
 
         try:
             ZoneInfo(self.time_zone)
@@ -420,6 +452,11 @@ class InterventionPreferenceRead(ApiSchema):
     intention_deviation_enabled: bool
     support_style: str
     notifications_enabled: bool
+    recreational_daily_limit_seconds: int | None = None
+    rest_start: time | None = None
+    rest_end: time | None = None
+    rest_minimum_usage_seconds: int | None = None
+    general_rules_valid_from: datetime | None = None
     updated_at: datetime
 
 
