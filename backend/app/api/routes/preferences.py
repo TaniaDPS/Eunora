@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from pydantic import ValidationError
 from sqlalchemy import select
 
@@ -26,7 +26,10 @@ router = APIRouter(
     response_model=InterventionPreferenceRead,
     responses=error_responses(401, 404, 422),
 )
-async def get_preferences(profile: CurrentProfile, db: DatabaseSession) -> InterventionPreference:
+async def get_preferences(
+    profile: CurrentProfile, db: DatabaseSession, response: Response
+) -> InterventionPreference:
+    response.headers["Cache-Control"] = "no-store"
     preference = await db.get(InterventionPreference, profile.id)
     if preference is None:
         raise NotFoundError("Intervention preferences")
