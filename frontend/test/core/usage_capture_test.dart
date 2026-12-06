@@ -305,7 +305,13 @@ void main() {
     await controller.refresh();
     expect(h.sessions.inRest, isTrue);
     expect(platform.running, isFalse);
+    final plan = h.sessions.plan;
     await h.sessions.nextBlock();
+    await controller.refresh();
+    expect(platform.running, isFalse);
+    expect(h.sessions.ended, isTrue);
+    await h.sessions.dismiss();
+    await h.sessions.start(plan);
     await controller.refresh();
     expect(platform.running, isTrue);
     await h.sessions.finish(abandoned: true);
@@ -528,36 +534,35 @@ void main() {
     },
   );
 
-  testWidgets(
-    'privacy hides capture diagnostics without changing consent',
-    (tester) async {
-      final server = SettingsServer();
-      await server.api.sessions.connect();
-      final controller = UsageCaptureController(
-        settings: server.settings,
-        focus: FocusHarness(FocusServer()).sessions,
-        platform: UsagePlatform(),
-      );
-      addTearDown(controller.dispose);
-      await controller.refresh();
-      await tester.pumpWidget(
-        MaterialApp(
-          home: EunoraApiSettingsPage(
-            settings: server.settings,
-            usageCapture: controller,
-            section: ApiSettingsSection.privacy,
-          ),
+  testWidgets('privacy hides capture diagnostics without changing consent', (
+    tester,
+  ) async {
+    final server = SettingsServer();
+    await server.api.sessions.connect();
+    final controller = UsageCaptureController(
+      settings: server.settings,
+      focus: FocusHarness(FocusServer()).sessions,
+      platform: UsagePlatform(),
+    );
+    addTearDown(controller.dispose);
+    await controller.refresh();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EunoraApiSettingsPage(
+          settings: server.settings,
+          usageCapture: controller,
+          section: ApiSettingsSection.privacy,
         ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('usage-capture-state')), findsNothing);
-      expect(find.byKey(const Key('capture-info')), findsNothing);
-      expect(find.byKey(const Key('usage-capture-state')), findsNothing);
-      expect(find.byType(AlertDialog), findsNothing);
-      expect(server.writes, isEmpty);
-      expect(tester.takeException(), isNull);
-    },
-  );
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('usage-capture-state')), findsNothing);
+    expect(find.byKey(const Key('capture-info')), findsNothing);
+    expect(find.byKey(const Key('usage-capture-state')), findsNothing);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(server.writes, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('a native failure does not prevent revoking server consent', (
     tester,

@@ -371,7 +371,7 @@ void main() {
       );
       expect(
         find.text('Aún no hay suficiente historial para sugerir una duración'),
-        findsOneWidget,
+        findsNothing,
       );
       final storage = await SharedPreferences.getInstance();
       final key = storage.getKeys().singleWhere(
@@ -425,7 +425,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text('Aún no hay suficiente historial para sugerir una duración'),
-        findsOneWidget,
+        findsNothing,
       );
       expect(
         find.text(

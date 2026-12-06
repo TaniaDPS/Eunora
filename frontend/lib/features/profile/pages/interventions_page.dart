@@ -21,8 +21,14 @@ class _EunoraInterventionsPageState extends State<EunoraInterventionsPage> {
   static const _areas = {
     'enfoque': ('Enfoque', 'Te distraes mientras intentas concentrarte.'),
     'redes': ('Tiempo en apps', 'Acumulas mucho tiempo en aplicaciones.'),
-    'descanso': ('Sueño', 'Registras poca energía o usas el teléfono hasta tarde.'),
-    'bienestar': ('Emociones', 'Tus registros de ánimo muestran un momento difícil.'),
+    'descanso': (
+      'Sueño',
+      'Registras poca energía o usas el teléfono hasta tarde.',
+    ),
+    'bienestar': (
+      'Emociones',
+      'Tus registros de ánimo muestran un momento difícil.',
+    ),
     'organizacion': ('Objetivos', 'Tienes objetivos pendientes de retomar.'),
   };
 
@@ -200,7 +206,8 @@ class _EunoraInterventionsPageState extends State<EunoraInterventionsPage> {
       setState(() {
         _limit = previous;
         _ready = false;
-        _error = 'No pudimos confirmar la frecuencia. '
+        _error =
+            'No pudimos confirmar la frecuencia. '
             'Pulsa Reintentar para consultar el valor guardado.';
       });
     } finally {
@@ -209,7 +216,6 @@ class _EunoraInterventionsPageState extends State<EunoraInterventionsPage> {
       }
     }
   }
-
 
   Future<void> _changeIntention() async {
     if (!_editable) return;
@@ -239,39 +245,30 @@ class _EunoraInterventionsPageState extends State<EunoraInterventionsPage> {
     );
   }
 
-  (String, Color, Color) _appearance(String? category) =>
-      switch (category) {
-        'enfoque' => (
-        _compassIcon,
-        const Color(0xFFDDF4EB),
-        const Color(0xFF176B66),
-        ),
-        'redes' => (
-        _analyticIcon,
-        const Color(0xFFE6EEFF),
-        const Color(0xFF456AA3),
-        ),
-        'descanso' => (
-        _moonIcon,
-        const Color(0xFFEEE7FF),
-        const Color(0xFF7660AD),
-        ),
-        'bienestar' => (
-        _emotionIcon,
-        const Color(0xFFFFE5EF),
-        const Color(0xFFB46588),
-        ),
-        'organizacion' => (
-        _goalIcon,
-        const Color(0xFFFFEFCB),
-        const Color(0xFF9C762E),
-        ),
-        _ => (
-        _compassIcon,
-        EunoraTokens.purple50,
-        EunoraTokens.brandPurple,
-        ),
-      };
+  (String, Color, Color) _appearance(String? category) => switch (category) {
+    'enfoque' => (
+      _compassIcon,
+      const Color(0xFFDDF4EB),
+      const Color(0xFF176B66),
+    ),
+    'redes' => (
+      _analyticIcon,
+      const Color(0xFFE6EEFF),
+      const Color(0xFF456AA3),
+    ),
+    'descanso' => (_moonIcon, const Color(0xFFEEE7FF), const Color(0xFF7660AD)),
+    'bienestar' => (
+      _emotionIcon,
+      const Color(0xFFFFE5EF),
+      const Color(0xFFB46588),
+    ),
+    'organizacion' => (
+      _goalIcon,
+      const Color(0xFFFFEFCB),
+      const Color(0xFF9C762E),
+    ),
+    _ => (_compassIcon, EunoraTokens.purple50, EunoraTokens.brandPurple),
+  };
 
   Widget _intentionIcon(String? category, {double size = 40}) {
     final appearance = _appearance(category);
@@ -279,10 +276,7 @@ class _EunoraInterventionsPageState extends State<EunoraInterventionsPage> {
       width: size,
       height: size,
       padding: EdgeInsets.all(size * 0.22),
-      decoration: BoxDecoration(
-        color: appearance.$2,
-        shape: BoxShape.circle,
-      ),
+      decoration: BoxDecoration(color: appearance.$2, shape: BoxShape.circle),
       child: Image.asset(
         appearance.$1,
         color: appearance.$3,
@@ -290,7 +284,6 @@ class _EunoraInterventionsPageState extends State<EunoraInterventionsPage> {
       ),
     );
   }
-
 
   Widget _heading(String title) => Padding(
     padding: const EdgeInsets.only(top: 14, bottom: 8),
@@ -304,31 +297,25 @@ class _EunoraInterventionsPageState extends State<EunoraInterventionsPage> {
     onTabSelected: widget.onTabSelected,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [SizedBox(
-        height: 16,
-        child: _busy
-            ? const Align(
-          alignment: Alignment.topCenter,
-          child: LinearProgressIndicator(
-            minHeight: 3,
-            color: EunoraTokens.brandTeal,
-          ),
-        )
-            : null,
-      ),
-        _SettingsFeedback(
-          busy: false,
-          error: _error,
-          onRetry: _load,
+      children: [
+        SizedBox(
+          height: 16,
+          child: _busy
+              ? const Align(
+                  alignment: Alignment.topCenter,
+                  child: LinearProgressIndicator(
+                    minHeight: 3,
+                    color: EunoraTokens.brandTeal,
+                  ),
+                )
+              : null,
         ),
+        _SettingsFeedback(busy: false, error: _error, onRetry: _load),
         EunoraProfileCard(
           color: EunoraTokens.purple50,
           child: Row(
             children: [
-              _AssetIcon(
-                path: _notificationIcon,
-                background: Colors.white,
-              ),
+              _AssetIcon(path: _notificationIcon, background: Colors.white),
               const SizedBox(width: 12),
               const Expanded(
                 child: Column(
@@ -389,7 +376,8 @@ class _EunoraInterventionsPageState extends State<EunoraInterventionsPage> {
                               child: Text(
                                 !_ready
                                     ? 'Consultando'
-                                    : _areas[_category]?.$1 ?? 'Sin seleccionar',
+                                    : _areas[_category]?.$1 ??
+                                          'Sin seleccionar',
                                 style: EunoraTypography.secondaryStyle.copyWith(
                                   color: _appearance(_category).$3,
                                   fontWeight: FontWeight.w600,
@@ -497,9 +485,7 @@ class _EunoraInterventionsPageState extends State<EunoraInterventionsPage> {
                     borderRadius: BorderRadius.circular(12),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(12),
-                      onTap: _editable
-                          ? () => _setFrequency(option.$2)
-                          : null,
+                      onTap: _editable ? () => _setFrequency(option.$2) : null,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
@@ -559,7 +545,8 @@ class _EunoraInterventionsPageState extends State<EunoraInterventionsPage> {
         const SizedBox(height: 16),
         const EunoraProfileInfoCard(
           iconPath: _alertIcon,
-          text: 'La frecuencia es un máximo. Los avisos respetan tus permisos '
+          text:
+              'La frecuencia es un máximo. Los avisos respetan tus permisos '
               'y el horario sin sugerencias de Notificaciones.',
           color: EunoraTokens.purple50,
           borderColor: EunoraTokens.purple300,

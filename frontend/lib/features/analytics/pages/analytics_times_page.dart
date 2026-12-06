@@ -25,6 +25,7 @@ class EunoraAnalyticsTimesPage extends StatefulWidget {
     required this.isDemo,
     required this.onTabSelected,
     this.onSelectSection,
+    this.onBack,
     this.historyRepository,
     this.usageCapture,
     this.progressRepository,
@@ -32,6 +33,7 @@ class EunoraAnalyticsTimesPage extends StatefulWidget {
   });
 
   final ValueChanged<String>? onSelectSection;
+  final VoidCallback? onBack;
   final AnalyticsHistoryRepository? historyRepository;
   final UsageCaptureController? usageCapture;
   final ProgressRepository? progressRepository;
@@ -175,7 +177,9 @@ class _EunoraAnalyticsTimesPageState extends State<EunoraAnalyticsTimesPage> {
                       keyPrefix: 'times_tab',
                       backKey: const ValueKey('times_back'),
                       backIconAsset: 'assets/icons/actions/back.png',
-                      onBack: () => Navigator.of(context).maybePop(),
+                      onBack:
+                          widget.onBack ??
+                          () => Navigator.of(context).maybePop(),
                       onSelectTab: (tab) {
                         if (tab == 'Resumen') {
                           if (widget.onSelectSection != null) {

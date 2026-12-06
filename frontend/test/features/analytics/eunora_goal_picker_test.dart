@@ -52,7 +52,8 @@ void main() {
     }
 
     await open();
-    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.byKey(const ValueKey('eunora_selection_page')), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
     final selected = find.byKey(const ValueKey('goal_picker_z'));
     expect(
       find.descendant(of: selected, matching: find.byIcon(Icons.check_circle)),

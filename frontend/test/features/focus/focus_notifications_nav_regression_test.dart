@@ -99,7 +99,8 @@ void main() {
         tester.getTopLeft(notification).dy - originalNotificationY,
         greaterThan(0),
       );
-      expect(tester.getTopLeft(start).dy - originalStartY, greaterThan(0));
+      expect(tester.getTopLeft(start).dy, closeTo(originalStartY, .1));
+      expect(start.hitTestable(), findsOneWidget);
       expect(
         tester.getBottomLeft(notification).dy,
         lessThan(tester.getTopLeft(find.text('Tareas de tu objetivo')).dy),
@@ -141,10 +142,13 @@ void main() {
         tester.getBottomLeft(notification).dy,
         lessThan(tester.getTopLeft(tasks).dy),
       );
+      final viewport = find.byKey(const ValueKey('focus_intrinsic_scroll'));
       expect(
-        tester.getBottomLeft(tasks).dy,
-        lessThan(tester.getTopLeft(message).dy),
+        tester.getBottomLeft(viewport).dy,
+        lessThanOrEqualTo(tester.getTopLeft(message).dy),
       );
+      expect(message.hitTestable(), findsOneWidget);
+      expect(start.hitTestable(), findsOneWidget);
       expect(
         tester.getBottomLeft(message).dy,
         lessThan(tester.getTopLeft(start).dy),

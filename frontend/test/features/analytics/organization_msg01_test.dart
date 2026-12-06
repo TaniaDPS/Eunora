@@ -70,7 +70,10 @@ void main() {
       );
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tapKey('goal_message_field');
-      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('eunora_selection_page')),
+        findsOneWidget,
+      );
       expect(find.text('Mensajes activos'), findsOneWidget);
       expect(find.text('Mensajes inactivos'), findsOneWidget);
       await tapKey('goal_support_one');
@@ -161,7 +164,13 @@ void main() {
         tester.state<ScrollableState>(listScrollable).position.maxScrollExtent,
         closeTo(0, 1),
       );
-      expect(tester.getSize(find.byType(BottomSheet)).height, lessThan(500));
+      expect(
+        tester
+            .getSize(find.byKey(const ValueKey('eunora_selection_page')))
+            .height,
+        closeTo(800 * .86, 2),
+      );
+      expect(find.byType(BottomSheet), findsNothing);
       await tester.tap(find.byTooltip('Cerrar'));
       await tester.pumpAndSettle();
       final footer = find.byKey(const ValueKey('goal_save'));

@@ -33,16 +33,32 @@ extension _AnalyticsPageWidgets on _EunoraAnalyticsPageState {
             _hero(summary.isDemo),
             const SizedBox(height: 8),
             _metrics(summary),
-            if (summary.patterns.isNotEmpty) ...[
-              SizedBox(height: compact ? 12 : 14),
-              _patternsHeading(),
-              SizedBox(height: compact ? 8 : 9),
+            const SizedBox(height: 18),
+            _patternsHeading(),
+            const SizedBox(height: 8),
+            if (summary.patterns.isEmpty)
+              Container(
+                key: const ValueKey('analytics_patterns_empty'),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  border: Border.all(color: _EunoraAnalyticsPageState._border),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Text(
+                  'Aún no hay datos suficientes para identificar patrones.',
+                  style: _style(
+                    10,
+                    FontWeight.w400,
+                    color: _EunoraAnalyticsPageState._muted,
+                  ),
+                ),
+              )
+            else
               for (var i = 0; i < summary.patterns.length; i++) ...[
                 _patternCard(summary.patterns[i]),
-                if (i != summary.patterns.length - 1)
-                  SizedBox(height: compact ? 8 : 10),
+                if (i != summary.patterns.length - 1) const SizedBox(height: 8),
               ],
-            ],
             if (summary.usageChange != null ||
                 summary.focusChange != null ||
                 summary.bestDay != null) ...[
@@ -101,44 +117,63 @@ extension _AnalyticsPageWidgets on _EunoraAnalyticsPageState {
     ),
   );
 
-  Widget _metrics(AnalyticsSummary data) => IntrinsicHeight(
-    child: Row(
+  Widget _metrics(AnalyticsSummary data) {
+    final cards = [
+      _metricCard(
+        icon: 'assets/icons/features/goal.png',
+        tone: const Color(0xFFFFF0D4),
+        value: '${data.goalsThisWeek ?? '—'}',
+        label: 'Objetivos cumplidos',
+        detail: '',
+        valueFontSize: 24,
+      ),
+      _metricCard(
+        icon: 'assets/icons/features/clock.png',
+        tone: const Color(0xFFE7F0FC),
+        value: data.focusTotal ?? '—',
+        label: 'Tiempo de enfoque',
+        detail: data.focusThisWeek?.startsWith('Parcial:') == true
+            ? 'Registro parcial'
+            : '',
+        valueFontSize: 24,
+      ),
+      _metricCard(
+        icon: 'assets/icons/decorative/lotus.png',
+        tone: const Color(0xFFDDF4ED),
+        value: '${data.pausesCompleted ?? '—'}',
+        label: 'Pausas realizadas',
+        detail: '',
+        valueFontSize: 24,
+      ),
+      _metricCard(
+        icon: 'assets/icons/features/intervention.png',
+        tone: const Color(0xFFEEE8FF),
+        value: '${data.interventionsResponded ?? '—'}',
+        label: data.interventionsResponded == 1
+            ? 'Intervención respondida'
+            : 'Intervenciones respondidas',
+        detail: '',
+        valueFontSize: 24,
+      ),
+    ];
+    return Column(
       children: [
-        Expanded(
-          child: _metricCard(
-            icon: 'assets/icons/features/goal.png',
-            tone: const Color(0xFFFFF0D4),
-            value: '${data.goalsCompleted ?? '—'}',
-            label: 'Objetivos cumplidos',
-            detail: '${data.goalsThisWeek ?? '—'} esta semana',
-            valueFontSize: 24,
+        for (var i = 0; i < cards.length; i += 2) ...[
+          if (i > 0) const SizedBox(height: 10),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: cards[i]),
+                const SizedBox(width: 10),
+                Expanded(child: cards[i + 1]),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _metricCard(
-            icon: 'assets/icons/features/clock.png',
-            tone: const Color(0xFFE7F0FC),
-            value: data.focusTotal ?? '—',
-            label: 'Tiempo de enfoque',
-            detail: data.focusThisWeek ?? '—',
-            valueFontSize: 16,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _metricCard(
-            icon: 'assets/icons/decorative/lotus.png',
-            tone: const Color(0xFFEEE8FF),
-            value: data.wellbeingStatus ?? '—',
-            label: data.isDemo ? 'Bienestar general' : 'Último registro',
-            detail: data.wellbeingDetail ?? '—',
-            valueFontSize: 15,
-          ),
-        ),
+        ],
       ],
-    ),
-  );
+    );
+  }
 
   Widget _metricCard({
     required String icon,
@@ -148,8 +183,8 @@ extension _AnalyticsPageWidgets on _EunoraAnalyticsPageState {
     required String detail,
     required double valueFontSize,
   }) => Container(
-    constraints: const BoxConstraints(minHeight: 125),
-    padding: const EdgeInsets.fromLTRB(6, 5, 5, 7),
+    constraints: const BoxConstraints(minHeight: 108),
+    padding: const EdgeInsets.fromLTRB(12, 9, 10, 10),
     decoration: BoxDecoration(
       color: Colors.white,
       border: Border.all(color: _EunoraAnalyticsPageState._border),
@@ -174,7 +209,11 @@ extension _AnalyticsPageWidgets on _EunoraAnalyticsPageState {
 
               'assets/icons/features/clock.png' => const Color(0xFF456EAB),
 
-              'assets/icons/decorative/lotus.png' => const Color(0xFF574B96),
+              'assets/icons/decorative/lotus.png' => const Color(0xFF176B66),
+
+              'assets/icons/features/intervention.png' => const Color(
+                0xFF574B96,
+              ),
 
               _ => _EunoraAnalyticsPageState._teal,
             },
@@ -187,45 +226,49 @@ extension _AnalyticsPageWidgets on _EunoraAnalyticsPageState {
           value,
           maxLines: 3,
           softWrap: true,
-          style: _style(valueFontSize, FontWeight.w600, color: Colors.black),
+          style: _style(valueFontSize, FontWeight.w600),
         ),
         Text(label, style: _style(10, FontWeight.w500)),
-        const SizedBox(height: 2),
-        Text(
-          detail,
-          style: _style(
-            9,
-            FontWeight.w400,
-            color: _EunoraAnalyticsPageState._muted,
+        if (detail.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Text(
+            detail,
+            style: _style(
+              9,
+              FontWeight.w400,
+              color: _EunoraAnalyticsPageState._muted,
+            ),
           ),
-        ),
+        ],
       ],
     ),
   );
 
+  void _openPatterns() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => EunoraAnalyticsPatternsPage(
+          repository: _wellbeingRepository,
+          summaryPatterns: _summary?.isDemo == false
+              ? _summary?.patterns
+              : null,
+          onTabSelected: (index) {
+            Navigator.of(context).popUntil((route) => route.isFirst);
+            widget.onTabSelected(index);
+          },
+        ),
+      ),
+    );
+  }
+
   Widget _patternsHeading() => Row(
     children: [
       Expanded(
-        child: Text(
-          'Patrones que te ayudan',
-          style: _style(14, FontWeight.w600),
-        ),
+        child: Text('Patrones relevantes', style: _style(14, FontWeight.w600)),
       ),
       TextButton(
         key: const ValueKey('analytics_patterns_all'),
-        onPressed: () {
-          Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => EunoraAnalyticsPatternsPage(
-                repository: _wellbeingRepository,
-                onTabSelected: (index) {
-                  Navigator.of(context).popUntil((route) => route.isFirst);
-                  widget.onTabSelected(index);
-                },
-              ),
-            ),
-          );
-        },
+        onPressed: _openPatterns,
         style: TextButton.styleFrom(
           foregroundColor: _EunoraAnalyticsPageState._teal,
           minimumSize: const Size(58, 30),
@@ -233,7 +276,7 @@ extension _AnalyticsPageWidgets on _EunoraAnalyticsPageState {
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ),
         child: Text(
-          'Ver todos',
+          'Ver patrones',
           style: _style(
             10,
             FontWeight.w500,
@@ -244,66 +287,89 @@ extension _AnalyticsPageWidgets on _EunoraAnalyticsPageState {
     ],
   );
 
-  Widget _patternCard(AnalyticsPattern pattern) => Container(
-    key: ValueKey('analytics_pattern_${pattern.id}'),
-    constraints: const BoxConstraints(minHeight: 56),
-    padding: const EdgeInsets.fromLTRB(12, 7, 12, 7),
-    decoration: BoxDecoration(
-      color: Colors.white,
+  Widget _patternCard(AnalyticsPattern pattern) => Material(
+    color: Colors.transparent,
+    child: InkWell(
       borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: _EunoraAnalyticsPageState._border),
-    ),
-    child: Row(
-      children: [
-        // El círculo pastel pertenece a Flutter. El PNG contiene SOLO el
-        // símbolo original de Figma (fondo alfa/transparente).
-        Container(
-          width: 38,
-          height: 38,
-          decoration: BoxDecoration(
-            color: switch (pattern.id) {
-              'best-focus-hours' => const Color(0xFFFFF0D4),
-              'rest' => const Color(0xFFE7F0FC),
-              'mood' => const Color(0xFFFCEAF5),
-              _ => const Color(0xFFF0FBF8),
-            },
-            shape: BoxShape.circle,
-          ),
-          alignment: Alignment.center,
-          child: Image.asset(
-            pattern.iconAsset,
-            key: ValueKey('analytics_pattern_icon_${pattern.id}'),
-            width: 22,
-            height: 22,
-            fit: BoxFit.contain,
-            errorBuilder: (_, _, _) => const Icon(
-              Icons.broken_image_outlined,
-              size: 20,
-              color: _EunoraAnalyticsPageState._muted,
+      onTap: () => showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(pattern.title),
+          content: Text(pattern.description),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Entendido'),
             ),
-          ),
+          ],
         ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(pattern.title, style: _style(11, FontWeight.w600)),
-              const SizedBox(height: 2),
-              Text(
-                pattern.description,
-                style: _style(
-                  9,
-                  FontWeight.w400,
+      ),
+      child: Container(
+        key: ValueKey('analytics_pattern_${pattern.id}'),
+        constraints: const BoxConstraints(minHeight: 56),
+        padding: const EdgeInsets.fromLTRB(12, 7, 12, 7),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: _EunoraAnalyticsPageState._border),
+        ),
+        child: Row(
+          children: [
+            // El círculo pastel pertenece a Flutter. El PNG contiene SOLO el
+            // símbolo original de Figma (fondo alfa/transparente).
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: switch (pattern.id) {
+                  'best-focus-hours' => const Color(0xFFFFF0D4),
+                  'rest' => const Color(0xFFE7F0FC),
+                  'mood' => const Color(0xFFFCEAF5),
+                  _ => const Color(0xFFF0FBF8),
+                },
+                shape: BoxShape.circle,
+              ),
+              alignment: Alignment.center,
+              child: Image.asset(
+                pattern.iconAsset,
+                key: ValueKey('analytics_pattern_icon_${pattern.id}'),
+                width: 22,
+                height: 22,
+                fit: BoxFit.contain,
+                errorBuilder: (_, _, _) => const Icon(
+                  Icons.broken_image_outlined,
+                  size: 20,
                   color: _EunoraAnalyticsPageState._muted,
                 ),
-                softWrap: true,
               ),
-            ],
-          ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(pattern.title, style: _style(11, FontWeight.w600)),
+                  const SizedBox(height: 2),
+                  Text(
+                    pattern.description,
+                    style: _style(
+                      9,
+                      FontWeight.w400,
+                      color: _EunoraAnalyticsPageState._muted,
+                    ),
+                    softWrap: true,
+                  ),
+                ],
+              ),
+            ),
+            const Icon(
+              Icons.chevron_right,
+              color: _EunoraAnalyticsPageState._teal,
+            ),
+          ],
         ),
-      ],
+      ),
     ),
   );
 
@@ -346,7 +412,7 @@ extension _AnalyticsPageWidgets on _EunoraAnalyticsPageState {
             Expanded(
               child: _comparisonValue(
                 data.focusChange ?? '—',
-                'Tiempo de enfoque',
+                'Variación de enfoque',
               ),
             ),
             const SizedBox(width: 5),

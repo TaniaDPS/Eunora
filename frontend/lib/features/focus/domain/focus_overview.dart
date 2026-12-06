@@ -13,10 +13,14 @@ class FocusOverview {
   final int? completedGoals;
   final int? totalGoals;
 
+  /// Tasks remain available as goal context, never as independent choices.
+  List<AgendaActivity> get selectableActivities =>
+      eligibleActivities.where((activity) => activity.taskId == null).toList();
+
   /// La prioridad viene del repositorio; nunca se recomienda un elemento
   /// completado, sin identificador o sin un título disponible.
   AgendaActivity? get suggestedActivity {
-    for (final activity in eligibleActivities) {
+    for (final activity in selectableActivities) {
       if (!activity.completed &&
           activity.id.trim().isNotEmpty &&
           activity.title.trim().isNotEmpty) {

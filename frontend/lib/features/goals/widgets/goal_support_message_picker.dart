@@ -2,15 +2,32 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/eunora_tokens.dart';
 import '../../../core/theme/eunora_typography.dart';
+import '../../../shared/widgets/eunora_selection_page.dart';
 import '../../messages_interventions/domain/messages_interventions.dart';
 
-/// A null message explicitly clears the selection; dismissing the sheet returns
+/// A null message explicitly clears the selection; dismissing the page returns
 /// a null choice instead and leaves the existing selection untouched.
 class GoalSupportMessageChoice {
   const GoalSupportMessageChoice(this.message, {this.custom = false});
   final bool custom;
   final EunoraMessage? message;
 }
+
+Future<GoalSupportMessageChoice?> showGoalSupportMessagePicker({
+  required BuildContext context,
+  required MessagesInterventionsRepository? repository,
+  String? selectedId,
+  String? selectedText,
+  bool allowCustom = false,
+}) => showEunoraSelectionPage<GoalSupportMessageChoice>(
+  context: context,
+  builder: (_) => GoalSupportMessagePicker(
+    repository: repository,
+    selectedId: selectedId,
+    selectedText: selectedText,
+    allowCustom: allowCustom,
+  ),
+);
 
 class GoalSupportHeart extends StatelessWidget {
   const GoalSupportHeart({super.key, this.radius = 23});
@@ -78,126 +95,107 @@ class _GoalSupportMessagePickerState extends State<GoalSupportMessagePicker> {
       Navigator.pop(context, GoalSupportMessageChoice(message));
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    top: false,
-    child: LayoutBuilder(
-      builder: (context, constraints) => ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: constraints.maxHeight * .90,
-          maxWidth: 440,
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            IconButton(
+              tooltip: 'Cerrar',
+              onPressed: () => Navigator.pop(context),
+              icon: const Icon(Icons.arrow_back, color: EunoraTokens.ink),
+            ),
+            Expanded(
+              child: Text(
+                'Elige un mensaje de apoyo',
+                style: EunoraTypography.pageTitleStyle,
+              ),
+            ),
+          ],
         ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Elige un mensaje de apoyo',
-                      style: EunoraTypography.pageTitleStyle,
+        Text(
+          'Selecciona una frase de tus mensajes personales.',
+          style: EunoraTypography.secondaryStyle,
+        ),
+        const SizedBox(height: 8),
+        Expanded(
+          child: FutureBuilder<List<EunoraMessage>>(
+            future: _messages,
+            builder: (context, snapshot) => ListView(
+              key: const ValueKey('goal_support_message_list'),
+              primary: false,
+              physics: const ClampingScrollPhysics(),
+              children: [
+                _option(null, selected: widget.selectedText == null),
+                const SizedBox(height: 4),
+                if (widget.allowCustom)
+                  TextButton.icon(
+                    onPressed: () => Navigator.pop(
+                      context,
+                      const GoalSupportMessageChoice(null, custom: true),
                     ),
+                    icon: const Icon(Icons.edit_outlined),
+                    label: const Text('Escribir un mensaje para esta sesión'),
                   ),
-                  IconButton(
-                    tooltip: 'Cerrar',
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close, color: EunoraTokens.ink),
+                if (snapshot.connectionState != ConnectionState.done)
+                  const Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (snapshot.hasError) ...[
+                  const Text('No pudimos cargar tus mensajes.'),
+                  TextButton(
+                    onPressed: () {
+                      final messages = _load();
+                      setState(() {
+                        _messages = messages;
+                      });
+                    },
+                    child: const Text('Reintentar'),
                   ),
-                ],
-              ),
-              Text(
-                'Selecciona una frase de tus mensajes personales.',
-                style: EunoraTypography.secondaryStyle,
-              ),
-              const SizedBox(height: 8),
-              Flexible(
-                child: FutureBuilder<List<EunoraMessage>>(
-                  future: _messages,
-                  builder: (context, snapshot) => ListView(
-                    key: const ValueKey('goal_support_message_list'),
-                    shrinkWrap: true,
-                    primary: false,
-                    physics: const ClampingScrollPhysics(),
-                    children: [
-                      _option(null, selected: widget.selectedText == null),
-                      const SizedBox(height: 4),
-                      if (widget.allowCustom)
-                        TextButton.icon(
-                          onPressed: () => Navigator.pop(
-                            context,
-                            const GoalSupportMessageChoice(null, custom: true),
-                          ),
-                          icon: const Icon(Icons.edit_outlined),
-                          label: const Text(
-                            'Escribir un mensaje para esta sesión',
+                ] else ...[
+                  if (widget.selectedText != null &&
+                      !snapshot.data!.any(_selected))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Text(
+                        'El mensaje de apoyo actual ya no está en tu lista. Puedes mantenerlo, elegir otro o quitarlo.',
+                        style: EunoraTypography.secondaryStyle,
+                      ),
+                    ),
+                  if (snapshot.data!.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Text(
+                        'Aún no tienes mensajes personales. Puedes crearlos en Mis mensajes.',
+                        style: EunoraTypography.secondaryStyle,
+                      ),
+                    )
+                  else
+                    for (final active in [true, false])
+                      if (snapshot.data!.any((m) => m.active == active)) ...[
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(0, 6, 0, 4),
+                          child: Text(
+                            active ? 'Mensajes activos' : 'Mensajes inactivos',
+                            style: EunoraTypography.sectionTitleStyle,
                           ),
                         ),
-                      if (snapshot.connectionState != ConnectionState.done)
-                        const Padding(
-                          padding: EdgeInsets.all(24),
-                          child: Center(child: CircularProgressIndicator()),
-                        )
-                      else if (snapshot.hasError) ...[
-                        const Text('No pudimos cargar tus mensajes.'),
-                        TextButton(
-                          onPressed: () {
-                            final messages = _load();
-                            setState(() {
-                              _messages = messages;
-                            });
-                          },
-                          child: const Text('Reintentar'),
-                        ),
-                      ] else ...[
-                        if (widget.selectedText != null &&
-                            !snapshot.data!.any(_selected))
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: Text(
-                              'El mensaje de apoyo actual ya no está en tu lista. Puedes mantenerlo, elegir otro o quitarlo.',
-                              style: EunoraTypography.secondaryStyle,
-                            ),
-                          ),
-                        if (snapshot.data!.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            child: Text(
-                              'Aún no tienes mensajes personales. Puedes crearlos en Mis mensajes.',
-                              style: EunoraTypography.secondaryStyle,
-                            ),
-                          )
-                        else
-                          for (final active in [true, false])
-                            if (snapshot.data!.any(
-                              (m) => m.active == active,
-                            )) ...[
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(0, 6, 0, 4),
-                                child: Text(
-                                  active
-                                      ? 'Mensajes activos'
-                                      : 'Mensajes inactivos',
-                                  style: EunoraTypography.sectionTitleStyle,
-                                ),
-                              ),
-                              for (final message in snapshot.data!.where(
-                                (m) => m.active == active,
-                              )) ...[
-                                _option(message, selected: _selected(message)),
-                                const SizedBox(height: 4),
-                              ],
-                            ],
+                        for (final message in snapshot.data!.where(
+                          (m) => m.active == active,
+                        )) ...[
+                          _option(message, selected: _selected(message)),
+                          const SizedBox(height: 4),
+                        ],
                       ],
-                    ],
-                  ),
-                ),
-              ),
-            ],
+                ],
+              ],
+            ),
           ),
         ),
-      ),
+      ],
     ),
   );
 

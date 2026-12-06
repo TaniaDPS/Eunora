@@ -12,7 +12,6 @@ class FocusPreparation {
     this.personalMessage,
     this.contextMessage,
     this.suggestionSource,
-    this.preferQuietNotifications = false,
     this.goalId,
   }) : steps = List.unmodifiable(steps);
 
@@ -25,9 +24,6 @@ class FocusPreparation {
   final String? personalMessage;
   final String? contextMessage;
   final String? suggestionSource;
-
-  /// Preferencia local: NO cambia el modo No molestar de Android.
-  final bool preferQuietNotifications;
 
   bool get isFreeFocus => activity == null;
   String get title => activity?.title ?? 'Enfoque libre';

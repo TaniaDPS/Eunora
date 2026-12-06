@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
-import '../../../core/theme/eunora_typography.dart';
 import '../../../core/api/api_focus_sessions.dart';
 import '../../../core/api/focus_sync_notice.dart';
 
@@ -10,12 +10,12 @@ import '../widgets/focus_task_list.dart';
 import '../widgets/focus_current_task_row.dart';
 import '../widgets/focus_activity_task_section.dart';
 import '../widgets/focus_canvas_viewport.dart';
-import '../widgets/focus_ring_painter.dart';
+import '../widgets/focus_session_layout.dart';
 import '../controllers/focus_timer_controller.dart';
 
 part '../widgets/focus_break_page_widgets.dart';
 
-/// Decisión explícita al terminar o saltar el descanso.
+/// Transición automática o solicitada al terminar/saltar el descanso.
 /// La página que lo abrió decide qué navegación realizar después.
 enum FocusBreakResult { nextBlock, finish }
 
@@ -43,9 +43,6 @@ class EunoraFocusBreakPage extends StatefulWidget {
 
 class _EunoraFocusBreakPageState extends State<EunoraFocusBreakPage>
     with WidgetsBindingObserver {
-  static const _green = Color(0xFF176B66);
-  static const _ink = Color(0xFF102A31);
-  static const _secondary = Color(0xFF667980);
   static const _background = Color(0xFFF7FAF9);
 
   late final FocusTimerController _timer;
@@ -54,7 +51,12 @@ class _EunoraFocusBreakPageState extends State<EunoraFocusBreakPage>
   bool _closing = false;
   bool _confirmingFinish = false;
   bool _acting = false;
-  bool _settled = false;
+  bool _restRecorded = false;
+  bool _decisionAlerted = false;
+
+  bool get _awaitingDecision =>
+      widget.sessions?.awaitingNextBlockDecision == true ||
+      (widget.sessions == null && _timer.timeUp);
 
   @override
   void initState() {
@@ -87,14 +89,14 @@ class _EunoraFocusBreakPageState extends State<EunoraFocusBreakPage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _timer.removeListener(_onTick);
     _timer.dispose();
     super.dispose();
   }
 
-  // El descanso terminado permanece visible hasta que la persona decida.
-  // Nunca comenzar otro bloque automáticamente.
   Future<void> _resolveBreak(FocusBreakResult decision) async {
     if (_closing) return;
+    _recordLocalRest();
     if (decision == FocusBreakResult.finish &&
         widget.sessions != null &&
         !await _command(widget.sessions!.finish)) {
@@ -102,24 +104,75 @@ class _EunoraFocusBreakPageState extends State<EunoraFocusBreakPage>
     }
     if (!mounted) return;
     setState(() => _closing = true);
-    _timer.finish();
+    if (decision == FocusBreakResult.finish) _timer.finish();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) Navigator.of(context).pop(decision);
     });
   }
 
-  void _nextBlock() => _resolveBreak(FocusBreakResult.nextBlock);
+  void _skipBreak() => _resolveBreak(FocusBreakResult.finish);
+
+  Future<void> _continueWithNextBlock() async {
+    if (widget.sessions != null) {
+      if (!await _command(() => widget.sessions!.event('resume'))) return;
+    }
+    if (!mounted) return;
+    _resolveBreak(FocusBreakResult.nextBlock);
+  }
 
   void _showSummary() => _resolveBreak(FocusBreakResult.finish);
 
+  void _recordLocalRest() {
+    if (_restRecorded || widget.sessions != null) return;
+    _restRecorded = true;
+    _progress.recordRest(_timer.elapsed);
+  }
+
+  Future<void> _announceDecision() async {
+    if (_decisionAlerted) return;
+    _decisionAlerted = true;
+    await HapticFeedback.lightImpact();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Tu descanso terminó. Puedes iniciar otro bloque o terminar por hoy.',
+        ),
+        duration: Duration(seconds: 2),
+      ),
+    );
+  }
+
   void _onTick() {
-    if (widget.sessions != null &&
-        _timer.timeUp &&
-        !_settled &&
-        !_acting &&
-        !widget.sessions!.busy) {
-      _settled = true;
-      _command(widget.sessions!.settleDeadline);
+    if (!mounted || _closing || _acting || _confirmingFinish) return;
+    final sessions = widget.sessions;
+    if (sessions == null) {
+      if (_timer.timeUp) {
+        _recordLocalRest();
+        _announceDecision();
+        setState(() {});
+      }
+      return;
+    }
+    if (sessions.busy || sessions.blocked) return;
+    if (sessions.ended) {
+      _resolveBreak(FocusBreakResult.finish);
+    } else if (sessions.awaitingNextBlockDecision) {
+      _announceDecision();
+      setState(() {});
+    } else if (!sessions.inRest) {
+      // A choice made in the notification resumes the same focus session.
+      _resolveBreak(FocusBreakResult.nextBlock);
+    } else if (_timer.timeUp) {
+      _completeRest();
+    }
+  }
+
+  Future<void> _completeRest() async {
+    if (await _command(widget.sessions!.settleDeadline) &&
+        mounted &&
+        !widget.sessions!.inRest) {
+      _onTick();
     }
   }
 
@@ -254,7 +307,7 @@ class _EunoraFocusBreakPageState extends State<EunoraFocusBreakPage>
             onPopInvokedWithResult: (didPop, _) {
               if (!didPop && !_closing) _finishDay();
             },
-            child: FocusIntrinsicCanvasViewport(child: _canvas()),
+            child: _canvas(),
           ),
         ),
       ],

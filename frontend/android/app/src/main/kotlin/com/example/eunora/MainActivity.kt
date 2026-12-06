@@ -169,13 +169,21 @@ class MainActivity : FlutterActivity() {
 
     internal fun handleFocusNotice(call: MethodCall, result: MethodChannel.Result) {
         val args = call.arguments as? Map<*, *> ?: emptyMap<Any, Any>()
-        fun reply(applied: Boolean) = result.success(mapOf("supported" to true, "applied" to applied))
+        fun reply(applied: Boolean) = result.success(mapOf("supported" to true, "applied" to applied,
+            "notifications_allowed" to LocalReminders(this).permitted()))
         try {
             when (call.method) {
                 "pending" -> reply(FocusOngoingService.markPending(args["owner"] as String))
+                "settings" -> {
+                    FocusOngoingService.settings(this, args["owner"] as String, args["enabled"] == true,
+                        args["zone"] as String, args["start"] as? String, args["end"] as? String)
+                    reply(true)
+                }
+                "journal" -> result.success(FocusOngoingService.journal(this, args["owner"] as String,
+                    args["session"] as String, args["action"] as? String))
                 "prepare", "sync" -> {
                     if (call.method == "sync" && args["active"] != true) {
-                        FocusOngoingService.stop(this)
+                        FocusOngoingService.stop(this, args["preserve_alert"] == true)
                         reply(true)
                         return
                     }
@@ -184,7 +192,14 @@ class MainActivity : FlutterActivity() {
                         .putExtra("end", (args["end"] as Number).toLong())
                         .putExtra("phase", args["phase"] as String)
                         .putExtra("paused", args["paused"] == true)
+                        .putExtra("awaiting_decision", args["awaiting_decision"] == true)
+                        .putExtra("interrupted", args["interrupted"] == true)
                         .putExtra("pending", call.method == "prepare")
+                        .putExtra("session", args["session"] as? String ?: "")
+                        .putExtra("focus_ms", (args["focus_ms"] as? Number)?.toLong() ?: 0L)
+                        .putExtra("rest_ms", (args["rest_ms"] as? Number)?.toLong() ?: 0L)
+                        .putExtra("remaining", (args["remaining"] as? Number)?.toLong() ?: 0L)
+                        .putStringArrayListExtra("ack", ArrayList((args["ack"] as? List<*>)?.filterIsInstance<String>() ?: emptyList()))
                     if (FocusOngoingService.updateIfRunning(intent)) {
                         reply(true)
                     } else if (resumed) {

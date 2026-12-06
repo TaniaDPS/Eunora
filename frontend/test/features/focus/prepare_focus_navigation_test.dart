@@ -61,7 +61,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Cambiar objetivo'));
     await tester.pumpAndSettle();
-    final sheet = find.byType(BottomSheet);
+    final sheet = find.byKey(const ValueKey('eunora_selection_page'));
     final meeting = find.descendant(
       of: sheet,
       matching: find.text('Reunión de equipo'),

@@ -127,6 +127,8 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('result_finish')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('nav_tab_1')));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Usar actividad'));
     await tester.pumpAndSettle();
     expect(find.text('3 pendientes · 1 completada'), findsOneWidget);

@@ -124,7 +124,7 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pump();
     await tester.pump();
-    expect(chosenTab, 1);
+    expect(chosenTab, 0);
   });
 
   testWidgets('Preparacion refresca tareas al cerrar una ruta de sesion', (

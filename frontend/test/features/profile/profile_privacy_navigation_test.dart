@@ -88,15 +88,14 @@ void main() {
     expect(find.byKey(const Key('prepare-profile-export')), findsNothing);
     expect(
       tester
-          .widget<ButtonStyleButton>(
-        find.byKey(const Key('delete-profile')),
-      )
+          .widget<ButtonStyleButton>(find.byKey(const Key('delete-profile')))
           .onPressed,
       isNull,
     );
 
-    final acknowledgment =
-    find.byKey(const Key('acknowledge-profile-deletion'));
+    final acknowledgment = find.byKey(
+      const Key('acknowledge-profile-deletion'),
+    );
 
     await tester.ensureVisible(acknowledgment);
     await tester.tap(acknowledgment);

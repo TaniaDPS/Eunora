@@ -94,7 +94,7 @@ void main() {
     await tester.pump();
     expect(find.text('Sesión finalizada'), findsOneWidget);
     expect(find.text('Trabajo proyecto'), findsOneWidget);
-    expect(find.text('60'), findsOneWidget);
+    expect(find.text('60 min'), findsOneWidget);
     expect(find.text('2'), findsOneWidget);
     expect(find.text('0 de 4 tareas'), findsOneWidget);
 
@@ -111,9 +111,43 @@ void main() {
     expect(find.text('1 de 4 tareas'), findsOneWidget);
   });
 
-  testWidgets('Botón Continuar ejecuta el callback de continuación', (
-    tester,
-  ) async {
+  testWidgets('El banner permanece encima del botón final', (tester) async {
+    viewport(tester);
+    final progress = example();
+    progress.recordFocusBlock(
+      elapsed: const Duration(minutes: 30),
+      completed: true,
+    );
+    progress.recordRest(const Duration(minutes: 10));
+    progress.toggleStep('p1');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EunoraFocusResultPage(progress: progress, onContinue: (_) {}),
+      ),
+    );
+    await tester.pump();
+    final banner = find.byKey(const ValueKey('result_encouragement_banner'));
+    final finish = find.byKey(const ValueKey('result_finish'));
+    expect(find.text('Tu progreso en este objetivo'), findsOneWidget);
+    expect(find.text('¿Qué lograste en esta sesión?'), findsOneWidget);
+    expect(find.byKey(const ValueKey('result_repeat')), findsNothing);
+    expect(tester.getSize(banner).height, greaterThanOrEqualTo(96));
+    expect(tester.getRect(banner).bottom, lessThan(tester.getRect(finish).top));
+    expect(
+      tester.getRect(finish).top - tester.getRect(banner).bottom,
+      lessThan(24),
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('result_content_scroll')),
+        matching: banner,
+      ),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Terminar por hoy ejecuta el callback de salida', (tester) async {
     viewport(tester);
     final progress = example();
     var continued = 0;
@@ -127,7 +161,7 @@ void main() {
     );
     await tester.pump();
 
-    final continueButton = find.byKey(const ValueKey('result_continue'));
+    final continueButton = find.byKey(const ValueKey('result_finish'));
     await tester.ensureVisible(continueButton);
     await tester.tap(continueButton);
     // La pantalla programa la continuación al finalizar el frame.
@@ -136,7 +170,7 @@ void main() {
     expect(continued, 1);
   });
 
-  testWidgets('Botón Terminar por hoy selecciona la pestaña Enfoque', (
+  testWidgets('Botón Terminar por hoy selecciona la pestaña Inicio', (
     tester,
   ) async {
     viewport(tester);
@@ -158,7 +192,7 @@ void main() {
     await tester.tap(finishButton);
     await tester.pump();
 
-    expect(destination, 1);
+    expect(destination, 0);
   });
 
   test('Las tareas pendientes aparecen antes que las realizadas', () {
@@ -189,68 +223,67 @@ void main() {
     ]);
   });
 
-  testWidgets(
-    'Al continuar desde el resumen vuelve a Preparar enfoque sin iniciar otro temporizador',
-    (tester) async {
-      viewport(tester);
-      final progress = example();
-      progress.recordFocusBlock(
-        elapsed: const Duration(minutes: 30),
-        completed: true,
-      );
+  testWidgets('La salida del resumen no inicia otro temporizador', (
+    tester,
+  ) async {
+    viewport(tester);
+    final progress = example();
+    progress.recordFocusBlock(
+      elapsed: const Duration(minutes: 30),
+      completed: true,
+    );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Builder(
-            builder: (homeContext) => Scaffold(
-              body: Center(
-                child: TextButton(
-                  key: const ValueKey('open_result'),
-                  onPressed: () {
-                    Navigator.of(homeContext).push<void>(
-                      MaterialPageRoute<void>(
-                        builder: (_) => EunoraFocusResultPage(
-                          progress: progress,
-                          onContinue: (resultContext) {
-                            // Simula el flujo real: cerrar Resultado y
-                            // regresar a la pantalla de preparación anterior.
-                            Navigator.of(resultContext).pop();
-                          },
-                        ),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (homeContext) => Scaffold(
+            body: Center(
+              child: TextButton(
+                key: const ValueKey('open_result'),
+                onPressed: () {
+                  Navigator.of(homeContext).push<void>(
+                    MaterialPageRoute<void>(
+                      builder: (_) => EunoraFocusResultPage(
+                        progress: progress,
+                        onContinue: (resultContext) {
+                          // Simula el flujo real: cerrar Resultado y
+                          // regresar a la pantalla de preparación anterior.
+                          Navigator.of(resultContext).pop();
+                        },
                       ),
-                    );
-                  },
-                  child: const Text('Preparar enfoque'),
-                ),
+                    ),
+                  );
+                },
+                child: const Text('Preparar enfoque'),
               ),
             ),
           ),
         ),
-      );
+      ),
+    );
 
-      await tester.tap(find.byKey(const ValueKey('open_result')));
-      await tester.pumpAndSettle();
-      expect(find.text('Sesión finalizada'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('open_result')));
+    await tester.pumpAndSettle();
+    expect(find.text('Sesión finalizada'), findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey('result_step_p1')));
-      await tester.pump();
-      await tester.tap(find.byKey(const ValueKey('result_step_p2')));
-      await tester.pump();
-      expect(find.text('2 de 4 tareas'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('result_step_p1')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('result_step_p2')));
+    await tester.pump();
+    expect(find.text('2 de 4 tareas'), findsOneWidget);
 
-      final continueButton = find.byKey(const ValueKey('result_continue'));
-      await tester.ensureVisible(continueButton);
-      await tester.tap(continueButton);
-      await tester.pump();
-      await tester.pumpAndSettle();
+    final continueButton = find.byKey(const ValueKey('result_finish'));
+    await tester.ensureVisible(continueButton);
+    await tester.tap(continueButton);
+    await tester.pump();
+    await tester.pumpAndSettle();
 
-      expect(find.text('Preparar enfoque'), findsOneWidget);
-      expect(find.text('Enfoque en curso'), findsNothing);
-      expect(find.byType(EunoraFocusTimerPage), findsNothing);
-      expect(progress.completedBlocks, 1);
-      expect(progress.focusMinutes, 30);
-    },
-  );
+    expect(find.text('Preparar enfoque'), findsOneWidget);
+    expect(find.text('Enfoque en curso'), findsNothing);
+    expect(find.byType(EunoraFocusTimerPage), findsNothing);
+    expect(progress.completedBlocks, 1);
+    expect(progress.focusMinutes, 30);
+  });
 
   testWidgets('Si todas las tareas están realizadas, el reloj lo informa', (
     tester,

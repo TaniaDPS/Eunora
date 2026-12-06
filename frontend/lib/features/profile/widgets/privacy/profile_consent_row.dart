@@ -45,7 +45,7 @@ class EunoraProfileConsentRow extends StatelessWidget {
     };
     final stale =
         (state['last_action'] == 'granted' || state['is_active'] == true) &&
-            state['is_current'] != true;
+        state['is_current'] != true;
     return EunoraProfileToggleRow(
       key: Key('consent-$type'),
       grouped: grouped,

@@ -31,10 +31,7 @@ class _EunoraNotificationsPageState extends State<EunoraNotificationsPage>
   int _generation = 0;
 
   bool get _editable =>
-      _ready &&
-          !_busy &&
-          widget.settings != null &&
-          widget.reminders != null;
+      _ready && !_busy && widget.settings != null && widget.reminders != null;
 
   Json get _daily => {
     'version': 1,
@@ -46,8 +43,7 @@ class _EunoraNotificationsPageState extends State<EunoraNotificationsPage>
   };
 
   bool get _quiet =>
-      _preferences['quiet_start'] != null &&
-          _preferences['quiet_end'] != null;
+      _preferences['quiet_start'] != null && _preferences['quiet_end'] != null;
 
   String _clock(Object? value, String fallback) {
     final text = value is String ? value : fallback;
@@ -56,15 +52,12 @@ class _EunoraNotificationsPageState extends State<EunoraNotificationsPage>
 
   TimeOfDay _time(String value) {
     final parts = value.split(':');
-    return TimeOfDay(
-      hour: int.parse(parts[0]),
-      minute: int.parse(parts[1]),
-    );
+    return TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1]));
   }
 
   String _encode(TimeOfDay value) =>
       '${value.hour.toString().padLeft(2, '0')}:'
-          '${value.minute.toString().padLeft(2, '0')}';
+      '${value.minute.toString().padLeft(2, '0')}';
 
   @override
   void initState() {
@@ -108,7 +101,8 @@ class _EunoraNotificationsPageState extends State<EunoraNotificationsPage>
     });
 
     try {
-      final access = await widget.reminders?.platform.status() ??
+      final access =
+          await widget.reminders?.platform.status() ??
           {'permission': 'unsupported'};
       if (!mounted || generation != _generation) return;
       setState(() => _access = access);
@@ -185,12 +179,9 @@ class _EunoraNotificationsPageState extends State<EunoraNotificationsPage>
   Future<void> _saveDaily(Json changes) => _commit(() async {
     final daily = {..._daily, ...changes};
 
-    if ((daily['habits_enabled'] == true ||
-        daily['goals_enabled'] == true) &&
+    if ((daily['habits_enabled'] == true || daily['goals_enabled'] == true) &&
         _preferences['notifications_enabled'] != true) {
-      await widget.settings!.updatePreferences({
-        'notifications_enabled': true,
-      });
+      await widget.settings!.updatePreferences({'notifications_enabled': true});
     }
 
     await widget.reminders!.saveChoices({
@@ -200,17 +191,13 @@ class _EunoraNotificationsPageState extends State<EunoraNotificationsPage>
     });
   });
 
-
-  Future<void> _toggleScheduled(String key, bool value) =>
-      _commit(() async {
-        await widget.reminders!.saveChoices({..._choices, key: value});
-        if (value && _preferences['notifications_enabled'] != true) {
-          await widget.settings!.updatePreferences({
-            'notifications_enabled': true,
-          });
-          await widget.reminders!.refresh();
-        }
-      });
+  Future<void> _toggleScheduled(String key, bool value) => _commit(() async {
+    await widget.reminders!.saveChoices({..._choices, key: value});
+    if (value && _preferences['notifications_enabled'] != true) {
+      await widget.settings!.updatePreferences({'notifications_enabled': true});
+      await widget.reminders!.refresh();
+    }
+  });
 
   Future<void> _openSettings() async {
     final open = widget.onOpenPermissions;
@@ -221,34 +208,38 @@ class _EunoraNotificationsPageState extends State<EunoraNotificationsPage>
   }
 
   Future<void> _chooseLead() async {
-    final selected = await showModalBottomSheet<int>(
+    final selected = await showEunoraSelectionPage<int>(
       context: context,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Text(
-                '¿Cuándo recordar la actividad?',
-                style: EunoraTypography.cardTitleStyle,
-              ),
+      builder: (sheetContext) => ListView(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: IconButton(
+              tooltip: 'Cerrar',
+              onPressed: () => Navigator.pop(sheetContext),
+              icon: const Icon(Icons.arrow_back, color: EunoraTokens.ink),
             ),
-            for (final minutes in [0, 5, 10, 15, 30, 60])
-              ListTile(
-                title: Text(
-                  minutes == 0
-                      ? 'Al comenzar'
-                      : '$minutes minutos antes',
-                ),
-                trailing: _choices['lead_minutes'] == minutes
-                    ? const Icon(Icons.check, color: EunoraTokens.brandTeal)
-                    : null,
-                onTap: () => Navigator.pop(sheetContext, minutes),
+          ),
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Text(
+              '¿Cuándo recordar la actividad?',
+              textAlign: TextAlign.center,
+              style: EunoraTypography.cardTitleStyle,
+            ),
+          ),
+          for (final minutes in [0, 5, 10, 15, 30, 60])
+            ListTile(
+              title: Text(
+                minutes == 0 ? 'Al comenzar' : '$minutes minutos antes',
               ),
-          ],
-        ),
+              trailing: _choices['lead_minutes'] == minutes
+                  ? const Icon(Icons.check, color: EunoraTokens.brandTeal)
+                  : null,
+              onTap: () => Navigator.pop(sheetContext, minutes),
+            ),
+        ],
       ),
     );
     if (selected != null && mounted) {
@@ -286,7 +277,9 @@ class _EunoraNotificationsPageState extends State<EunoraNotificationsPage>
 
     if (from == until) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Elige una hora de inicio y otra de término.')),
+        const SnackBar(
+          content: Text('Elige una hora de inicio y otra de término.'),
+        ),
       );
       return;
     }
@@ -397,13 +390,12 @@ class _EunoraNotificationsPageState extends State<EunoraNotificationsPage>
             onTap: _busy || widget.onOpenPermissions == null
                 ? null
                 : _openSettings,
-
           ),
           if (_access['permission'] == 'denied') ...[
             const SizedBox(height: 12),
             const Text(
               'Tus horarios se conservan. Para recibir avisos, '
-                  'permite las notificaciones en los ajustes del teléfono.',
+              'permite las notificaciones en los ajustes del teléfono.',
               style: EunoraTypography.secondaryStyle,
             ),
           ],
@@ -442,7 +434,7 @@ class _EunoraNotificationsPageState extends State<EunoraNotificationsPage>
             title: 'Horario sin sugerencias',
             subtitle: _quiet
                 ? '${_clock(_preferences['quiet_start'], '22:00')} – '
-                '${_clock(_preferences['quiet_end'], '08:00')}'
+                      '${_clock(_preferences['quiet_end'], '08:00')}'
                 : 'Desactivado · Toca para elegir el horario',
             icon: _moonIcon,
             value: _quiet,
@@ -451,7 +443,7 @@ class _EunoraNotificationsPageState extends State<EunoraNotificationsPage>
           ),
           const Text(
             'Durante este horario no recibirás sugerencias ni '
-                'intervenciones automáticas. Tus recordatorios seguirán activos.',
+            'intervenciones automáticas. Tus recordatorios seguirán activos.',
             style: EunoraTypography.secondaryStyle,
           ),
           if (widget.reminders?.error != null) ...[

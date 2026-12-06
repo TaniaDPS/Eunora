@@ -64,10 +64,7 @@ class _EunoraDataPageState extends State<EunoraDataPage> {
     await _load(refreshing: true);
   }
 
-  Future<void> _load({
-    Json? snapshot,
-    bool refreshing = false,
-  }) async {
+  Future<void> _load({Json? snapshot, bool refreshing = false}) async {
     final revision = ++_revision;
 
     setState(() {
@@ -83,7 +80,7 @@ class _EunoraDataPageState extends State<EunoraDataPage> {
 
       final result =
           snapshot ??
-              jsonDecode(await privacy.exportJson(includeLocalTexts: true)) as Json;
+          jsonDecode(await privacy.exportJson(includeLocalTexts: true)) as Json;
 
       final owner = await privacy.api.sessions.localProfileId();
 
@@ -104,9 +101,7 @@ class _EunoraDataPageState extends State<EunoraDataPage> {
     } catch (_) {
       if (mounted && revision == _revision) {
         setState(() {
-          _error = _snapshot == null
-              ? 'No pudimos consultar tus datos.'
-              : 'No pudimos actualizar. Se muestran los últimos datos consultados.';
+          _error = _snapshot == null ? 'No pudimos consultar tus datos.' : 'No pudimos actualizar. Se muestran los últimos datos consultados.';
         });
       }
     } finally {
@@ -118,7 +113,6 @@ class _EunoraDataPageState extends State<EunoraDataPage> {
       }
     }
   }
-
 
   List<Json> _rows(String name) =>
       (((_snapshot?['remote'] as Json?)?['data'] as Json?)?[name] as List? ??

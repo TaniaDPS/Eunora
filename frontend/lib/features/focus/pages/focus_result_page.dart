@@ -7,9 +7,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../../../core/api/api_focus_sessions.dart';
 import '../../../core/api/focus_sync_notice.dart';
 
-import '../../../shared/widgets/eunora_bottom_nav.dart';
 import '../domain/focus_session_progress.dart';
-import '../widgets/focus_canvas_viewport.dart';
 
 part '../widgets/focus_result_page_widgets.dart';
 
@@ -22,6 +20,7 @@ class EunoraFocusResultPage extends StatefulWidget {
     this.sessions,
     required this.onContinue,
     this.onTabSelected,
+    this.onPreparationRefresh,
   });
 
   final FocusSessionProgress progress;
@@ -30,6 +29,7 @@ class EunoraFocusResultPage extends StatefulWidget {
   /// Callback con el contexto ACTIVO de Resultado (no el del timer reemplazado).
   final ValueChanged<BuildContext> onContinue;
   final ValueChanged<int>? onTabSelected;
+  final VoidCallback? onPreparationRefresh;
 
   @override
   State<EunoraFocusResultPage> createState() => _EunoraFocusResultPageState();
@@ -43,19 +43,25 @@ class _EunoraFocusResultPageState extends State<EunoraFocusResultPage> {
   static const _border = Color(0xFFE4E9F0);
   static const _assets = 'assets/images/enfoque/';
   bool _leaving = false;
+  bool _dismissing = false;
+  late final String? _resultSessionId;
 
   @override
   void initState() {
     super.initState();
+    _resultSessionId = widget.sessions?.nativeSessionId;
     widget.sessions?.addListener(_refresh);
   }
 
   void _refresh() {
+    if (_leaving || _dismissing) return;
     final sessions = widget.sessions!;
+    if (sessions.nativeSessionId != _resultSessionId) return;
     widget.progress.restoreDuration(
       sessions.workElapsed,
       sessions.completedBlocks,
       known: sessions.timingKnown,
+      rest: sessions.totalRestElapsed,
     );
     if (mounted) setState(() {});
   }
@@ -67,8 +73,12 @@ class _EunoraFocusResultPageState extends State<EunoraFocusResultPage> {
   }
 
   Future<void> _selectTab(int tab) async {
-    if (_leaving) return;
-    if (!await _dismiss()) return;
+    if (_leaving || _dismissing) return;
+    setState(() => _dismissing = true);
+    if (!await _dismiss()) {
+      if (mounted) setState(() => _dismissing = false);
+      return;
+    }
     if (!mounted) return;
     // PopScope must rebuild with canPop=true BEFORE popUntil, otherwise
     // Navigator repeatedly tries to pop a route that vetoes the pop.
@@ -76,12 +86,17 @@ class _EunoraFocusResultPageState extends State<EunoraFocusResultPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final callback = widget.onTabSelected;
-      Navigator.of(context).popUntil((route) => route.isFirst);
-      callback?.call(tab);
+      if (callback != null) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+        callback(tab);
+      } else {
+        widget.onContinue(context);
+      }
     });
   }
 
   Future<void> _toggleStep(String id) async {
+    if (_leaving || _dismissing) return;
     if (widget.sessions == null) {
       setState(() => widget.progress.toggleStep(id));
       return;
@@ -101,7 +116,7 @@ class _EunoraFocusResultPageState extends State<EunoraFocusResultPage> {
 
   Future<bool> _dismiss() async {
     try {
-      await widget.sessions?.dismiss();
+      await widget.sessions?.dismiss(sessionId: _resultSessionId);
       return true;
     } catch (_) {
       if (mounted) {
@@ -115,23 +130,11 @@ class _EunoraFocusResultPageState extends State<EunoraFocusResultPage> {
     }
   }
 
-  Future<void> _continue() async {
-    if (_leaving) return;
-    if (!await _dismiss()) return;
-    if (!mounted) return;
-    // Habilitar la salida antes de volver a Preparar enfoque. PopScope debe
-    // reconstruirse antes de que Navigator ejecute el pop.
-    setState(() => _leaving = true);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) widget.onContinue(context);
-    });
-  }
-
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: _leaving,
     onPopInvokedWithResult: (didPop, _) {
-      if (!didPop) _selectTab(1);
+      if (!didPop) _selectTab(0);
     },
     child: Scaffold(
       backgroundColor: _bg,
@@ -178,19 +181,7 @@ class _EunoraFocusResultPageState extends State<EunoraFocusResultPage> {
               children: [
                 if (widget.sessions != null)
                   FocusSyncNotice(sessions: widget.sessions!),
-                Expanded(
-                  child: FocusCanvasViewport(
-                    designHeight: 744,
-                    child: _canvas(),
-                  ),
-                ),
-                SizedBox(
-                  height: 56,
-                  child: EunoraBottomNav(
-                    selectedIndex: 1,
-                    onDestinationSelected: _selectTab,
-                  ),
-                ),
+                Expanded(child: _canvas()),
               ],
             ),
           ),

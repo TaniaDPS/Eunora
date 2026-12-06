@@ -33,6 +33,8 @@ class ApiFocusSessions extends ChangeNotifier {
   Future<void> forgetLocalState() async {
     await _tail;
     _saved = null;
+    nativeNoticeActive = false;
+    notificationDenied = false;
     _owner = null;
     error = null;
     blocked = false;
@@ -45,6 +47,21 @@ class ApiFocusSessions extends ChangeNotifier {
   bool busy = false;
   bool _restoring = false;
   Future<void> Function()? beforeStartSync;
+  Future<Json> Function(String? action)? nativeClock;
+  bool nativeNoticeActive = false;
+  bool notificationDenied = false;
+  bool get interrupted => _saved?['interrupted'] == true;
+  String? get nativeSessionId => _session?['id'] as String?;
+  List<String> get nativeAckIds => [
+    for (final event in (_saved?['events'] as List? ?? []).cast<Json>())
+      if (event['client_event_id'] is String)
+        event['client_event_id'] as String,
+    for (final op in (_saved?['pending'] as List? ?? []).cast<Json>())
+      if (op['kind'] != 'start')
+        ((op['body'] as Json)['client_event_id'] ??
+                (op['body'] as Json)['client_finish_id'])
+            as String,
+  ];
 
   // Reading server state keeps confirmed work valid; writes suspend immediately.
   bool get suspendsUsageCapture => busy && !_restoring;
@@ -53,8 +70,27 @@ class ApiFocusSessions extends ChangeNotifier {
   bool get pending => _saved != null && (_saved!['pending'] as List).isNotEmpty;
   bool get ended => phase == 'ended';
   bool get inRest => phase == 'rest' || phase == 'paused_rest';
-  bool get recoverable =>
-      exists && (!ended || _saved!['dismissed'] != true || pending);
+  bool get awaitingNextBlockDecision {
+    if (phase != 'paused_work') return false;
+    final events = _timeline;
+    if (events.length < 2) return false;
+    final last = events[events.length - 1];
+    final previous = events[events.length - 2];
+    if (last['action'] != 'pause' || previous['action'] != 'end_rest')
+      return false;
+    final pausedAt = DateTime.parse(last['occurred_at'] as String);
+    final restEndedAt = DateTime.parse(previous['occurred_at'] as String);
+    return pausedAt.difference(restEndedAt).abs() <= const Duration(seconds: 1);
+  }
+
+  // Abandonment is a historical outcome, not a route to reopen.
+  bool get abandoned =>
+      ended &&
+      (_timeline.lastOrNull?['action'] == 'abandoned' ||
+          _session?['outcome'] == 'abandoned');
+  // Only used internally for offline access and journal protection.
+  // Finished summaries are never recoverable in the UI.
+  bool get hasPendingOrActiveJournal => exists && (pending || !ended);
   bool get timingKnown => _session?['timing_version'] == 'focus-v1';
   bool get startConfirmed => _session != null;
   String? get usageCaptureSessionId => _session?['id'] as String?;
@@ -135,6 +171,7 @@ class ApiFocusSessions extends ChangeNotifier {
       workElapsed -
       Duration(microseconds: _saved?['block_start_us'] as int? ?? 0);
   Duration get restElapsed => _elapsed('rest', lastBlock: true);
+  Duration get totalRestElapsed => _elapsed('rest');
   int get completedBlocks => _saved?['completed_blocks'] as int? ?? 0;
 
   Json? get reminder {
@@ -179,7 +216,12 @@ class ApiFocusSessions extends ChangeNotifier {
       );
     }
     return FocusSessionProgress(value, taskCompletionStore: tasks)
-      ..restoreDuration(workElapsed, completedBlocks, known: timingKnown);
+      ..restoreDuration(
+        workElapsed,
+        completedBlocks,
+        known: timingKnown,
+        rest: totalRestElapsed,
+      );
   }
 
   Future<void> _serial(
@@ -238,6 +280,7 @@ class ApiFocusSessions extends ChangeNotifier {
     }
     _saved = saved.isEmpty ? null : saved;
     try {
+      await _importNative();
       if (pending &&
           !startConfirmed &&
           _definitiveRejection(_saved!['start_rejection_status'] as int?)) {
@@ -323,13 +366,39 @@ class ApiFocusSessions extends ChangeNotifier {
     }
   }
 
-  Future<void> start(FocusSessionPlan value) => _serial(() async {
-    if (blocked || recoverable || pending) {
+  /// Explicit new focus: settle the previous cycle, close any unfinished
+  /// cycle as abandoned, and persist its history before allocating a new ID.
+  /// Keep all pending operations if the server cannot confirm them.
+  Future<void> startFresh(FocusSessionPlan value) =>
+      start(value, replaceFinished: true, closePrevious: true);
+
+  Future<void> start(
+    FocusSessionPlan value, {
+    bool replaceFinished = false,
+    bool closePrevious = false,
+  }) => _serial(() async {
+    if (exists &&
+        pending &&
+        !blocked &&
+        (closePrevious || (replaceFinished && ended))) {
+      await _sync();
+    }
+    if (closePrevious && exists && !ended && !pending && !blocked) {
+      // Import any native deadline or pause before closing the old cycle.
+      // A cycle waiting for the next block decision has completed its work/rest.
+      await _settleDeadline();
+      if (!ended && !blocked && !pending) {
+        await _finishCurrent(abandoned: !awaitingNextBlockDecision);
+      }
+    }
+    if (blocked || pending || (exists && !ended)) {
       throw const ApiException(
         409,
-        'Recupera la sesión anterior antes de iniciar otra.',
+        'No pudimos cerrar y sincronizar la sesión anterior. Sus datos se conservan. Revisa la conexión y reintenta.',
       );
     }
+    nativeNoticeActive = false;
+    notificationDenied = false;
     final body = <String, dynamic>{
       'client_focus_id': newClientId(),
       'category': switch (value.preparation.activity?.category) {
@@ -522,19 +591,25 @@ class ApiFocusSessions extends ChangeNotifier {
     var baseline = Duration.zero;
     var blocks = 0;
     var done = false;
-    final noRest = configuration.breakMinutes == 0;
     for (var i = 0; i < events.length; i++) {
       final action = events[i]['action'];
-      if (action == 'end_rest' || (noRest && action == 'resume' && done)) {
+      if (action == 'end_rest' ||
+          (action == 'resume' && events[i]['phase_after'] == 'work' && done)) {
         baseline = work;
         done = false;
       }
-      if (action == 'start_rest' ||
-          (noRest &&
-              action == 'pause' &&
+      if ((action == 'start_rest' && !done) ||
+          (action == 'pause' &&
               events[i]['phase_after'] == 'paused_work' &&
               !done &&
-              work - baseline >= configuration.focusDuration)) {
+              work - baseline >=
+                  configuration.focusDuration -
+                      const Duration(milliseconds: 1)) ||
+          ((action == 'completed' || action == 'abandoned') &&
+              !done &&
+              work - baseline >=
+                  configuration.focusDuration -
+                      const Duration(milliseconds: 1))) {
         blocks++;
         done = true;
       }
@@ -575,6 +650,7 @@ class ApiFocusSessions extends ChangeNotifier {
       'pending': <Json>[],
       ..._confirmedBlockState(events, plan),
     });
+    await nativeClock?.call('reset');
     blocked = false;
     error = null;
   });
@@ -592,7 +668,12 @@ class ApiFocusSessions extends ChangeNotifier {
     return time;
   }
 
-  Future<void> _event(String action, {DateTime? at, Json? changes}) async {
+  Future<void> _event(
+    String action, {
+    DateTime? at,
+    Json? changes,
+    String? id,
+  }) async {
     if (blocked || _session == null || ended) {
       throw const ApiException(409, 'Sincroniza la sesión antes de continuar.');
     }
@@ -617,7 +698,7 @@ class ApiFocusSessions extends ChangeNotifier {
           'kind': 'event',
           'phase_after': nextPhase,
           'body': {
-            'client_event_id': newClientId(),
+            'client_event_id': id ?? newClientId(),
             'action': action,
             'occurred_at': (at ?? _instant()).toUtc().toIso8601String(),
           },
@@ -626,85 +707,181 @@ class ApiFocusSessions extends ChangeNotifier {
     });
   }
 
+  /// Import the native outbox before touching the journal. UUIDs survive
+  /// process death and ambiguous API responses; never acknowledge unsaved data.
+  Future<bool> _importNative([String? action]) async {
+    if (!startConfirmed || nativeClock == null || !timingKnown || blocked)
+      return false;
+    final snapshot = await nativeClock!(action);
+    final known = nativeAckIds.toSet();
+    for (final raw in (snapshot['events'] as List? ?? const [])) {
+      final entry = Map<String, dynamic>.from(raw as Map);
+      final id = entry['id'] as String;
+      if (!known.add(id)) continue;
+      if (ended) break;
+      final action = entry['action'] as String;
+      final at = DateTime.fromMillisecondsSinceEpoch(
+        entry['at'] as int,
+        isUtc: true,
+      );
+      if (action == 'completed' || action == 'abandoned') {
+        await _queueFinish(action == 'abandoned', at, id);
+      } else {
+        await _clockEvent(action, at, id: id);
+      }
+    }
+    if (snapshot['interrupted'] == true && !interrupted) {
+      await _save({..._saved!, 'interrupted': true});
+    }
+    return snapshot['running'] == true;
+  }
+
+  Duration _workAt(DateTime at) {
+    final events = _timeline;
+    var total = Duration.zero;
+    for (var i = 0; i < events.length; i++) {
+      if (events[i]['phase_after'] != 'work') continue;
+      final start = DateTime.parse(events[i]['occurred_at'] as String);
+      final next = i + 1 < events.length
+          ? DateTime.parse(events[i + 1]['occurred_at'] as String)
+          : at;
+      final end = next.isBefore(at) ? next : at;
+      if (end.isAfter(start)) total += end.difference(start);
+    }
+    return total;
+  }
+
+  Future<void> _clockEvent(String action, DateTime at, {String? id}) async {
+    final work = _workAt(at);
+    final full =
+        work - Duration(microseconds: _saved?['block_start_us'] as int? ?? 0) >=
+        plan.focusDuration - const Duration(milliseconds: 1);
+    final done = _saved?['block_done'] == true;
+    await _event(
+      action,
+      at: at,
+      id: id,
+      changes: {
+        if (action == 'start_rest' ||
+            (action == 'pause' && phase == 'work' && full && !done)) ...{
+          'block_done': true,
+          'completed_blocks': completedBlocks + 1,
+        },
+        if (action == 'end_rest' ||
+            (action == 'resume' && phase == 'paused_work' && done)) ...{
+          'block_start_us': work.inMicroseconds,
+          'block_done': false,
+        },
+        if (action == 'resume') 'interrupted': false,
+      },
+    );
+  }
+
   Future<void> event(String action) => _serial(() async {
-    await _event(action);
+    if (blocked || !startConfirmed)
+      throw const ApiException(409, 'Sincroniza antes de continuar.');
+    if (!await _importNative(action) && !ended) {
+      await _settleLocalDeadlines();
+      if (!ended &&
+          ((action == 'pause' && ['work', 'rest'].contains(phase)) ||
+              (action == 'resume' && phase.startsWith('paused_')))) {
+        await _clockEvent(action, _instant());
+      }
+    }
     await _sync();
   });
 
-  Future<void> _settleDeadline() async {
-    if (!timingKnown || _session == null) return;
-    if (phase == 'work' &&
-        blockElapsed >= plan.focusDuration &&
-        _saved!['block_done'] != true) {
+  Future<void> _settleLocalDeadlines() async {
+    if (!timingKnown || _session == null || blocked) return;
+    // Record phase boundaries at the actual deadline. A completed rest
+    // waits for the user before starting another block.
+    if (phase == 'work' && blockElapsed >= plan.focusDuration) {
       final due = _instant().subtract(blockElapsed - plan.focusDuration);
-      await _event(
-        plan.breakMinutes == 0 ? 'pause' : 'start_rest',
-        at: due,
-        changes: {'block_done': true, 'completed_blocks': completedBlocks + 1},
-      );
+      if (plan.breakMinutes == 0) {
+        await _queueFinish(false, due, newClientId());
+        return;
+      }
+      await _clockEvent('start_rest', due);
     }
-    if (phase == 'rest' &&
-        plan.breakMinutes > 0 &&
-        restElapsed >= plan.breakDuration) {
+    if (phase == 'rest' && plan.breakMinutes == 0) {
+      // A remote session without a saved rest duration cannot show a
+      // zero-duration clock. Preserve its recorded time and close it.
+      await _queueFinish(false, _instant(), newClientId());
+      return;
+    }
+    if (phase == 'rest' && restElapsed >= plan.breakDuration) {
+      // El descanso termina y la sesión queda esperando la decisión de
+      // continuar con otro bloque o terminar por hoy.
       final due = _instant().subtract(restElapsed - plan.breakDuration);
-      await _event('pause', at: due);
+      await _clockEvent('end_rest', due);
+      await _clockEvent('pause', due);
     }
+  }
+
+  Future<void> _settleDeadline() async {
+    if (!await _importNative()) await _settleLocalDeadlines();
     await _sync();
   }
 
   Future<void> settleDeadline() => _serial(_settleDeadline);
 
-  Future<void> nextBlock() => _serial(() async {
-    if (phase == 'paused_rest') await _event('resume');
-    if (phase == 'rest') {
-      await _event(
-        'end_rest',
-        changes: {
-          'block_start_us': workElapsed.inMicroseconds,
-          'block_done': false,
-        },
-      );
-    } else if (phase == 'paused_work' && _saved!['block_done'] == true) {
-      await _event(
-        'resume',
-        changes: {
-          'block_start_us': workElapsed.inMicroseconds,
-          'block_done': false,
-        },
-      );
-    } else {
-      throw const ApiException(
-        409,
-        'Termina el bloque actual antes de continuar.',
-      );
-    }
-    await _sync();
-  });
+  // Kept for existing callers: skipping rest concludes this cycle.
+  Future<void> nextBlock() => finish();
 
-  Future<void> finish({bool abandoned = false}) => _serial(() async {
+  Future<void> _queueFinish(bool abandoned, DateTime at, String id) async {
     if (ended) return;
-    if (_session == null || blocked) {
-      throw const ApiException(409, 'Sincroniza antes de finalizar.');
-    }
+    final full =
+        phase == 'work' &&
+        _workAt(at) -
+                Duration(
+                  microseconds: _saved?['block_start_us'] as int? ?? 0,
+                ) >=
+            plan.focusDuration - const Duration(milliseconds: 1) &&
+        _saved?['block_done'] != true;
     await _save({
       ..._saved!,
+      if (full) 'completed_blocks': completedBlocks + 1,
+      if (abandoned) 'dismissed': true,
       'pending': [
         ..._saved!['pending'] as List,
         {
           'kind': 'finish',
           'phase_after': 'ended',
           'body': {
-            'client_finish_id': newClientId(),
+            'client_finish_id': id,
             'outcome': abandoned ? 'abandoned' : 'completed',
-            'ended_at': _instant().toIso8601String(),
+            'ended_at': at.toUtc().toIso8601String(),
           },
         },
       ],
     });
-    await _sync();
-  });
+  }
 
-  Future<void> dismiss() => _serial(() async {
+  Future<void> finish({bool abandoned = false}) =>
+      _serial(() => _finishCurrent(abandoned: abandoned));
+
+  Future<void> _finishCurrent({required bool abandoned}) async {
+    if (ended) return;
+    if (_session == null || blocked) {
+      throw const ApiException(409, 'Sincroniza antes de finalizar.');
+    }
+    final handled = await _importNative(abandoned ? 'abandoned' : 'completed');
+    if (!handled && !ended) {
+      await _settleLocalDeadlines();
+      await _queueFinish(abandoned, _instant(), newClientId());
+    }
+    await _sync();
+  }
+
+  Future<void> dismiss({String? sessionId}) => _serial(() async {
+    if (!exists ||
+        !ended ||
+        (sessionId != null && nativeSessionId != sessionId)) {
+      throw const ApiException(
+        409,
+        'El resultado ya no corresponde a esta sesión.',
+      );
+    }
     await _save({..._saved!, 'dismissed': true});
   });
 

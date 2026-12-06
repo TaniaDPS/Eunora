@@ -8,6 +8,8 @@ class DemoAnalyticsRepository implements AnalyticsRepository {
   Future<AnalyticsSummary> loadSummary() async => const AnalyticsSummary(
     isDemo: true,
     goalsCompleted: 10,
+    pausesCompleted: 1,
+    interventionsResponded: 3,
     goalsThisWeek: 2,
     focusTotal: '6 h 30 min',
     focusThisWeek: '1 h 30 min esta semana',

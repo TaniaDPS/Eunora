@@ -204,6 +204,7 @@ class ReminderServer {
       api,
       focus,
       platform: native,
+      focusNotice: (method, [arguments]) async => {'supported': false},
       now: () => instant,
     );
   }
@@ -231,10 +232,7 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   test('daily reminders respect pending items and their switches', () {
-    Json buildDaily({
-      bool enabled = true,
-      bool completed = false,
-    }) =>
+    Json buildDaily({bool enabled = true, bool completed = false}) =>
         reminderPlan(
           owner: 'server#profile',
           now: instant,
@@ -271,8 +269,7 @@ void main() {
             {
               'id': 'goal-without-tasks',
               'total_tasks': 0,
-              'completed_at':
-              completed ? instant.toIso8601String() : null,
+              'completed_at': completed ? instant.toIso8601String() : null,
             },
           ],
           interventions: [],
@@ -281,8 +278,10 @@ void main() {
 
     final scheduled = items(buildDaily());
 
-    expect(scheduled.map((item) => item['kind']),
-        unorderedEquals(['habit', 'goal']));
+    expect(
+      scheduled.map((item) => item['kind']),
+      unorderedEquals(['habit', 'goal']),
+    );
     expect(
       scheduled.singleWhere((item) => item['kind'] == 'habit')['at_ms'],
       DateTime.utc(2026, 11, 11, 13).millisecondsSinceEpoch,
@@ -390,10 +389,7 @@ void main() {
               .millisecondsSinceEpoch,
         };
 
-        final suggestions = [
-          intervention(),
-          intervention(status: 'postponed'),
-        ];
+        final suggestions = [intervention(), intervention(status: 'postponed')];
 
         final withoutSilence = items(
           plan(focus: focus, interventions: suggestions),
@@ -401,7 +397,13 @@ void main() {
 
         expect(
           withoutSilence.map((item) => item['kind']),
-          unorderedEquals(['agenda', 'habit', kind, 'intervention', 'postponed']),
+          unorderedEquals([
+            'agenda',
+            'habit',
+            kind,
+            'intervention',
+            'postponed',
+          ]),
         );
 
         final withSilence = items(

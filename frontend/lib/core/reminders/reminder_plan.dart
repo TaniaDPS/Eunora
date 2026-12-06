@@ -136,9 +136,7 @@ Json reminderPlan({
   }
 
   final hasPendingGoals = goals.any(
-        (goal) =>
-    goal['completed_at'] == null &&
-        goal['archived_at'] == null,
+    (goal) => goal['completed_at'] == null && goal['archived_at'] == null,
   );
 
   if (preferences['notifications_enabled'] == true) {
@@ -172,13 +170,9 @@ Json reminderPlan({
           ...(day['flexible_habits'] as List? ?? const []),
         ].cast<Json>();
 
-        if (daily['habits_enabled'] == true &&
-            habits.any(pendingHabit)) {
+        if (daily['habits_enabled'] == true && habits.any(pendingHabit)) {
           final at = wall(
-            {
-              'clock': daily['habits_time'] ?? '20:00',
-              'time_zone': zone,
-            },
+            {'clock': daily['habits_time'] ?? '20:00', 'time_zone': zone},
             date,
             'clock',
           );
@@ -189,10 +183,7 @@ Json reminderPlan({
 
         if (daily['goals_enabled'] == true && hasPendingGoals) {
           final at = wall(
-            {
-              'clock': daily['goals_time'] ?? '19:00',
-              'time_zone': zone,
-            },
+            {'clock': daily['goals_time'] ?? '19:00', 'time_zone': zone},
             date,
             'clock',
           );

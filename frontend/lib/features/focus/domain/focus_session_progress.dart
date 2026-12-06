@@ -11,16 +11,24 @@ class FocusSessionProgress {
   final FocusTaskCompletionStore? taskCompletionStore;
 
   Duration _focusDuration = Duration.zero;
+  Duration _restDuration = Duration.zero;
   int _completedBlocks = 0;
   bool durationKnown = true;
   final Set<String> _completedStepIds = <String>{};
 
   Duration get focusDuration => _focusDuration;
+  Duration get restDuration => _restDuration;
   int get focusMinutes => _focusDuration.inMinutes;
   int get completedBlocks => _completedBlocks;
 
-  void restoreDuration(Duration duration, int blocks, {required bool known}) {
+  void restoreDuration(
+    Duration duration,
+    int blocks, {
+    required bool known,
+    Duration rest = Duration.zero,
+  }) {
     _focusDuration = duration;
+    _restDuration = rest;
     _completedBlocks = blocks;
     durationKnown = known;
   }
@@ -65,6 +73,14 @@ class FocusSessionProgress {
     final bounded = elapsed > plan.focusDuration ? plan.focusDuration : elapsed;
     _focusDuration += bounded;
     if (completed) _completedBlocks++;
+  }
+
+  void recordRest(Duration elapsed) {
+    if (elapsed.isNegative) {
+      throw ArgumentError.value(elapsed, 'elapsed', 'No puede ser negativo');
+    }
+    final bounded = elapsed > plan.breakDuration ? plan.breakDuration : elapsed;
+    _restDuration += bounded;
   }
 
   void toggleStep(String stepId) {

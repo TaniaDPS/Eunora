@@ -1,5 +1,6 @@
 import 'package:eunora/app/app_dependencies.dart';
 import 'package:eunora/app/eunora_app.dart';
+import 'package:eunora/core/reminders/focus_system_notice.dart';
 import 'package:eunora/features/focus/focus.dart';
 import 'package:eunora/features/home/data/demo/demo_home_repository.dart';
 import 'package:flutter/material.dart';
@@ -92,7 +93,7 @@ void main() {
   );
 
   testWidgets(
-    'remote rest without local configuration can finish or continue without a zero-duration clock',
+    'remote rest without local configuration closes without a zero-duration clock',
     (tester) async {
       final server = FocusServer();
       final h = FocusHarness(server);
@@ -115,12 +116,8 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
       expect(find.byType(EunoraFocusBreakPage), findsNothing);
-      await tester.ensureVisible(find.text('Reanudar sesión'));
-      await tester.tap(find.text('Reanudar sesión'));
-      for (var i = 0; i < 8; i++) {
-        await tester.pump(const Duration(milliseconds: 100));
-      }
-      expect(restarted.sessions.phase, 'work');
+      expect(restarted.sessions.ended, isTrue);
+      expect(find.text('Sesión finalizada'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -156,6 +153,12 @@ void main() {
       );
       await pump(tester);
       expect(find.text('30:00'), findsOneWidget);
+      expect(
+        find.byKey(const Key('focus-test-notice')),
+        const bool.fromEnvironment('EUNORA_FOCUS_TEST_NOTICE')
+            ? findsOneWidget
+            : findsNothing,
+      );
       server.time = server.time.add(const Duration(minutes: 10));
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('20:00'), findsOneWidget);
@@ -178,6 +181,129 @@ void main() {
       expect(server.current['effective_duration_seconds'], 600);
       expect(server.taskCompleted, isFalse);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'back arrow abandons focus and identical preparation starts a new timer',
+    (tester) async {
+      await viewport(tester);
+      final server = FocusServer();
+      final h = FocusHarness(server);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EunoraPrepareFocusPage(
+            repository: EmptyFocusPreparationRepository(),
+            sessions: h.sessions,
+            selectedActivity: null,
+            eligibleActivities: const [],
+          ),
+        ),
+      );
+      await pump(tester);
+      final start = find.byKey(const ValueKey('prepare_start_focus'));
+      await tester.ensureVisible(start);
+      await pump(tester);
+      await tester.tap(start);
+      await pump(tester);
+      expect(find.text('30:00'), findsOneWidget);
+      final oldId = h.sessions.activeServerId;
+      server.time = server.time.add(const Duration(minutes: 2));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('28:00'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Volver a Preparar enfoque'));
+      await pump(tester);
+      expect(find.text('¿Salir de la sesión?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Salir'));
+      await pump(tester);
+      expect(find.byType(EunoraPrepareFocusPage), findsOneWidget);
+      expect(find.byType(EunoraFocusResultPage), findsNothing);
+      expect(server.session!['outcome'], 'abandoned');
+      expect(h.sessions.hasPendingOrActiveJournal, isFalse);
+      await tester.ensureVisible(start);
+      await pump(tester);
+      await tester.tap(start);
+      await pump(tester);
+      expect(find.byType(EunoraFocusTimerPage), findsOneWidget);
+      expect(find.byType(EunoraFocusResultPage), findsNothing);
+      expect(find.text('30:00'), findsOneWidget);
+      expect(h.sessions.activeServerId, isNot(oldId));
+      expect(h.sessions.phase, 'work');
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'starting identical focus after an unacknowledged result opens a fresh timer',
+    (tester) async {
+      await viewport(tester);
+      final server = FocusServer();
+      final h = FocusHarness(server);
+      await h.sessions.start(focusPlan());
+      final oldId = h.sessions.nativeSessionId;
+      server.time = server.time.add(const Duration(seconds: 23));
+      await h.sessions.finish();
+      expect(h.sessions.hasPendingOrActiveJournal, isFalse);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EunoraPrepareFocusPage(
+            repository: EmptyFocusPreparationRepository(),
+            sessions: h.sessions,
+            selectedActivity: null,
+            eligibleActivities: const [],
+          ),
+        ),
+      );
+      await pump(tester);
+      final start = find.byKey(const ValueKey('prepare_start_focus'));
+      await tester.ensureVisible(start);
+      await pump(tester);
+      await tester.tap(start);
+      await pump(tester);
+      expect(find.byType(EunoraFocusTimerPage), findsOneWidget);
+      expect(find.byType(EunoraFocusResultPage), findsNothing);
+      expect(find.text('30:00'), findsOneWidget);
+      expect(h.sessions.nativeSessionId, isNot(oldId));
+      expect(h.sessions.phase, 'work');
+      expect(h.sessions.completedBlocks, 0);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'start focus closes an old paused cycle instead of reopening it',
+    (tester) async {
+      await viewport(tester);
+      final server = FocusServer();
+      final h = FocusHarness(server);
+      await h.sessions.start(focusPlan());
+      final oldId = h.sessions.nativeSessionId;
+      server.time = server.time.add(const Duration(seconds: 23));
+      await h.sessions.event('pause');
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EunoraPrepareFocusPage(
+            repository: EmptyFocusPreparationRepository(),
+            sessions: h.sessions,
+            selectedActivity: null,
+            eligibleActivities: const [],
+          ),
+        ),
+      );
+      await pump(tester);
+      final start = find.byKey(const ValueKey('prepare_start_focus'));
+      await tester.ensureVisible(start);
+      await tester.tap(start);
+      await pump(tester);
+      expect(find.byType(EunoraFocusTimerPage), findsOneWidget);
+      expect(find.byType(EunoraFocusResultPage), findsNothing);
+      expect(find.text('30:00'), findsOneWidget);
+      expect(h.sessions.nativeSessionId, isNot(oldId));
+      expect(h.sessions.completedBlocks, 0);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 
@@ -247,7 +373,7 @@ void main() {
   );
 
   testWidgets(
-    'process restart without network exposes local focus through the app session gate',
+    'process restart without network preserves the journal without offering session recovery',
     (tester) async {
       await viewport(tester);
       final server = FocusServer();
@@ -257,6 +383,18 @@ void main() {
       await h.sessions.event('pause');
       server.offline = true;
       final restarted = FocusHarness(server, credentials: h.credentials);
+      // Widget tests have no Android service. Explicitly model an unavailable
+      // native clock instead of waiting on an unhandled platform message.
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        FocusSystemNotice.channel,
+        (_) async => {'supported': false},
+      );
+      addTearDown(
+        () =>
+            messenger.setMockMethodCallHandler(FocusSystemNotice.channel, null),
+      );
       await tester.pumpWidget(
         EunoraApp(
           dependencies: AppDependencies(
@@ -266,13 +404,20 @@ void main() {
           ),
         ),
       );
-      await pump(tester);
+      // Restoration now also checks profile deletion, notification return and
+      // the onboarding draft. Wait for the real navigation, not eight frames.
+      final focusTab = find.byKey(const ValueKey('nav_tab_1'));
+      for (var i = 0; i < 100 && focusTab.evaluate().isEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
       expect(find.text('No pudimos recuperar tu sesión'), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('nav_tab_1')));
+      expect(focusTab, findsOneWidget);
+      await tester.tap(focusTab);
       await pump(tester);
-      await tester.tap(find.text('Recuperar sesión de foco'));
-      await pump(tester);
-      expect(find.text('20:00'), findsOneWidget);
+      expect(find.text('Recuperar sesión de foco'), findsNothing);
+      expect(find.byType(EunoraFocusTimerPage), findsNothing);
+      expect(find.byType(EunoraFocusResultPage), findsNothing);
+      expect(restarted.sessions.workElapsed.inMinutes, 10);
       expect(restarted.sessions.phase, 'paused_work');
       expect(
         server.requests.where(
