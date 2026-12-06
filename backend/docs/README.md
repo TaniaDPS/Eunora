@@ -20,6 +20,8 @@ siguen usando Bienestar Digital; su cambio global no forma parte de BE-S22.
 
 ## Contratos y funcionalidades
 
+- [Entrega segura de intervenciones BE-3 e integración Kotlin/Flutter](intervention-delivery.md).
+- [Validación técnica BE-3](validacion-be3.md).
 - [Captura general de uso: contrato BE-8 y transición Kotlin/Flutter](general-usage-context.md).
 - [Alcance del consentimiento BE-8: corrección P1 y coordinación Perfil/onboarding/captura](general-usage-consent-scope.md).
 - [Validación técnica BE-8](validacion-be8.md).

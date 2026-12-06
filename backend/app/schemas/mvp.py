@@ -307,6 +307,16 @@ class RecommendedAction(ApiSchema):
     exercise_id: Literal["screenBreak", "breathing"]
 
 
+class InterventionDelivery(ApiSchema):
+    """Short eligibility snapshot, never a delivery receipt or an offline lease."""
+
+    contract_version: Literal["intervention-delivery-v1"] = "intervention-delivery-v1"
+    channel: Literal["in_app", "android"]
+    occurrence_key: str
+    checked_at: datetime
+    expires_at: datetime
+
+
 class InterventionRead(ApiSchema):
     id: UUID
     intention_id: UUID | None
@@ -322,6 +332,10 @@ class InterventionRead(ApiSchema):
     responded_at: datetime | None
     postponed_until: datetime | None
     recommended_action: RecommendedAction | None = None
+    delivery: InterventionDelivery | None = Field(
+        default=None,
+        description="Only eligible GETs attach a snapshot; history and metric replays do not.",
+    )
 
     @model_validator(mode="after")
     def derive_recommended_action(self) -> "InterventionRead":
@@ -442,6 +456,11 @@ class InterventionPreferencePatch(InterventionPreferenceUpdate):
         return self
 
 
+class GeneralUsageCaptureCapability(ApiSchema):
+    supported: Literal[True] = True
+    enabled: bool = Field(default_factory=lambda: settings.general_usage_capture_enabled)
+
+
 class InterventionPreferenceRead(ApiSchema):
     paused_until: datetime | None
     quiet_start: time | None
@@ -458,6 +477,10 @@ class InterventionPreferenceRead(ApiSchema):
     rest_minimum_usage_seconds: int | None = None
     general_rules_valid_from: datetime | None = None
     updated_at: datetime
+    general_usage_capture: GeneralUsageCaptureCapability = Field(
+        default_factory=GeneralUsageCaptureCapability,
+        description="Server support and operational flag only; not consent or device availability.",
+    )
 
 
 class ConsentEventCreate(ApiSchema):
