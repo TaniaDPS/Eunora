@@ -15,7 +15,7 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import get_current_profile
+from app.api.dependencies import get_current_profile, get_current_session
 from app.api.routes.usage import router
 from app.core.config import Settings, settings
 from app.core.errors import AppError, app_error_handler, validation_error_handler
@@ -30,6 +30,7 @@ from app.domain.enums import (
 )
 from app.models import (
     AnonymousProfile,
+    AnonymousSession,
     ConsentEvent,
     FocusSession,
     Intention,
@@ -82,11 +83,11 @@ async def test_partial_coverage_is_stored_but_abstains_and_excludes_training(
         assert body["metric"]["detection_reason"] == "insufficient_context"
         assert metric.feature_snapshot is None
         assert metric.feature_exclusion_reason == "invalid_context"
-    h.db.scalar.side_effect = [h.profile.id, h.consent, metric, None]
+    h.db.scalar.side_effect = [h.profile.id, h.session.id, h.consent, metric, None]
     replay = await h.client.post("/api/v1/usage-metrics", json=payload)
     assert replay.status_code == 200
     assert replay.json()["replayed"] is True
-    h.db.scalar.side_effect = [h.profile.id, h.consent, metric, None]
+    h.db.scalar.side_effect = [h.profile.id, h.session.id, h.consent, metric, None]
     changed = await h.client.post(
         "/api/v1/usage-metrics", json={**payload, "coverage_complete": not coverage}
     )
@@ -115,7 +116,7 @@ async def test_detection_telemetry_counts_new_decisions_without_private_labels(m
     response = await h.client.post("/api/v1/usage-metrics", json=payload)
     assert response.status_code == 201
     metric = h.db.add.call_args_list[0].args[0]
-    h.db.scalar.side_effect = [h.profile.id, h.consent, metric, None]
+    h.db.scalar.side_effect = [h.profile.id, h.session.id, h.consent, metric, None]
     assert (await h.client.post("/api/v1/usage-metrics", json=payload)).status_code == 200
     assert (
         telemetry.registry.get_sample_value(
@@ -184,6 +185,7 @@ async def metric_client(monkeypatch) -> AsyncIterator[SimpleNamespace]:
     clock.now.return_value = NOW
     monkeypatch.setattr(metrics, "datetime", clock)
     profile = AnonymousProfile(id=uuid4())
+    session = AnonymousSession(id=uuid4(), profile_id=profile.id)
     intention = Intention(
         id=uuid4(),
         profile_id=profile.id,
@@ -200,7 +202,7 @@ async def metric_client(monkeypatch) -> AsyncIterator[SimpleNamespace]:
         notice_version=settings.usage_metrics_notice_version,
     )
     db = AsyncMock(spec=AsyncSession)
-    db.scalar.side_effect = [profile.id, consent, None, intention, None, None, 0]
+    db.scalar.side_effect = [profile.id, session.id, consent, None, intention, None, None, 0]
     db.execute.return_value = Mock(tuples=Mock(return_value=[]))
     db.get.return_value = InterventionPreference(time_zone="UTC", max_per_24_hours=4)
 
@@ -220,6 +222,7 @@ async def metric_client(monkeypatch) -> AsyncIterator[SimpleNamespace]:
     test_app.add_exception_handler(RequestValidationError, validation_error_handler)
     test_app.dependency_overrides[get_db] = lambda: db
     test_app.dependency_overrides[get_current_profile] = lambda: profile
+    test_app.dependency_overrides[get_current_session] = lambda: session
     test_app.dependency_overrides[get_detection_strategy] = lambda: strategy
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=test_app), base_url="http://test"
@@ -231,6 +234,7 @@ async def metric_client(monkeypatch) -> AsyncIterator[SimpleNamespace]:
             strategy=strategy,
             clock=clock,
             profile=profile,
+            session=session,
             intention=intention,
             consent=consent,
         )
@@ -253,7 +257,7 @@ async def test_old_metric_preserves_detection_and_persists_without_intervention(
             outcome=FocusOutcome.ACTIVE,
         )
         context_id = focus.id
-        h.db.scalar.side_effect = [h.profile.id, h.consent, None, focus, None, None]
+        h.db.scalar.side_effect = [h.profile.id, h.session.id, h.consent, None, focus, None, None]
     payload = metric_payload(
         NOW - timedelta(seconds=901), **{f"{context_type}_id": str(context_id)}
     )
@@ -279,7 +283,7 @@ async def test_old_metric_preserves_detection_and_persists_without_intervention(
     h.db.add.assert_called_once_with(stored)
     h.db.flush.assert_awaited_once()
     h.db.commit.assert_awaited_once()
-    h.db.refresh.assert_awaited_once_with(stored)
+    h.db.refresh.assert_not_awaited()
     h.db.get.assert_awaited_once_with(InterventionPreference, h.profile.id, populate_existing=True)
     h.clock.now.assert_called_once_with(UTC)
 
@@ -343,7 +347,7 @@ async def test_old_metric_with_insufficient_context_is_still_stored(
     h = metric_client
     changes = {}
     if context_state == "none":
-        h.db.scalar.side_effect = [h.profile.id, h.consent, None, None, None]
+        h.db.scalar.side_effect = [h.profile.id, h.session.id, h.consent, None, None, None]
     else:
         changes["intention_id"] = str(h.intention.id)
         if context_state == "cancelled":
@@ -378,7 +382,7 @@ async def test_identical_replay_returns_original_result_without_reprocessing(
     added = [call.args[0] for call in h.db.add.call_args_list]
     metric = added[0]
     intervention = None if was_old else added[1]
-    h.db.scalar.side_effect = [h.profile.id, h.consent, metric, intervention]
+    h.db.scalar.side_effect = [h.profile.id, h.session.id, h.consent, metric, intervention]
     h.db.reset_mock()
     h.strategy.reset_mock()
     h.clock.reset_mock()
@@ -394,7 +398,7 @@ async def test_identical_replay_returns_original_result_without_reprocessing(
     h.db.flush.assert_not_awaited()
     h.db.commit.assert_not_awaited()
     h.db.get.assert_not_awaited()
-    assert h.db.scalar.await_count == 4
+    assert h.db.scalar.await_count == 5
     query = h.db.scalar.await_args_list[2].args[0]
     assert query.compile().params["profile_id_1"] == h.profile.id
 
@@ -404,7 +408,7 @@ async def test_old_metric_client_id_conflict_remains_409(metric_client) -> None:
     payload = metric_payload(NOW - timedelta(seconds=901), intention_id=str(h.intention.id))
     assert (await h.client.post("/api/v1/usage-metrics", json=payload)).status_code == 201
     stored = h.db.add.call_args.args[0]
-    h.db.scalar.side_effect = [h.profile.id, h.consent, stored, None]
+    h.db.scalar.side_effect = [h.profile.id, h.session.id, h.consent, stored, None]
     h.db.reset_mock()
     h.strategy.reset_mock()
     h.clock.reset_mock()
@@ -425,7 +429,7 @@ async def test_old_metric_client_id_conflict_remains_409(metric_client) -> None:
 async def test_old_metric_requires_existing_owned_context(metric_client, context_field) -> None:
     h = metric_client
     context_id = uuid4()
-    h.db.scalar.side_effect = [h.profile.id, h.consent, None, None, None]
+    h.db.scalar.side_effect = [h.profile.id, h.session.id, h.consent, None, None, None]
     response = await h.client.post(
         "/api/v1/usage-metrics",
         json=metric_payload(NOW - timedelta(hours=1), **{context_field: str(context_id)}),
@@ -448,6 +452,7 @@ async def test_old_metric_without_active_consent_is_rejected_before_storage(
     h = metric_client
     h.db.scalar.side_effect = [
         h.profile.id,
+        h.session.id,
         None if action is None else ConsentEvent(action=action),
     ]
     response = await h.client.post(
@@ -460,13 +465,14 @@ async def test_old_metric_without_active_consent_is_rejected_before_storage(
     h.clock.now.assert_not_called()
     h.db.add.assert_not_called()
     h.db.commit.assert_not_awaited()
-    assert h.db.scalar.await_count == 2
+    assert h.db.scalar.await_count == 3
 
 
 @pytest.mark.parametrize("token", [None, "invalid-session"])
 async def test_old_metric_still_requires_authentication(metric_client, token) -> None:
     h = metric_client
     h.app.dependency_overrides.pop(get_current_profile)
+    h.app.dependency_overrides.pop(get_current_session)
     h.db.scalar.side_effect = [None]
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     response = await h.client.post(
@@ -503,7 +509,16 @@ async def test_current_metrics_keep_intervention_preferences(metric_client, rest
     elif restriction == "disabled":
         preference.max_per_24_hours = 0
     elif restriction == "limit":
-        h.db.scalar.side_effect = [h.profile.id, h.consent, None, h.intention, None, None, 4]
+        h.db.scalar.side_effect = [
+            h.profile.id,
+            h.session.id,
+            h.consent,
+            None,
+            h.intention,
+            None,
+            None,
+            4,
+        ]
     else:
         h.db.get.return_value = None
     response = await h.client.post(
@@ -564,6 +579,7 @@ async def test_equivalent_time_offsets_are_idempotent(
 
     h.db.scalar.side_effect = [
         h.profile.id,
+        h.session.id,
         h.consent,
         stored,
         None,
@@ -607,6 +623,7 @@ async def test_different_time_instants_keep_idempotency_conflict(
 
     h.db.scalar.side_effect = [
         h.profile.id,
+        h.session.id,
         h.consent,
         stored,
         None,

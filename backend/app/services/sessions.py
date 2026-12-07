@@ -6,7 +6,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import AuthenticationError, ConflictError
+from app.core.errors import AuthenticationError, ConflictError, NotFoundError
 from app.core.security import hash_session_token, validate_session_token
 from app.domain.enums import ConsentAction, ConsentType
 from app.models import (
@@ -17,6 +17,26 @@ from app.models import (
 )
 from app.services.consents import validate_notice_version
 from app.services.ownership import lock_owner
+
+
+async def lock_active_session(db: AsyncSession, profile_id: UUID, session_id: UUID) -> None:
+    try:
+        await lock_owner(db, profile_id)
+    except NotFoundError:
+        raise AuthenticationError() from None
+
+    # Read the session after locking the owner. Logout updates this same row.
+    active_session_id = await db.scalar(
+        select(AnonymousSession.id)
+        .where(
+            AnonymousSession.id == session_id,
+            AnonymousSession.profile_id == profile_id,
+            AnonymousSession.revoked_at.is_(None),
+        )
+        .with_for_update()
+    )
+    if active_session_id is None:
+        raise AuthenticationError()
 
 
 @dataclass(frozen=True, slots=True)
