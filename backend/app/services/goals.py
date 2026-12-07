@@ -20,6 +20,7 @@ from app.schemas.goals import (
     TaskUpdateConfig,
 )
 from app.services.ownership import lock_owner
+from app.services.synced_titles import apply_title_patch, require_title_account
 
 
 async def owned_goal(
@@ -44,18 +45,22 @@ async def available_goal(db: AsyncSession, profile_id: UUID, goal_id: UUID) -> G
     return goal
 
 
-def fingerprint(payload: BaseModel, client_key: str, **context: str) -> str:
+def fingerprint(
+    payload: BaseModel, client_key: str, *, extra_exclude: tuple[str, ...] = (), **context: str
+) -> str:
     canonical = json.dumps(
-        {**payload.model_dump(mode="json", exclude={client_key}), **context},
+        {**payload.model_dump(mode="json", exclude={client_key, *extra_exclude}), **context},
         sort_keys=True,
         separators=(",", ":"),
     )
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
-def validated_patch[ConfigT: BaseModel](current: ConfigT, payload: BaseModel) -> ConfigT:
+def validated_patch[ConfigT: BaseModel](
+    current: ConfigT, payload: BaseModel, *, exclude: set[str] | None = None
+) -> ConfigT:
     merged = current.model_dump()
-    merged.update(payload.model_dump(exclude_unset=True))
+    merged.update(payload.model_dump(exclude_unset=True, exclude=exclude))
     try:
         return type(current).model_validate(merged)
     except ValidationError as exc:
@@ -125,8 +130,13 @@ async def goal_reads(db: AsyncSession, profile_id: UUID, goals: list[Goal]) -> l
 
 
 async def create_goal(db: AsyncSession, profile_id: UUID, payload: GoalCreate) -> tuple[Goal, bool]:
-    digest = fingerprint(payload, "client_goal_id")
     await lock_owner(db, profile_id)
+    if payload.title is not None:
+        await require_title_account(db, profile_id)
+    # A missing/null title must hash exactly as it did before titles were introduced.
+    digest = fingerprint(
+        payload, "client_goal_id", extra_exclude=("title",) if payload.title is None else ()
+    )
     previous = await db.scalar(
         select(Goal).where(
             Goal.profile_id == profile_id, Goal.client_goal_id == payload.client_goal_id
@@ -144,7 +154,7 @@ async def create_goal(db: AsyncSession, profile_id: UUID, payload: GoalCreate) -
 
 
 async def update_goal(
-    db: AsyncSession, profile_id: UUID, goal_id: UUID, payload: GoalPatch
+    db: AsyncSession, profile_id: UUID, goal_id: UUID, payload: GoalPatch, *, has_if_match: bool
 ) -> Goal:
     goal = await owned_goal(db, profile_id, goal_id, lock=True)
     if goal.archived_at is not None:
@@ -156,7 +166,9 @@ async def update_goal(
             is_completed=goal.completed_at is not None,
         ),
         payload,
+        exclude={"title", "title_if_missing"},
     )
+    await apply_title_patch(db, goal, payload, has_if_match=has_if_match)
     occurred_at = datetime.now(UTC)
     apply_config(db, goal, config, occurred_at)
     await db.commit()

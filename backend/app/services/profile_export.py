@@ -31,7 +31,8 @@ COLLECTIONS: tuple[tuple[str, type[Any], str], ...] = (
     (
         "goals",
         m.Goal,
-        "id client_goal_id label_kind label_key completed_at archived_at created_at updated_at",
+        "id client_goal_id label_kind label_key title "
+        "completed_at archived_at created_at updated_at",
     ),
     (
         "tasks",
@@ -42,7 +43,7 @@ COLLECTIONS: tuple[tuple[str, type[Any], str], ...] = (
     (
         "habits",
         m.Habit,
-        "id client_habit_id goal_id label_kind label_key frequency_type weekdays_mask "
+        "id client_habit_id goal_id label_kind label_key title frequency_type weekdays_mask "
         "times_per_week scheduled_time time_zone is_active archived_at created_at updated_at",
     ),
     (

@@ -83,6 +83,7 @@ class Habit(TimestampMixin, Base):
         nullable=False,
     )
     label_key: Mapped[str | None] = mapped_column(String(64))
+    title: Mapped[str | None] = mapped_column(String(200))
     frequency_type: Mapped[HabitFrequency] = mapped_column(
         Enum(
             HabitFrequency,

@@ -16,14 +16,15 @@ Se reutiliza el contrato privado de etiquetas de BE-S23:
 - `label_kind=preset` requiere `label_key`, clave técnica de 1–64 caracteres con
   patrón `^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$`.
 - `label_kind=custom_local` exige `label_key=null` u omitida. Flutter conserva el
-  texto personalizado, el catálogo y la correspondencia con los UUID del backend.
-- No hay títulos, descripciones, notas ni texto personal en estas tablas. Campos
+  texto de las tareas y el de los objetivos de perfiles anónimos.
+- Los objetivos de cuentas registradas aceptan un `title` opcional según
+  [el contrato BE-5](be5-synced-titles.md). Las descripciones y notas quedan fuera
+  de este contrato. Campos
   desconocidos, `profile_id`, timestamps o progreso enviados por el cliente reciben
   `422`. Los errores no reproducen los valores recibidos y no se registran payloads.
 
-Las claves siguen un formato técnico, no un catálogo semántico cerrado; no deben
-usarse para codificar información personal. No hay sincronización de texto local
-entre dispositivos ni recuperación mediante cuentas tradicionales.
+Las claves siguen un formato técnico y se reservan para identificar entradas del
+catálogo.
 
 ## Contrato HTTP
 
@@ -32,7 +33,7 @@ entre dispositivos ni recuperación mediante cuentas tradicionales.
 | POST `/api/v1/goals` | Crear: 201; replay original: 200; UUID reutilizado con distinto payload: 409 |
 | GET `/api/v1/goals` | Listado paginado, `state=active/completed/all` (all por defecto); siempre excluye archivados |
 | GET `/api/v1/goals/{goal_id}` | Detalle propio, incluidos completados y archivados, con progreso calculado |
-| PATCH `/api/v1/goals/{goal_id}` | Cambiar etiqueta y/o `is_completed`; estado completo validado antes de mutar |
+| PATCH `/api/v1/goals/{goal_id}` | Cambiar etiqueta, estado de finalización o título de cuenta |
 | DELETE `/api/v1/goals/{goal_id}` | Archivo lógico idempotente: 204 sin cuerpo |
 | POST `/api/v1/goals/{goal_id}/tasks` | Crear tarea: 201; replay: 200; conflicto de UUID: 409 |
 | GET `/api/v1/goals/{goal_id}/tasks` | Listado paginado sin tareas archivadas, también consultable si la meta está archivada |

@@ -4,14 +4,15 @@
 
 `Habit` contiene configuración estructurada, identidad, propietario y timestamps.
 `HabitCompletion` contiene UUID de cliente y servidor, propietario, hábito, fecha local
-y registro UTC del servidor. No se almacenan títulos, nombres, descripciones ni textos
-personales. Flutter conserva el texto visible de `custom_local` y resuelve el catálogo
-de claves `preset`; `wellbeing.read_book.v1` ilustra formato, no un catálogo aprobado.
+y registro UTC del servidor. Un hábito puede tener un `title` sincronizado en una
+cuenta registrada según [el contrato BE-5](be5-synced-titles.md). Flutter conserva
+localmente los títulos de perfiles anónimos y resuelve las claves `preset` mediante
+el catálogo. `wellbeing.read_book.v1` ilustra el formato de una clave.
 
 `label_kind=preset` requiere `label_key` de 1–64 caracteres con patrón
 `^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$`. `custom_local` exige NULL u omisión.
-Los cuerpos públicos usan `extra="forbid"`. `profile_id`, timestamps, `title`, `name`,
-`description`, `habit_text`, `goal_id` y campos desconocidos reciben 422 sin reproducir
+Los cuerpos públicos usan `extra="forbid"`. `profile_id`, timestamps, `name`,
+`description`, `habit_text` y campos desconocidos reciben 422 sin reproducir
 sus valores en respuestas ni logs.
 
 ## Operaciones
@@ -72,8 +73,9 @@ los bools y cadenas no se aceptan como días/cantidades. Horario NULL significa 
 horario». Un horario presente es una hora local sin offset, acompañado de zona IANA
 válida; `+03:00` o `08:30:00Z` no sustituyen esa configuración. No se envían push.
 
-PATCH permite únicamente los campos de configuración y `is_active`. Usa `exclude_unset`
-y valida el estado resultante antes de escribir. Para cambiar de specific_days a
+PATCH permite campos de configuración, `is_active` y, para cuentas registradas,
+operaciones de título. Usa `exclude_unset` y valida el estado resultante antes de
+escribir. Para cambiar de specific_days a
 times_per_week deben enviarse `days_of_week: null` y la cantidad semanal. Cambiar a
 custom_local requiere limpiar `label_key`. Una actualización inválida no cambia datos.
 No se editan UUID de creación, propietario, archivo ni timestamps. El archivo no se
