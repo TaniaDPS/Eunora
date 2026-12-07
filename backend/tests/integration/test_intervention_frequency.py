@@ -32,7 +32,7 @@ from tests.integration.test_old_metrics import owned_context as owned_context
 
 pytestmark = pytest.mark.integration
 PATH = "/api/v1/profiles/me/intervention-preferences"
-HEAD = "20261207_0028"
+HEAD = "20261207_0029"
 PREVIOUS = "20261206_0027"
 
 
@@ -89,6 +89,7 @@ def test_historical_transition_preserves_data_and_documents_lossy_roundtrip(migr
             return {
                 table.name: [dict(row) for row in db.execute(sa.select(table)).mappings()]
                 for table in Base.metadata.sorted_tables
+                if table.name != "acceptance_shadow"
             }
 
     before = snapshot()

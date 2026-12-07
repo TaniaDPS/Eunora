@@ -39,6 +39,7 @@ from app.services.detection import DetectionInput, DetectionResult, DetectionStr
 from app.services.focus import focus_events, utc, work_intervals
 from app.services.general_usage_rules import GENERAL_RULES_VERSION, evaluate_general_usage
 from app.services.session_offtask import SessionEvidence, evaluate_session_offtask
+from app.services.shadow_evidence import capture_evidence
 from app.services.usage_capture import (
     validate_capture_consent,
     validate_general_focus_boundary,
@@ -62,6 +63,7 @@ class MetricRecordResult:
     metric: UsageMetric
     intervention: Intervention | None
     replayed: bool
+    shadow_captured: bool = False
 
 
 def metric_payload_fingerprint(payload: UsageMetricCreate) -> str:
@@ -131,18 +133,19 @@ def intervention_delivery_allowed(preference: InterventionPreference, now: datet
     )
 
 
-async def _interventions_are_allowed(
+async def _intervention_count_if_allowed(
     db: AsyncSession, profile_id: UUID, preference: InterventionPreference, now: datetime
-) -> bool:
+) -> int | None:
     if not intervention_delivery_allowed(preference, now):
-        return False
+        return None
     count = await db.scalar(
         select(func.count(Intervention.id)).where(
             Intervention.profile_id == profile_id,
             Intervention.generated_at >= now - timedelta(hours=24),
         )
     )
-    return (count or 0) < effective_intervention_limit(preference.max_per_24_hours)
+    count = count or 0
+    return count if count < effective_intervention_limit(preference.max_per_24_hours) else None
 
 
 def _window_fully_contained(
@@ -502,13 +505,17 @@ async def record_metric_and_detect(
         return MetricRecordResult(existing_metric, existing_intervention, replayed=True)
 
     intervention: Intervention | None = None
+    previous_interventions = None
     if (
         result.should_intervene
         and not is_old
         and (session_evidence is None or session_evidence.active)
         and preference is not None
-        and await _interventions_are_allowed(db, profile.id, preference, now)
     ):
+        previous_interventions = await _intervention_count_if_allowed(
+            db, profile.id, preference, now
+        )
+    if previous_interventions is not None and preference is not None:
         intervention = Intervention(
             profile_id=profile.id,
             intention_id=metric.intention_id,
@@ -535,7 +542,17 @@ async def record_metric_and_detect(
             intervention.generated_at = now
         db.add(intervention)
 
+    shadow_captured = False
     try:
+        if (
+            intervention is not None
+            and result.evidence is not None
+            and previous_interventions is not None
+        ):
+            await db.flush()
+            shadow_captured = await capture_evidence(
+                db, intervention, result.evidence, now, previous_interventions
+            )
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
@@ -550,4 +567,4 @@ async def record_metric_and_detect(
     await db.refresh(metric)
     if intervention is not None:
         await db.refresh(intervention)
-    return MetricRecordResult(metric, intervention, replayed=False)
+    return MetricRecordResult(metric, intervention, replayed=False, shadow_captured=shadow_captured)

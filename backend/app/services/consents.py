@@ -2,13 +2,15 @@ from datetime import UTC, datetime, timedelta
 from typing import cast
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.config import settings
 from app.core.errors import AppError, ConflictError, NotFoundError
 from app.domain.enums import ConsentAction, ConsentType
-from app.models import AnonymousProfile, ConsentEvent
+from app.models import AcceptanceShadow, AnonymousProfile, ConsentEvent
 from app.schemas.mvp import ConsentEventCreate, ConsentStateRead
 
 
@@ -24,6 +26,60 @@ def current_notice_version(consent_type: ConsentType) -> str:
 def usage_metrics_notice_versions() -> tuple[str, str]:
     """Both scopes authorize focus; only the second authorizes general capture."""
     return settings.usage_metrics_notice_version, settings.usage_metrics_general_notice_version
+
+
+def acceptance_notice_versions(*, accumulated_features: bool = False) -> dict[str, str]:
+    versions = {
+        kind.value: current_notice_version(kind)
+        for kind in (ConsentType.USAGE_METRICS_PROCESSING, ConsentType.MODEL_TRAINING)
+    }
+    if accumulated_features:
+        versions["usage_metrics_general"] = settings.usage_metrics_general_notice_version
+    return versions
+
+
+def acceptance_privacy_restriction() -> ColumnElement[bool]:
+    """Either consent is revoked, or an expanded grant is replaced by a narrower one."""
+    expanded = aliased(ConsentEvent)
+    return or_(
+        and_(
+            ConsentEvent.consent_type.in_(
+                (ConsentType.USAGE_METRICS_PROCESSING, ConsentType.MODEL_TRAINING)
+            ),
+            ConsentEvent.action == ConsentAction.REVOKED,
+        ),
+        and_(
+            ConsentEvent.consent_type == ConsentType.USAGE_METRICS_PROCESSING,
+            ConsentEvent.action == ConsentAction.GRANTED,
+            ConsentEvent.notice_version != settings.usage_metrics_general_notice_version,
+            select(expanded.id)
+            .where(
+                expanded.profile_id == ConsentEvent.profile_id,
+                expanded.consent_type == ConsentType.USAGE_METRICS_PROCESSING,
+                expanded.action == ConsentAction.GRANTED,
+                expanded.notice_version == settings.usage_metrics_general_notice_version,
+                expanded.occurred_at < ConsentEvent.occurred_at,
+            )
+            .exists(),
+        ),
+    )
+
+
+def shadow_notice_is_current() -> ColumnElement[bool]:
+    return and_(
+        AcceptanceShadow.training_notice_version == settings.model_training_notice_version,
+        or_(
+            and_(
+                AcceptanceShadow.context_type == "general_usage_v1",
+                AcceptanceShadow.usage_notice_version
+                == settings.usage_metrics_general_notice_version,
+            ),
+            and_(
+                AcceptanceShadow.context_type == "focus_session",
+                AcceptanceShadow.usage_notice_version.in_(usage_metrics_notice_versions()),
+            ),
+        ),
+    )
 
 
 def validate_notice_version(consent_type: ConsentType, notice_version: str) -> None:
@@ -111,6 +167,15 @@ async def record_consent_event(
         **payload.model_dump(exclude={"presented_notice_version"}),
     )
     db.add(event)
+    if payload.consent_type in (ConsentType.USAGE_METRICS_PROCESSING, ConsentType.MODEL_TRAINING):
+        shadow = delete(AcceptanceShadow).where(AcceptanceShadow.profile_id == profile_id)
+        if payload.action != ConsentAction.GRANTED:
+            await db.execute(shadow)
+        elif (
+            payload.consent_type == ConsentType.USAGE_METRICS_PROCESSING
+            and payload.notice_version != settings.usage_metrics_general_notice_version
+        ):
+            await db.execute(shadow.where(AcceptanceShadow.context_type == "general_usage_v1"))
     await db.commit()
     await db.refresh(event)
     return event

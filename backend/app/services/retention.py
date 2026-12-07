@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.base import utc_now
 from app.domain.enums import ConsentAction, ConsentType
 from app.models import (
+    AcceptanceShadow,
     AnonymousProfile,
     AnonymousSession,
     ConsentEvent,
@@ -18,7 +19,11 @@ from app.models import (
     UsageMetric,
     WellbeingCheckIn,
 )
-from app.services.consents import current_notice_version
+from app.services.consents import (
+    acceptance_privacy_restriction,
+    current_notice_version,
+    shadow_notice_is_current,
+)
 from app.services.privacy import subject_digest
 
 
@@ -26,6 +31,10 @@ async def purge_expired(db: AsyncSession, *, now: datetime | None = None) -> dic
     now = now or utc_now()
     cutoff = now - timedelta(days=90)
     predicates: list[tuple[type[Any], Any]] = [
+        (
+            AcceptanceShadow,
+            (AcceptanceShadow.oldest_window_end < cutoff) | ~shadow_notice_is_current(),
+        ),
         (UsageMetric, UsageMetric.window_end < cutoff),
         (ExerciseExecution, ExerciseExecution.ended_at < cutoff),
         (FocusSession, FocusSession.ended_at < cutoff),
@@ -67,16 +76,15 @@ async def privacy_restrictions(db: AsyncSession) -> list[dict[str, str]]:
     rows.extend(
         {
             "subject_digest": subject_digest(row.profile_id),
-            "reason": "training_revoked",
+            "reason": (
+                "training_revoked"
+                if row.consent_type == ConsentType.MODEL_TRAINING
+                else "usage_authorization_restricted"
+            ),
             "occurred_at": row.occurred_at.isoformat(),
         }
         for row in (
-            await db.scalars(
-                select(ConsentEvent).where(
-                    ConsentEvent.consent_type == ConsentType.MODEL_TRAINING,
-                    ConsentEvent.action == ConsentAction.REVOKED,
-                )
-            )
+            await db.scalars(select(ConsentEvent).where(acceptance_privacy_restriction()))
         ).all()
     )
     return rows
@@ -96,7 +104,7 @@ async def apply_restore_restrictions(db: AsyncSession, restrictions: list[dict[s
     for item in restrictions:
         if not re.fullmatch(r"[0-9a-f]{64}", item.get("subject_digest", "")) or item.get(
             "reason"
-        ) not in {"profile_deleted", "training_revoked"}:
+        ) not in {"profile_deleted", "training_revoked", "usage_authorization_restricted"}:
             raise ValueError("Invalid private privacy ledger")
         at = datetime.fromisoformat(item["occurred_at"])
         if at.tzinfo is None:
@@ -115,6 +123,7 @@ async def apply_restore_restrictions(db: AsyncSession, restrictions: list[dict[s
             await db.delete(profile)
             deleted += 1
     await db.flush()
+    await db.execute(delete(AcceptanceShadow))
     await db.execute(update(AnonymousSession).values(revoked_at=utc_now()))
     for profile_id in (await db.scalars(select(AnonymousProfile.id))).all():
         for kind in (

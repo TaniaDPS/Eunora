@@ -20,6 +20,8 @@ siguen usando Bienestar Digital; su cambio global no forma parte de BE-S22.
 
 ## Contratos y funcionalidades
 
+- [BE-7 — Aceptación de intervenciones en modo sombra](be7-ml-shadow-mode.md).
+
 - [Preferencias y frecuencias BE-10: transición e integración frontend](intervention-preferences.md).
 - [Validación técnica BE-10](validacion-be10.md).
 

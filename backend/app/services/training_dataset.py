@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.enums import ConsentAction, ConsentType, InterventionStatus
 from app.domain.taxonomy import CURRENT_CATEGORY_TAXONOMY
-from app.ml.acceptance import AcceptanceRow
+from app.ml.acceptance import AcceptanceSample
 from app.ml.candidate import CandidateRow, Pseudonymizer
 from app.ml.dataset import (
     FEATURE_VERSION,
@@ -59,7 +59,7 @@ class ExtractionExclusion(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class ExtractionResult:
-    row: CandidateRow | AcceptanceRow | None = None
+    row: CandidateRow | AcceptanceSample | None = None
     exclusion: StrEnum | None = None
     subject_digest: str | None = field(default=None, repr=False)
 

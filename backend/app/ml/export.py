@@ -21,9 +21,9 @@ from pathlib import Path
 from uuid import uuid4
 
 from app.domain.taxonomy import CURRENT_CATEGORY_TAXONOMY
-from app.ml import acceptance
+from app.ml import acceptance, accumulated
 from app.ml.candidate import CandidateDataError
-from app.ml.dataset import DATASET_VERSION, FEATURE_VERSION, TARGET_NAME
+from app.ml.dataset import DATASET_VERSION, FEATURE_VERSION, TARGET_NAME, FeatureValue
 from app.ml.training import DEFAULT_TRAINING_CONFIG
 from app.services.training_dataset import ExtractionResult
 
@@ -48,6 +48,16 @@ class QualitySummary:
     declared: Counter[str] = field(default_factory=Counter)
     observed: Counter[str] = field(default_factory=Counter)
     contexts: Counter[str] = field(default_factory=Counter)
+
+    def count_categories(self, row: dict[str, FeatureValue], *, accumulated_features: bool) -> None:
+        self.declared[str(row["declared_category"])] += 1
+        self.contexts[str(row["context_type"])] += 1
+        if accumulated_features:
+            self.observed.update(
+                category for category in accumulated.CATEGORIES if row[f"seconds_{category}"] != 0
+            )
+        else:
+            self.observed[str(row["observed_category"])] += 1
 
     def manifest(self, digest: str, generated_at: datetime) -> dict[str, object]:
         minimum_groups = DEFAULT_TRAINING_CONFIG.n_splits + 1
@@ -125,6 +135,7 @@ async def export_candidate_bundle(
     generated_at: datetime | None = None,
     acceptance_origin: acceptance.DataOrigin | None = None,
     source_registry_sha256: str | None = None,
+    accumulated_features: bool = False,
 ) -> dict[str, object]:
     """No database writes, training or persistence outside the explicit destination.
 
@@ -139,6 +150,13 @@ async def export_candidate_bundle(
         or re.fullmatch(r"[0-9a-f]{64}", source_registry_sha256) is None
     ):
         raise CandidateDataError("Acceptance export requires a valid origin and registry hash.")
+    if accumulated_features and acceptance_origin is None:
+        raise CandidateDataError("Accumulated export requires acceptance provenance.")
+    dataset_version = DATASET_VERSION
+    if acceptance_origin is not None:
+        dataset_version = (
+            accumulated.DATASET_VERSION if accumulated_features else acceptance.DATASET_VERSION
+        )
     if generated_at.tzinfo is None or generated_at.utcoffset() is None:
         raise CandidateDataError("Generation time must be timezone-aware.")
     output = output.absolute()
@@ -166,10 +184,7 @@ async def export_candidate_bundle(
                     raise CandidateDataError("Extraction result has both row and exclusion.")
                 row = result.row.to_dict()
                 target = acceptance.TARGET_NAME if acceptance_origin else TARGET_NAME
-                expected_version = (
-                    acceptance.DATASET_VERSION if acceptance_origin else DATASET_VERSION
-                )
-                if row.get("dataset_version") != expected_version:
+                if row.get("dataset_version") != dataset_version:
                     raise CandidateDataError("Incompatible export contract.")
                 if acceptance_origin:
                     if result.subject_digest is None or source_registry_sha256 is None:
@@ -191,9 +206,7 @@ async def export_candidate_bundle(
                 summary.labels[label] += 1
                 summary.groups.add(result.row.group_key)
                 summary.class_groups[label].add(result.row.group_key)
-                summary.declared[str(row["declared_category"])] += 1
-                summary.observed[str(row["observed_category"])] += 1
-                summary.contexts[str(row["context_type"])] += 1
+                summary.count_categories(row, accumulated_features=accumulated_features)
             stream.flush()
             os.fsync(stream.fileno())
         manifest = summary.manifest(digest.hexdigest(), generated_at)
@@ -204,27 +217,29 @@ async def export_candidate_bundle(
             private.flush()
             os.fsync(private.fileno())
         if acceptance_origin:
-            from app.domain.enums import ConsentType
-            from app.services.consents import current_notice_version
+            from app.services.consents import acceptance_notice_versions
 
             manifest.update(
                 {
-                    "dataset_version": acceptance.DATASET_VERSION,
+                    "dataset_version": dataset_version,
+                    "feature_version": accumulated.FEATURE_VERSION
+                    if accumulated_features
+                    else FEATURE_VERSION,
                     "target_name": acceptance.TARGET_NAME,
                     "target_version": acceptance.TARGET_VERSION,
-                    "evidence_version": acceptance.EVIDENCE_VERSION,
+                    "evidence_version": accumulated.EVIDENCE_VERSION
+                    if accumulated_features
+                    else acceptance.EVIDENCE_VERSION,
                     "data_origin": acceptance_origin,
                     "source_registry_sha256": source_registry_sha256,
                     "provenance_sha256": hashlib.sha256(provenance_path.read_bytes()).hexdigest(),
-                    "consent_notice_versions": {
-                        kind.value: current_notice_version(kind)
-                        for kind in (
-                            ConsentType.USAGE_METRICS_PROCESSING,
-                            ConsentType.MODEL_TRAINING,
-                        )
-                    },
+                    "consent_notice_versions": acceptance_notice_versions(
+                        accumulated_features=accumulated_features
+                    ),
                     "population_scope": (
-                        "rule_eligible_individual_interventions_with_explicit_response"
+                        accumulated.POPULATION
+                        if accumulated_features
+                        else "rule_eligible_individual_interventions_with_explicit_response"
                     ),
                     "operational_activation_allowed": False,
                 }

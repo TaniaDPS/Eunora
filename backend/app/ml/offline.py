@@ -17,10 +17,9 @@ import sklearn  # type: ignore[import-untyped]
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError, model_validator
 from sklearn.pipeline import Pipeline  # type: ignore[import-untyped]
 
-from app.domain.enums import ConsentType
 from app.domain.taxonomy import CURRENT_CATEGORY_TAXONOMY
-from app.ml import acceptance
-from app.ml.acceptance import AcceptanceRow, DataOrigin
+from app.ml import acceptance, accumulated
+from app.ml.acceptance import AcceptanceRow, AcceptanceSample, AccumulatedAcceptanceRow, DataOrigin
 from app.ml.acceptance_training import train_acceptance
 from app.ml.artifact import CLASSIFIER_TYPE, _validate_pipeline, positive_class_index
 from app.ml.candidate import CandidateDataError
@@ -28,7 +27,7 @@ from app.ml.dataset import FEATURE_NAMES, FEATURE_VERSION, ExcludedSample, valid
 from app.ml.export import QualitySummary, _restrict_permissions
 from app.ml.paths import external_output
 from app.ml.training import DEFAULT_TRAINING_CONFIG, TrainingConfig, TrainingDataError
-from app.services.consents import current_notice_version
+from app.services.consents import acceptance_notice_versions
 
 HASH_PATTERN = r"[a-f0-9]{64}"
 ROW_FIELDS = {
@@ -70,10 +69,7 @@ def verified_bytes(path: Path, expected_sha256: str) -> bytes:
 
 
 def notice_versions() -> dict[str, str]:
-    return {
-        kind.value: current_notice_version(kind)
-        for kind in (ConsentType.USAGE_METRICS_PROCESSING, ConsentType.MODEL_TRAINING)
-    }
+    return acceptance_notice_versions()
 
 
 class PrivacyReview(BaseModel):
@@ -103,7 +99,7 @@ def load_acceptance_bundle(
     privacy_review: Path,
     privacy_review_sha256: str,
     data_origin: DataOrigin,
-) -> tuple[list[AcceptanceRow], dict[str, Any], bytes, PrivacyReview]:
+) -> tuple[list[AcceptanceSample], dict[str, Any], bytes, PrivacyReview]:
     """Validate immutable bytes before fitting, including diagnostic-only exports."""
     manifest = read_json(verified_bytes(bundle / "manifest.json", manifest_sha256))
     if not isinstance(manifest, dict):
@@ -136,16 +132,24 @@ def load_acceptance_bundle(
         or manifest["examined_records"] != manifest["included_samples"] + sum(exclusions.values())
     ):
         raise CandidateDataError("Invalid acceptance manifest counters.")
+    is_accumulated = manifest["dataset_version"] == accumulated.DATASET_VERSION
+    notices = acceptance_notice_versions(accumulated_features=is_accumulated)
     contracts = {
-        "dataset_version": acceptance.DATASET_VERSION,
+        "dataset_version": accumulated.DATASET_VERSION
+        if is_accumulated
+        else acceptance.DATASET_VERSION,
         "target_name": acceptance.TARGET_NAME,
         "target_version": acceptance.TARGET_VERSION,
-        "evidence_version": acceptance.EVIDENCE_VERSION,
-        "feature_version": FEATURE_VERSION,
+        "evidence_version": accumulated.EVIDENCE_VERSION
+        if is_accumulated
+        else acceptance.EVIDENCE_VERSION,
+        "feature_version": accumulated.FEATURE_VERSION if is_accumulated else FEATURE_VERSION,
         "category_taxonomy_version": CURRENT_CATEGORY_TAXONOMY.value,
         "data_origin": data_origin,
-        "consent_notice_versions": notice_versions(),
-        "population_scope": "rule_eligible_individual_interventions_with_explicit_response",
+        "consent_notice_versions": notices,
+        "population_scope": accumulated.POPULATION
+        if is_accumulated
+        else "rule_eligible_individual_interventions_with_explicit_response",
     }
     if (
         data_origin not in ("verified_real", "synthetic")
@@ -194,7 +198,7 @@ def load_acceptance_bundle(
         or review.dataset_sha256 != manifest["dataset_sha256"]
         or review.source_registry_sha256 != manifest.get("source_registry_sha256")
         or re.fullmatch(HASH_PATTERN, review.source_registry_sha256) is None
-        or review.consent_notice_versions != notice_versions()
+        or review.consent_notice_versions != notices
         or any(re.fullmatch(HASH_PATTERN, value) is None for value in review.restricted_subjects)
         or set(review.restricted_subjects).intersection(subjects)
         or any(
@@ -206,11 +210,14 @@ def load_acceptance_bundle(
         )
     ):
         raise CandidateDataError("Dataset privacy review does not authorize this run.")
-    rows = []
+    rows: list[AcceptanceSample] = []
     summary = QualitySummary()
+    feature_names = accumulated.FEATURE_NAMES if is_accumulated else FEATURE_NAMES
+    row_fields = (ROW_FIELDS - set(FEATURE_NAMES)) | set(feature_names)
+    evidence_keys: set[str] = set()
     for line in content.splitlines():
         row = read_json(line)
-        if not isinstance(row, dict) or set(row) != ROW_FIELDS:
+        if not isinstance(row, dict) or set(row) != row_fields:
             raise CandidateDataError("Unexpected acceptance row fields.")
         if any(
             row.get(key) != contracts[key]
@@ -223,24 +230,32 @@ def load_acceptance_bundle(
             )
         ):
             raise CandidateDataError("Incompatible acceptance row versions.")
-        features = validate_feature_snapshot({key: row[key] for key in FEATURE_NAMES})
-        if isinstance(features, ExcludedSample):
-            raise CandidateDataError("Invalid acceptance features.")
         if any(not isinstance(row[key], str) for key in ("group_key", "evidence_key")):
             raise CandidateDataError("Invalid acceptance pseudonyms.")
-        candidate = AcceptanceRow(
-            row["group_key"], row["evidence_key"], features, row[acceptance.TARGET_NAME]
-        )
+        feature_dict = {key: row[key] for key in feature_names}
+        candidate: AcceptanceSample
+        if is_accumulated:
+            candidate = AccumulatedAcceptanceRow(
+                row["group_key"], row["evidence_key"], feature_dict, row[acceptance.TARGET_NAME]
+            )
+        else:
+            features = validate_feature_snapshot(feature_dict)
+            if isinstance(features, ExcludedSample):
+                raise CandidateDataError("Invalid acceptance features.")
+            candidate = AcceptanceRow(
+                row["group_key"], row["evidence_key"], features, row[acceptance.TARGET_NAME]
+            )
         candidate.to_dict()
+        if candidate.evidence_key in evidence_keys:
+            raise CandidateDataError("Duplicate acceptance evidence.")
+        evidence_keys.add(candidate.evidence_key)
         rows.append(candidate)
         label = candidate.intervention_accepted
         summary.included += 1
         summary.labels[label] += 1
         summary.groups.add(candidate.group_key)
         summary.class_groups[label].add(candidate.group_key)
-        summary.declared[features.declared_category.value] += 1
-        summary.observed[features.observed_category.value] += 1
-        summary.contexts[features.context_type.value] += 1
+        summary.count_categories(feature_dict, accumulated_features=is_accumulated)
     if set(subjects.values()) != summary.groups or len(subjects) != len(summary.groups):
         raise CandidateDataError("Restricted provenance does not match dataset owners.")
     recomputed = summary.manifest(manifest["dataset_sha256"], generated_at)
@@ -304,6 +319,45 @@ class AcceptanceArtifact(BaseModel):
         return self
 
 
+class AccumulatedArtifact(BaseModel):
+    """Offline candidate. A separately pinned release is required for scoring."""
+
+    model_config = ConfigDict(
+        strict=True, extra="forbid", arbitrary_types_allowed=True, hide_input_in_errors=True
+    )
+    artifact_version: Literal["eunora-acceptance-rf-artifact-v2"]
+    target_name: Literal["intervention_accepted"]
+    target_version: Literal["eunora-acceptance-target-v1"]
+    dataset_version: Literal["eunora-acceptance-dataset-v2"]
+    evidence_version: Literal["accumulated-rules-v1"]
+    feature_version: Literal["eunora-acceptance-accumulated-features-v1"]
+    data_origin: DataOrigin
+    operational_activation_allowed: Literal[False]
+    dataset_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    report_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    feature_names: tuple[str, ...]
+    category_taxonomy_version: str
+    sklearn_version: str
+    classifier_type: Literal["sklearn.ensemble.RandomForestClassifier"]
+    positive_class: Literal[1]
+    threshold: float = Field(ge=0.0, le=1.0, allow_inf_nan=False)
+    pipeline: Pipeline = Field(repr=False)
+
+    @model_validator(mode="after")
+    def compatible_candidate(self) -> "AccumulatedArtifact":
+        if (
+            self.feature_names != accumulated.FEATURE_NAMES
+            or self.category_taxonomy_version != CURRENT_CATEGORY_TAXONOMY.value
+            or self.sklearn_version != sklearn.__version__
+            or self.threshold != DEFAULT_TRAINING_CONFIG.threshold
+            or self.operational_activation_allowed is not False
+        ):
+            raise ValueError("Incompatible accumulated acceptance artifact.")
+        _validate_pipeline(self.pipeline, accumulated_features=True)
+        positive_class_index(self.pipeline, 1)
+        return self
+
+
 def _json_bytes(value: object) -> bytes:
     return (json.dumps(value, sort_keys=True, indent=2, allow_nan=False) + "\n").encode()
 
@@ -331,6 +385,7 @@ def train_bundle(
         data_origin=data_origin,
     )
     result = train_acceptance(rows, config)
+    is_accumulated = manifest["dataset_version"] == accumulated.DATASET_VERSION
     report = {
         **result.report,
         "generated_at": datetime.now(UTC).isoformat(),
@@ -348,7 +403,11 @@ def train_bundle(
         },
         "target_definition": (
             "Explicit human acceptance (1) versus explicit rejection or intentional use (0), "
-            "conditional on individual rule eligibility."
+            + (
+                "conditional on accumulated rule eligibility."
+                if is_accumulated
+                else "conditional on individual rule eligibility."
+            )
         ),
         "versions": {
             "python": platform.python_version(),
@@ -364,24 +423,29 @@ def train_bundle(
         "authorization_expires_at": review.expires_at.isoformat(),
     }
     report_bytes = _json_bytes(report)
-    artifact = AcceptanceArtifact(
-        artifact_version=acceptance.ARTIFACT_VERSION,
-        target_name=acceptance.TARGET_NAME,
-        target_version=acceptance.TARGET_VERSION,
-        dataset_version=acceptance.DATASET_VERSION,
-        evidence_version=acceptance.EVIDENCE_VERSION,
-        feature_version=FEATURE_VERSION,
-        data_origin=data_origin,
-        operational_activation_allowed=False,
-        dataset_sha256=manifest["dataset_sha256"],
-        report_sha256=hashlib.sha256(report_bytes).hexdigest(),
-        feature_names=FEATURE_NAMES,
-        category_taxonomy_version=CURRENT_CATEGORY_TAXONOMY.value,
-        sklearn_version=sklearn.__version__,
-        classifier_type=CLASSIFIER_TYPE,
-        positive_class=1,
-        threshold=config.threshold,
-        pipeline=result.pipeline,
+    artifact_type = AccumulatedArtifact if is_accumulated else AcceptanceArtifact
+    artifact = artifact_type.model_validate(
+        {
+            "artifact_version": accumulated.ARTIFACT_VERSION
+            if is_accumulated
+            else acceptance.ARTIFACT_VERSION,
+            "target_name": acceptance.TARGET_NAME,
+            "target_version": acceptance.TARGET_VERSION,
+            "dataset_version": manifest["dataset_version"],
+            "evidence_version": manifest["evidence_version"],
+            "feature_version": manifest["feature_version"],
+            "data_origin": data_origin,
+            "operational_activation_allowed": False,
+            "dataset_sha256": manifest["dataset_sha256"],
+            "report_sha256": hashlib.sha256(report_bytes).hexdigest(),
+            "feature_names": accumulated.FEATURE_NAMES if is_accumulated else FEATURE_NAMES,
+            "category_taxonomy_version": CURRENT_CATEGORY_TAXONOMY.value,
+            "sklearn_version": sklearn.__version__,
+            "classifier_type": CLASSIFIER_TYPE,
+            "positive_class": 1,
+            "threshold": config.threshold,
+            "pipeline": result.pipeline,
+        }
     )
     temporary = Path(tempfile.mkdtemp(prefix=".acceptance-", dir=output.parent))
     _restrict_permissions(temporary, 0o700)
@@ -392,7 +456,7 @@ def train_bundle(
         joblib.dump(artifact.model_dump(), temporary / "candidate.joblib", compress=3)
         candidate_hash = hashlib.sha256((temporary / "candidate.joblib").read_bytes()).hexdigest()
         candidate_manifest = {
-            "artifact_version": acceptance.ARTIFACT_VERSION,
+            "artifact_version": artifact.artifact_version,
             "data_origin": data_origin,
             "operational_activation_allowed": False,
             "production_approved": False,
@@ -404,6 +468,8 @@ def train_bundle(
             "provenance_sha256": manifest["provenance_sha256"],
             "privacy_review_sha256": privacy_review_sha256,
         }
+        if is_accumulated:
+            candidate_manifest["source_registry_sha256"] = manifest["source_registry_sha256"]
         (temporary / "manifest.json").write_bytes(_json_bytes(candidate_manifest))
         for path in temporary.iterdir():
             _restrict_permissions(path, 0o600)

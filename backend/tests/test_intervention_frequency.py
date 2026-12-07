@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from app.models import Intervention, InterventionPreference, UsageMetric
 from app.schemas.mvp import InterventionPreferencePatch, InterventionPreferenceUpdate
-from app.services.metrics import _interventions_are_allowed
+from app.services.metrics import _intervention_count_if_allowed
 from tests.test_general_usage_rules import BASE, PREFERENCES, rest, submit
 from tests.test_general_usage_rules import h as h
 from tests.test_guiding_intentions import payload as activation_payload
@@ -29,7 +29,8 @@ async def test_quota_expires_at_rolling_boundary_without_midnight_reset(h, age, 
     h.pref.max_per_24_hours = 1
     h.owner.intervention.generated_at = now - age
     h.store.commit()
-    assert await _interventions_are_allowed(h.db, h.owner.profile_id, h.pref, now) is allowed
+    count_if_allowed = await _intervention_count_if_allowed(h.db, h.owner.profile_id, h.pref, now)
+    assert (count_if_allowed is not None) is allowed
 
 
 async def test_orm_default_on_profile_preferences(owners_client):
