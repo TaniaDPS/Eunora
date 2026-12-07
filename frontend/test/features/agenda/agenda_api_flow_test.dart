@@ -8,7 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../core/api_agenda_p07_test.dart' show AgendaServer, agendaStore;
+import '../../core/api_agenda_p07_test.dart'
+    show AgendaServer, agendaStore, agendaTestToday;
 import '../../core/api_product_p06_test.dart' show serverId;
 
 void main() {
@@ -125,7 +126,7 @@ void main() {
         final server = AgendaServer();
         final row = server.activity(
           1,
-          date: localDate(DateTime.now()),
+          date: localDate(agendaTestToday()),
           start: scheduled ? '09:00:00' : null,
           end: scheduled ? '09:30:00' : null,
         );
@@ -203,7 +204,7 @@ void main() {
         server.completions[serverId(900)] = {
           'id': serverId(900),
           'habit_id': habitId,
-          'completed_on': localDate(DateTime.now()),
+          'completed_on': localDate(agendaTestToday()),
           'archived_at': null,
         };
         final store = agendaStore(server);
@@ -305,9 +306,9 @@ void main() {
       await tap(tester, find.text('Sin horario'));
       expect(find.text('Caminar'), findsOneWidget);
       final yesterday = DateTime(
-        DateTime.now().year,
-        DateTime.now().month,
-        DateTime.now().day - 1,
+        agendaTestToday().year,
+        agendaTestToday().month,
+        agendaTestToday().day - 1,
       );
       final id = store.items.single.id;
       await tap(tester, find.byKey(ValueKey('agenda_complete_$id')));
