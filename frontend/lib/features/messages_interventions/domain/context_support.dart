@@ -25,5 +25,7 @@ abstract class ContextSupportRepository extends ChangeNotifier {
     String? interventionId,
   });
 
+  Future<ContextSupportData> loadHome() => load(trigger: 'start');
+
   void refresh() => notifyListeners();
 }

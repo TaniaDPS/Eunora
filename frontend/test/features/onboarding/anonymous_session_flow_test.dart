@@ -48,13 +48,13 @@ void main() {
         EunoraApp(dependencies: dependencies(server.transport, store)),
       );
       await tester.pumpAndSettle();
-      expect(find.text('No pudimos recuperar tu sesión'), findsOneWidget);
+      expect(find.text('No pudimos conectar con Eunora'), findsOneWidget);
       expect(find.text('Comenzar otro perfil'), findsNothing);
       expect(store.value, saved);
       server.offline = false;
       await tester.tap(find.text('Reintentar'));
       await tester.pumpAndSettle();
-      expect(find.text('No pudimos recuperar tu sesión'), findsNothing);
+      expect(find.text('No pudimos conectar con Eunora'), findsNothing);
       expect(server.profiles, hasLength(1));
       expect(tester.takeException(), isNull);
     },
@@ -79,7 +79,7 @@ void main() {
         EunoraApp(dependencies: dependencies(transport, store)),
       );
       await tester.pumpAndSettle();
-      expect(find.text('No pudimos recuperar tu sesión'), findsOneWidget);
+      expect(find.text('No pudimos abrir tu sesión'), findsOneWidget);
       expect(store.value, saved);
       expect(posts, 0);
       await tester.tap(find.text('Comenzar otro perfil'));
@@ -97,7 +97,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(store.value, isNull);
       expect(posts, 0);
-      expect(find.text('No pudimos recuperar tu sesión'), findsNothing);
+      expect(find.text('No pudimos abrir tu sesión'), findsNothing);
     },
   );
 
@@ -118,7 +118,7 @@ void main() {
         throwsA(isA<ApiException>()),
       );
       await tester.pumpAndSettle();
-      expect(find.text('No pudimos recuperar tu sesión'), findsOneWidget);
+      expect(find.text('No pudimos abrir tu sesión'), findsOneWidget);
       expect(store.value, saved);
       expect(server.profiles, hasLength(1));
       expect(tester.takeException(), isNull);
@@ -266,14 +266,14 @@ void main() {
       expect(notifications, 0);
       expect(server.revocations, 1);
       expect((jsonDecode(store.value!) as Json)['revocation_pending'], isTrue);
-      expect(find.text('No pudimos recuperar tu sesión'), findsNothing);
+      expect(find.text('No pudimos abrir tu sesión'), findsNothing);
       await expectLater(
         deps.api!.request('GET', 'sessions/me'),
         throwsA(isA<SessionRecoveryException>()),
       );
       await tester.pumpAndSettle();
       expect(notifications, 1);
-      expect(find.text('No pudimos recuperar tu sesión'), findsOneWidget);
+      expect(find.text('No pudimos abrir tu sesión'), findsOneWidget);
       expect(find.text('Comenzar otro perfil'), findsOneWidget);
       expect((jsonDecode(store.value!) as Json)['revoked'], isTrue);
       await session.revoke();

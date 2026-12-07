@@ -83,7 +83,20 @@ void main() {
       repository.complete(2, 'Contexto al regresar');
       await tester.pumpAndSettle();
       expect(find.text('“Cada paso cuenta”'), findsOneWidget);
-      expect(find.text('42 min + 8 min de descanso'), findsOneWidget);
+      expect(find.text('42 min + 8 min de descanso'), findsNothing);
+      expect(
+        tester
+            .widget<Semantics>(
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is Semantics &&
+                    widget.properties.label == 'Duración Equilibrado',
+              ),
+            )
+            .properties
+            .selected,
+        isTrue,
+      );
       await tester.ensureVisible(card);
       await tester.tap(card);
       await tester.pumpAndSettle();

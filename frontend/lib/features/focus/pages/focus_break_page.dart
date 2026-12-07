@@ -110,7 +110,21 @@ class _EunoraFocusBreakPageState extends State<EunoraFocusBreakPage>
     });
   }
 
-  void _skipBreak() => _resolveBreak(FocusBreakResult.finish);
+  Future<void> _skipBreak() async {
+    if (_closing || _acting) return;
+    final sessions = widget.sessions;
+    if (sessions != null) {
+      final applied = await _command(() async {
+        await sessions.event('skip');
+        if (sessions.blocked || sessions.pending || sessions.phase != 'work') {
+          throw StateError('No se pudo confirmar el siguiente bloque.');
+        }
+      });
+      if (!applied) return;
+    }
+    if (!mounted) return;
+    await _resolveBreak(FocusBreakResult.nextBlock);
+  }
 
   Future<void> _continueWithNextBlock() async {
     if (widget.sessions != null) {

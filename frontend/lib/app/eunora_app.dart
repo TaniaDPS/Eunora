@@ -442,37 +442,78 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
       }
       if (snapshot.hasError) {
         final error = snapshot.error;
+        final connectionError =
+            error is ApiException &&
+            error is! SessionRecoveryException &&
+            (error.status == null || (error.status ?? 0) >= 500);
+
         return EunoraAccountBackdrop(
           child: SafeArea(
             child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text(
-                      'No pudimos recuperar tu sesión',
-                      style: TextStyle(fontSize: 22),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      error is ApiException ? error.message : 'No pudimos acceder a la sesión guardada. Conservamos la credencial para que puedas reintentar.',
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: _retry,
-                      child: const Text('Reintentar'),
-                    ),
-                    TextButton(
-                      onPressed: () => _openSignIn(context),
-                      child: const Text('Volver a iniciar sesión'),
-                    ),
-                    if (dependencies.api!.sessions.canStartNew)
-                      TextButton(
-                        onPressed: () => _startNew(context),
-                        child: const Text('Comenzar otro perfil'),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 28,
+                  vertical: 32,
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 380),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const CircleAvatar(
+                        radius: 32,
+                        backgroundColor: Color(0xFFDDF3ED),
+                        child: Icon(
+                          Icons.refresh_rounded,
+                          size: 34,
+                          color: Color(0xFF007D77),
+                        ),
                       ),
-                  ],
+                      const SizedBox(height: 24),
+                      Text(
+                        connectionError
+                            ? 'No pudimos conectar con Eunora'
+                            : 'No pudimos abrir tu sesión',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          color: const Color(0xFF193354),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      Text(
+                        connectionError
+                            ? 'Revisa tu conexión a internet y vuelve a intentarlo. '
+                                  'Si el problema continúa, inténtalo más tarde.'
+                            : 'Vuelve a intentarlo. Si sigues sin poder entrar '
+                                  'y tienes una cuenta, puedes iniciar sesión nuevamente.',
+                        textAlign: TextAlign.justify,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: const Color(0xFF667980),
+                          height: 1.5,
+                        ),
+                      ),
+                      const SizedBox(height: 28),
+                      SizedBox(
+                        height: 48,
+                        child: FilledButton(
+                          onPressed: _retry,
+                          child: const Text('Reintentar'),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextButton(
+                        onPressed: () => _openSignIn(context),
+                        child: const Text('Volver a iniciar sesión'),
+                      ),
+                      if (dependencies.api!.sessions.canStartNew)
+                        TextButton(
+                          onPressed: () => _startNew(context),
+                          child: const Text('Comenzar otro perfil'),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),

@@ -106,7 +106,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('break_skip')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    expect(response, FocusBreakResult.finish);
+    expect(response, FocusBreakResult.nextBlock);
     expect(find.text('Abrir descanso'), findsOneWidget);
   });
 

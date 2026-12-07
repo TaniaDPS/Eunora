@@ -291,7 +291,7 @@ class ApiFocusSessions extends ChangeNotifier {
       }
       if (pending) return;
       Json? row;
-      if (_session != null) {
+      if (_session != null && !ended) {
         row = await api.request(
           'GET',
           'focus-sessions/${_session!['id']}',
@@ -305,9 +305,13 @@ class ApiFocusSessions extends ChangeNotifier {
       }
       if (row != null) {
         final events = await api.list('focus-sessions/${row['id']}/events');
+        if (_session?['id'] != row['id']) {
+          _saved = null;
+        }
         final savedPlan = _saved?['plan'] as Json?;
         await _save({
           ...?_saved,
+          'completed_steps': _saved?['completed_steps'] ?? <String>[],
           'session': row,
           'plan':
               _saved?['plan'] ??
@@ -370,8 +374,22 @@ class ApiFocusSessions extends ChangeNotifier {
   /// Explicit new focus: settle the previous cycle, close any unfinished
   /// cycle as abandoned, and persist its history before allocating a new ID.
   /// Keep all pending operations if the server cannot confirm them.
-  Future<void> startFresh(FocusSessionPlan value) =>
-      start(value, replaceFinished: true, closePrevious: true);
+  Future<void> startFresh(FocusSessionPlan value) async {
+    await restore();
+    if (blocked || pending) {
+      throw const ApiException(
+        409,
+        'No pudimos comprobar tu sesión anterior. Reintenta antes de comenzar.',
+      );
+    }
+    await start(value, replaceFinished: true, closePrevious: true);
+    if (!startConfirmed || blocked || pending) {
+      throw ApiException(
+        409,
+        error ?? 'No pudimos iniciar el enfoque. Vuelve a intentarlo.',
+      );
+    }
+  }
 
   Future<void> start(
     FocusSessionPlan value, {
@@ -599,7 +617,11 @@ class ApiFocusSessions extends ChangeNotifier {
         baseline = work;
         done = false;
       }
-      if ((action == 'start_rest' && !done) ||
+      if ((action == 'start_rest' &&
+              !done &&
+              work - baseline >=
+                  configuration.focusDuration -
+                      const Duration(milliseconds: 1)) ||
           (action == 'pause' &&
               events[i]['phase_after'] == 'paused_work' &&
               !done &&
@@ -764,7 +786,7 @@ class ApiFocusSessions extends ChangeNotifier {
       at: at,
       id: id,
       changes: {
-        if (action == 'start_rest' ||
+        if ((action == 'start_rest' && full && !done) ||
             (action == 'pause' && phase == 'work' && full && !done)) ...{
           'block_done': true,
           'completed_blocks': completedBlocks + 1,
@@ -785,6 +807,29 @@ class ApiFocusSessions extends ChangeNotifier {
     }
     if (!await _importNative(action) && !ended) {
       await _settleLocalDeadlines();
+      if (action == 'skip_work' &&
+          kDebugMode &&
+          !ended &&
+          plan.breakMinutes > 0 &&
+          !awaitingNextBlockDecision) {
+        if (phase == 'paused_work') {
+          await _clockEvent('resume', _instant());
+        }
+        if (phase == 'work') {
+          await _clockEvent('start_rest', _instant());
+        }
+      }
+      if (action == 'skip' && !ended) {
+        if (phase == 'paused_rest') {
+          await _clockEvent('resume', _instant());
+        }
+        if (phase == 'rest') {
+          await _clockEvent('end_rest', _instant());
+        } else if (awaitingNextBlockDecision) {
+          await _clockEvent('resume', _instant());
+        }
+      }
+
       if (!ended &&
           ((action == 'pause' && ['work', 'rest'].contains(phase)) ||
               (action == 'resume' && phase.startsWith('paused_')))) {

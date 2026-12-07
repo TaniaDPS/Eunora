@@ -319,6 +319,21 @@ class FocusOngoingService : Service() {
         if (pending || ended || session.isEmpty()) return
         val now = System.currentTimeMillis()
         when (action) {
+            "skip_work" -> {
+                if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0 ||
+                    phase != "work" || awaitingDecision) return
+                val rest = state.optLong("rest_ms")
+                if (rest <= 0) return
+                if (paused) record("resume", now)
+                record("start_rest", now)
+                state.put("phase", "rest")
+                    .put("end", now + rest)
+                    .put("remaining", rest)
+                    .put("paused", false)
+                    .put("awaiting_decision", false)
+                    .put("interrupted", false)
+                clearStageAlerts(manager)
+            }
             "pause", "interrupt" -> if (!paused) {
                 record("pause", now); state.put("remaining", (end - now).coerceAtLeast(0)).put("paused", true)
                 if (action == "interrupt") state.put("interrupted", true)
@@ -327,7 +342,23 @@ class FocusOngoingService : Service() {
                 record("resume", now); state.put("end", now + state.optLong("remaining")).put("paused", false).put("awaiting_decision", false).put("interrupted", false)
                 clearStageAlerts(manager)
             } else return
-            "skip" -> if (phase == "rest") { completeCycle("completed", now); return } else return
+            "skip" -> {
+                if (phase == "rest") {
+                    if (paused) record("resume", now)
+                    record("end_rest", now)
+                } else if (awaitingDecision && paused) {
+                    record("resume", now)
+                } else return
+                val nextWork = state.optLong("focus_ms").coerceAtLeast(1)
+                state.put("phase", "work")
+                    .put("end", now + nextWork)
+                    .put("remaining", nextWork)
+                    .put("paused", false)
+                    .put("awaiting_decision", false)
+                    .put("interrupted", false)
+                clearStageAlerts(manager)
+            }
+
             "completed", "abandoned" -> { completeCycle(action, now); return }
             else -> return
         }
@@ -385,10 +416,9 @@ class FocusOngoingService : Service() {
         val phaseLabel = if (rest || awaitingDecision) "Descanso" else "Enfoque"
         val timeLabel = if (awaitingDecision) "Elige cómo continuar" else "${String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60)} restantes"
         val progress = (remaining * 1000 / duration).coerceIn(0, 1000).toInt()
-        val capture = UsageCaptureService.isVisible
         val b = builder(NOTIFICATION_CHANNEL)
             .setContentTitle(title)
-            .setContentText((if (pending) "Esperando confirmación del servidor." else "$phaseLabel · $timeLabel") + if (capture) " · Captura de uso activa" else "")
+            .setContentText(if (pending) "Esperando confirmación del servidor." else "$phaseLabel · $timeLabel")
             .setColor(color).setOnlyAlertOnce(true).setShowWhen(false).setOngoing(true)
             .setWhen(end).setUsesChronometer(false)
         if (!pending) {
@@ -409,7 +439,7 @@ class FocusOngoingService : Service() {
                     expanded.setViewVisibility(id, if (id == bar && !awaitingDecision) View.VISIBLE else View.GONE)
                 }
                 expanded.setProgressBar(bar, 1000, progress, false)
-                expanded.setViewVisibility(R.id.focus_notice_capture, if (capture) View.VISIBLE else View.GONE)
+                expanded.setViewVisibility(R.id.focus_notice_capture, View.GONE)
                 b.setCustomBigContentView(expanded).setStyle(Notification.DecoratedCustomViewStyle())
             } else if (!awaitingDecision) {
                 b.setProgress(1000, progress, false)

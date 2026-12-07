@@ -410,7 +410,7 @@ void main() {
       for (var i = 0; i < 100 && focusTab.evaluate().isEmpty; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
-      expect(find.text('No pudimos recuperar tu sesión'), findsNothing);
+      expect(find.text('No pudimos abrir tu sesión'), findsNothing);
       expect(focusTab, findsOneWidget);
       await tester.tap(focusTab);
       await pump(tester);
@@ -448,7 +448,7 @@ void main() {
         ),
       );
       await pump(tester);
-      expect(find.text('No pudimos recuperar tu sesión'), findsOneWidget);
+      expect(find.text('No pudimos abrir tu sesión'), findsOneWidget);
       expect(find.byType(EunoraFocusTimerPage), findsNothing);
       expect(find.byKey(const ValueKey('nav_tab_1')), findsNothing);
       expect(

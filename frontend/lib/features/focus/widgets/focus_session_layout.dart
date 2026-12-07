@@ -58,12 +58,12 @@ class FocusSessionContent extends StatelessWidget {
           // y los controles de descanso, sin reducir la tipografía.
           final compact = constraints.maxWidth <= 300;
           final diameter = math.min(
-            math.min(320.0, constraints.maxWidth),
-            math.max(156.0, constraints.minHeight - (compact ? 300 : 276)),
+            math.min(280.0, constraints.maxWidth),
+            math.max(116.0, constraints.minHeight - (compact ? 380 : 360)),
           );
           return Column(
             mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            mainAxisAlignment: MainAxisAlignment.start,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Column(
@@ -103,22 +103,40 @@ class FocusSessionContent extends StatelessWidget {
                       const SizedBox(width: 48),
                     ],
                   ),
-                  if (personalMessage != null &&
-                      personalMessage.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Tooltip(
-                      message: personalMessage,
-                      child: Text(
-                        '“$personalMessage”',
-                        textAlign: TextAlign.center,
-                        maxLines: largeText ? null : 2,
-                        overflow: largeText
-                            ? TextOverflow.visible
-                            : TextOverflow.ellipsis,
-                        style: _style(16, FontWeight.w600),
-                      ),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 72),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: personalMessage == null || personalMessage.isEmpty
+                          ? const SizedBox.shrink()
+                          : Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'Mi mensaje',
+                                  style: _style(
+                                    12,
+                                    FontWeight.w500,
+                                    color: _green,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Tooltip(
+                                  message: personalMessage,
+                                  child: Text(
+                                    '“$personalMessage”',
+                                    textAlign: TextAlign.center,
+                                    maxLines: largeText ? null : 2,
+                                    overflow: largeText
+                                        ? TextOverflow.visible
+                                        : TextOverflow.ellipsis,
+                                    style: _style(15, FontWeight.w600),
+                                  ),
+                                ),
+                              ],
+                            ),
                     ),
-                  ],
+                  ),
                 ],
               ),
               Padding(
@@ -134,7 +152,7 @@ class FocusSessionContent extends StatelessWidget {
                     ),
                     // Reservamos una línea de estado también durante la marcha,
                     // para que Pausar/Reanudar no redimensionen el reloj.
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 12),
                     Text(
                       statusMessage ?? ' ',
                       textAlign: TextAlign.center,
@@ -147,7 +165,15 @@ class FocusSessionContent extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  activity,
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      8,
+                      compact ? 2 : 12,
+                      8,
+                      compact ? 2 : 8,
+                    ),
+                    child: activity,
+                  ),
                   if (expandedTasks != null) ...[
                     const SizedBox(height: 4),
                     expandedTasks!,
@@ -178,7 +204,7 @@ class _SessionClock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scale = MediaQuery.textScalerOf(context).scale(32) / 32;
-    final minDiameter = math.max(156.0, 156 * scale);
+    final minDiameter = math.max(116.0, 116 * scale);
     return Stack(
       alignment: Alignment.center,
       children: [
@@ -225,6 +251,7 @@ class FocusSessionControls extends StatelessWidget {
     this.pauseKey,
     this.finishKey,
     this.onSkip,
+    this.skipLabel = 'Saltar descanso',
   });
 
   final String pauseLabel;
@@ -234,6 +261,7 @@ class FocusSessionControls extends StatelessWidget {
   final Key? pauseKey;
   final Key? finishKey;
   final VoidCallback? onSkip;
+  final String skipLabel;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -250,7 +278,7 @@ class FocusSessionControls extends StatelessWidget {
               minimumSize: const Size(48, 48),
             ),
             child: Text(
-              'Saltar descanso',
+              skipLabel,
               textAlign: TextAlign.center,
               style: _style(
                 14,

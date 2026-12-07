@@ -137,24 +137,29 @@ void main() {
     final message = find.byKey(const ValueKey('prepare_message_section'));
     final start = find.byKey(const ValueKey('prepare_start_focus'));
 
-    void expectSeparated() {
+    Future<void> expectSeparated() async {
+      final startBefore = tester.getRect(start);
+
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('prepare_message_field')),
+      );
+      await tester.pumpAndSettle();
+
       expect(
         tester.getBottomLeft(notification).dy,
         lessThan(tester.getTopLeft(tasks).dy),
       );
-      final viewport = find.byKey(const ValueKey('focus_intrinsic_scroll'));
       expect(
-        tester.getBottomLeft(viewport).dy,
+        tester.getBottomLeft(tasks).dy,
         lessThanOrEqualTo(tester.getTopLeft(message).dy),
       );
       expect(message.hitTestable(), findsOneWidget);
       expect(start.hitTestable(), findsOneWidget);
+      expect(tester.getRect(start), startBefore);
       expect(
         tester.getBottomLeft(message).dy,
-        lessThan(tester.getTopLeft(start).dy),
+        lessThanOrEqualTo(tester.getTopLeft(start).dy),
       );
-      // Eliminar los trazos horizontales antiguos en coordenadas absolutas:
-      // se cruzaban visualmente con la tarjeta de notificaciones.
       expect(
         tester
             .widgetList<ColoredBox>(find.byType(ColoredBox))
@@ -163,14 +168,16 @@ void main() {
       );
     }
 
-    expectSeparated();
+    await expectSeparated();
+    await tester.ensureVisible(find.bySemanticsLabel('Personalizar duración'));
+    await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Personalizar duración'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).first, '42');
     await tester.enterText(find.byType(TextFormField).last, '8');
     await tester.tap(find.text('Guardar'));
     await tester.pumpAndSettle();
-    expectSeparated();
+    await expectSeparated();
     expect(tester.takeException(), isNull);
   });
 }

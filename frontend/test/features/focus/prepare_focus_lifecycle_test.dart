@@ -138,13 +138,11 @@ void main() {
           AppLifecycleState.inactive,
         );
         await tester.pump();
-        expect(find.text('Mensaje inicial'), findsNothing);
+        expect(find.text('Mensaje inicial'), findsOneWidget);
         expect(find.text('Fundamento Mensaje inicial'), findsNothing);
         expect(
-          find.text(
-            'Sugerencia orientativa: 25 min de enfoque + 5 min de descanso',
-          ),
-          findsNothing,
+          find.text('25 min de enfoque · 5 min de descanso'),
+          findsOneWidget,
         );
         pause(tester);
         await tester.pump();
@@ -157,9 +155,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Mensaje actualizado'), findsOneWidget);
         expect(
-          find.text(
-            'Sugerencia orientativa: 40 min de enfoque + 8 min de descanso',
-          ),
+          find.text('40 min de enfoque · 8 min de descanso'),
           findsOneWidget,
         );
         expect(find.text('BORRADOR EN EDICION'), findsOneWidget);

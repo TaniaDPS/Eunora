@@ -327,7 +327,7 @@ void main() {
         tester.binding.handleAppLifecycleStateChanged(state);
       }
       await tester.pump();
-      expect(find.text('Mi mensaje ${messageIds.first}'), findsNothing);
+      expect(find.text('Mi mensaje ${messageIds.first}'), findsOneWidget);
       h.evidence = true;
       for (final state in [
         AppLifecycleState.hidden,
@@ -340,9 +340,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Mi mensaje ${messageIds.last}'), findsOneWidget);
       expect(
-        find.text(
-          'Sugerencia orientativa: 25 min de enfoque + 5 min de descanso',
-        ),
+        find.text('25 min de enfoque · 5 min de descanso'),
         findsOneWidget,
       );
       for (final state in [
@@ -363,12 +361,7 @@ void main() {
       }
       await tester.pumpAndSettle();
       expect(find.text('Tu mensaje personal'), findsNothing);
-      expect(
-        find.text(
-          'Sugerencia orientativa: 25 min de enfoque + 5 min de descanso',
-        ),
-        findsNothing,
-      );
+      expect(find.text('25 min de enfoque · 5 min de descanso'), findsNothing);
       expect(
         find.text('Aún no hay suficiente historial para sugerir una duración'),
         findsNothing,
