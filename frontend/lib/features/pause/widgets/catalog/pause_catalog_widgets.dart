@@ -86,7 +86,9 @@ class _PauseCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    spec.title,
+                    spec.kind == PauseKind.walk
+                        ? 'Caminar con calma'
+                        : spec.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: EunoraTypography.captionStyle.copyWith(

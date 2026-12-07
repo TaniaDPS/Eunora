@@ -279,13 +279,16 @@ class _EunoraPauseSituationPageState extends State<EunoraPauseSituationPage> {
 
         const SizedBox(width: 4),
 
-        Text(
-          'Entender la situación',
-          style: EunoraTypography.sectionTitleStyle.copyWith(
-            color: EunoraTokens.ink,
-            fontWeight: FontWeight.w700,
+        Flexible(
+          child: Text(
+            'Entender la situación',
+            style: EunoraTypography.sectionTitleStyle.copyWith(
+              color: EunoraTokens.ink,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
+        const PauseHelpButton(),
       ],
     );
   }
@@ -309,30 +312,10 @@ class _EunoraPauseSituationPageState extends State<EunoraPauseSituationPage> {
   }
 
   Widget _iconPlaceholder() {
-    return Container(
-      width: 190,
-      height: 190,
-      decoration: const BoxDecoration(
-        shape: BoxShape.circle,
-        color: EunoraTokens.pink100,
-      ),
-      alignment: Alignment.center,
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Image.asset(
-          _situationIcon,
-          width: 170,
-          height: 170,
-          fit: BoxFit.contain,
-          errorBuilder: (_, _, _) {
-            return const Icon(
-              Icons.description_outlined,
-              size: 110,
-              color: EunoraTokens.pink600,
-            );
-          },
-        ),
-      ),
+    return SizedBox(
+      width: 210,
+      height: 210,
+      child: Image.asset(_situationIcon, fit: BoxFit.contain),
     );
   }
 

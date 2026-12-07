@@ -40,3 +40,7 @@ La columna de persistencia indica las tablas relacionadas en modo API. Las consu
 - [Detección](../backend/app/services/detection.py) selecciona la estrategia de intervención. [Random Forest](../backend/app/services/random_forest.py) implementa el adaptador del modelo.
 - [La captura Android](../frontend/android/app/src/main) y [su adaptador Flutter](../frontend/lib/core/usage) requieren comprobación en dispositivo. Permisos y notificaciones tienen pruebas nativas en el árbol Android.
 - [Inventario HTTP](../backend/docs/api-inventory.md) y [migraciones](../backend/alembic/versions) detallan contratos y esquema. Las verificaciones de extremo a extremo realizadas están en [el registro](REFACTOR-STATUS.md).
+
+## Pausas conscientes · PAU01
+
+Desde el catálogo, cada una de las diez pausas explica sus pasos la primera vez en ese dispositivo. El botón de ayuda permite volver a leerlos durante el ejercicio. Al completarlo aparece «Pausa terminada»: la persona puede valorar su utilidad o salir sin valorar. Una salida anticipada de un ejercicio iniciado queda como abandono. [Flujo de registro](../frontend/lib/features/pause/widgets/pause_recording.dart) · [Ayuda y cierre](../frontend/lib/features/pause/widgets/pause_guidance.dart).

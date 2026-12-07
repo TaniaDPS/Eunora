@@ -6,6 +6,8 @@ import '../../../core/theme/eunora_tokens.dart';
 import '../../../core/theme/eunora_typography.dart';
 import '../widgets/pause_recording.dart';
 
+import 'package:flutter/foundation.dart';
+
 class EunoraPauseStretchPage extends StatefulWidget {
   const EunoraPauseStretchPage({super.key});
 
@@ -19,8 +21,8 @@ class _EunoraPauseStretchPageState extends State<EunoraPauseStretchPage> {
       'assets/images/backgrounds/05_botanical_background_move.png';
   static const _stretchImages = [
     'assets/images/ilustration/relax.png',
-    'assets/images/ilustration/relax.png',
-    'assets/images/ilustration/relax.png',
+    'assets/images/ilustration/stretch_neck.png',
+    'assets/images/ilustration/stretch_back.png',
   ];
   static const _steps = [
     (
@@ -69,7 +71,9 @@ class _EunoraPauseStretchPageState extends State<EunoraPauseStretchPage> {
   void _runTimer() {
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted || _paused) return;
+      if (!mounted || _paused || PauseRecording.of(context)?.helpOpen == true) {
+        return;
+      }
       if (_remaining <= 1) {
         _timer?.cancel();
         setState(() => _remaining = 0);
@@ -85,6 +89,13 @@ class _EunoraPauseStretchPageState extends State<EunoraPauseStretchPage> {
     setState(() => _paused = !_paused);
     PauseRecording.playing(context, !_paused);
     if (!_paused) _runTimer();
+  }
+
+  void _debugAdvance() {
+    if (!kDebugMode || !_started) return;
+    _timer?.cancel();
+    setState(() => _remaining = 0);
+    _continueStep();
   }
 
   void _continueStep() {
@@ -176,13 +187,16 @@ class _EunoraPauseStretchPageState extends State<EunoraPauseStretchPage> {
         color: EunoraTokens.ink,
       ),
       const SizedBox(width: 4),
-      Text(
-        'Estiramiento suave',
-        style: EunoraTypography.sectionTitleStyle.copyWith(
-          color: EunoraTokens.ink,
-          fontWeight: FontWeight.w700,
+      Flexible(
+        child: Text(
+          'Estiramiento suave',
+          style: EunoraTypography.sectionTitleStyle.copyWith(
+            color: EunoraTokens.ink,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
+      PauseHelpButton(onDebugAdvance: _debugAdvance),
     ],
   );
 

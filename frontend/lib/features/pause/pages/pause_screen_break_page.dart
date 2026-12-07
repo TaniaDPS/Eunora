@@ -54,11 +54,13 @@ class _EunoraPauseScreenBreakPageState
       _paused = false;
     });
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted || _paused) return;
+      if (!mounted || _paused || PauseRecording.of(context)?.helpOpen == true) {
+        return;
+      }
       if (_remaining <= 1) {
         _timer?.cancel();
         setState(() => _remaining = 0);
-        PauseRecording.playing(context, false);
+        PauseRecording.finish(context);
       } else {
         setState(() => _remaining--);
       }
@@ -145,13 +147,16 @@ class _EunoraPauseScreenBreakPageState
         color: EunoraTokens.ink,
       ),
       const SizedBox(width: 2),
-      Text(
-        'Pausa sin pantalla',
-        style: EunoraTypography.sectionTitleStyle.copyWith(
-          color: EunoraTokens.ink,
-          fontWeight: FontWeight.w700,
+      Flexible(
+        child: Text(
+          'Pausa sin pantalla',
+          style: EunoraTypography.sectionTitleStyle.copyWith(
+            color: EunoraTokens.ink,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
+      const PauseHelpButton(),
     ],
   );
 

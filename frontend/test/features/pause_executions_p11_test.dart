@@ -79,6 +79,9 @@ void main() {
     );
     await tester.tap(find.text('Abrir pausa'));
     await tester.pumpAndSettle();
+    expect(find.text('Entendido'), findsOneWidget);
+    await tester.tap(find.text('Entendido'));
+    await tester.pumpAndSettle();
     return h;
   }
 
@@ -102,7 +105,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(await h.pauses.pending(), isNull);
       expect(
-        h.server.rows.values.where((r) => r['status'] == 'completed').length,
+        h.server.rows.values.where((r) => r['status'] == 'abandoned').length,
         1,
       );
       final patches = h.server.requests
@@ -137,6 +140,14 @@ void main() {
       await tester.ensureVisible(save);
       await tester.tap(save);
       await tester.pumpAndSettle();
+      expect(find.text('Pausa terminada'), findsOneWidget);
+      await tester.tap(find.text('Sí'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Guardar y salir'));
+      await tester.pumpAndSettle();
+      expect(h.server.rows.values.single['result'], {
+        'perceived_helpfulness': 5,
+      });
       final prefs = await SharedPreferences.getInstance();
       expect(
         prefs.getString(await h.pauses.privateDraftKey()),
@@ -152,6 +163,30 @@ void main() {
     },
   );
 
+  testWidgets('help preserves the draft and skipping records completion once', (
+    tester,
+  ) async {
+    final h = await open(tester, mental: true);
+    await tester.enterText(find.byType(TextField), 'Un momento');
+    await tester.tap(find.byTooltip('Ayuda de la pausa'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Entendido'));
+    await tester.pumpAndSettle();
+    expect(find.text('Un momento'), findsOneWidget);
+    final done = find.text('Terminar y borrar');
+    await tester.ensureVisible(done);
+    await tester.tap(done);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Omitir y salir'));
+    await tester.pumpAndSettle();
+    expect(h.server.rows.values.single['status'], 'completed');
+    expect(h.server.rows.values.single['result'], isNull);
+    expect(h.server.requests.where((r) => r.method == 'PATCH'), hasLength(1));
+    await tester.tap(find.text('Abrir pausa'));
+    await tester.pumpAndSettle();
+    expect(find.text('Entendido'), findsNothing);
+    expect(find.byTooltip('Ayuda de la pausa'), findsOneWidget);
+  });
   testWidgets(
     'restart recovers an immutable finish without adding history to the catalog',
     (tester) async {
@@ -168,8 +203,7 @@ void main() {
         MaterialApp(home: EunoraPauseCatalogPage(api: h.pauses)),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Recuperar pausa pendiente'));
-      await tester.pumpAndSettle();
+      expect(find.text('Recuperar pausa pendiente'), findsNothing);
       expect(await h.pauses.pending(), isNull);
       expect(find.text('Historial de pausas'), findsNothing);
       expect(find.text('Completada · 0 s'), findsNothing);
@@ -189,11 +223,7 @@ void main() {
       MaterialApp(home: EunoraPauseCatalogPage(api: h.pauses)),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(
-      find.text('Cerrar pausa pendiente como abandonada'),
-    );
-    await tester.tap(find.text('Cerrar pausa pendiente como abandonada'));
-    await tester.pumpAndSettle();
+    expect(find.text('Cerrar pausa pendiente como abandonada'), findsNothing);
     expect(await h.pauses.pending(), isNull);
     expect(h.server.rows.values.single['status'], 'abandoned');
     expect(h.server.rows.values.single['effective_seconds'], isNull);

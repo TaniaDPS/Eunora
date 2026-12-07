@@ -40,7 +40,7 @@ class _EunoraPauseSensoryPageState extends State<EunoraPauseSensoryPage> {
     ),
     (
       number: '1',
-      title: 'Nota 1 sabor o\nsensación',
+      title: 'Nota 1 sabor o sensación en tu boca',
       icon: Icons.sentiment_satisfied_alt_outlined,
       options: ['Un sabor'],
     ),
@@ -135,7 +135,10 @@ class _EunoraPauseSensoryPageState extends State<EunoraPauseSensoryPage> {
                         if (_started) ...[
                           const SizedBox(height: 4),
                           TextButton(
-                            onPressed: _finish,
+                            onPressed: () => PauseRecording.finish(
+                              context,
+                              completed: false,
+                            ),
                             child: const Text('Terminar antes'),
                           ),
                         ],
@@ -168,6 +171,7 @@ class _EunoraPauseSensoryPageState extends State<EunoraPauseSensoryPage> {
             ),
           ),
         ),
+        const PauseHelpButton(),
       ],
     ),
   );
@@ -219,42 +223,69 @@ class _EunoraPauseSensoryPageState extends State<EunoraPauseSensoryPage> {
   Widget _squareBanner(
     ({String number, String title, IconData icon, List<String> options})
     current,
-  ) => AspectRatio(
-    aspectRatio: 1,
-    child: Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: EunoraTokens.teal100.withValues(alpha: .82),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          CircleAvatar(
-            radius: 34,
-            backgroundColor: EunoraTokens.teal200,
-            child: Icon(current.icon, size: 42, color: EunoraTokens.teal700),
-          ),
-          const SizedBox(height: 5),
-          Text(
-            current.number,
-            style: EunoraTypography.pageTitleStyle.copyWith(
-              color: EunoraTokens.teal700,
-              fontSize: 38,
-              fontWeight: FontWeight.w700,
+  ) {
+    const images = [
+      'assets/images/ilustration/sensory_sight.png',
+      'assets/images/ilustration/sensory_touch.png',
+      'assets/images/ilustration/sensory_hearing.png',
+      'assets/images/ilustration/sensory_smell.png',
+      'assets/images/ilustration/sensory_taste.png',
+    ];
+
+    const hints = [
+      'Un color, una forma, una luz…',
+      'Tu ropa, una superficie, tus manos…',
+      'Una voz, el viento, un sonido lejano…',
+      'Una flor, una bebida, el aire…',
+      'Un sabor que permanezca o un sorbo de agua…',
+    ];
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(22),
+      child: ColoredBox(
+        color: const Color(0xFFE6F5F0),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AspectRatio(
+              aspectRatio: 3 / 2,
+              child: Image.asset(
+                images[_step],
+                fit: BoxFit.contain,
+                excludeFromSemantics: true,
+              ),
             ),
-          ),
-          Text(
-            current.title,
-            textAlign: TextAlign.center,
-            style: EunoraTypography.sectionTitleStyle.copyWith(
-              color: EunoraTokens.teal700,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+              child: Column(
+                children: [
+                  Text(
+                    current.title.replaceAll('\n', ' '),
+                    textAlign: TextAlign.center,
+                    style: EunoraTypography.sectionTitleStyle.copyWith(
+                      color: EunoraTokens.teal700,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      height: 1.3,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    hints[_step],
+                    textAlign: TextAlign.center,
+                    style: EunoraTypography.captionStyle.copyWith(
+                      color: EunoraTokens.textSecondary,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _selectionSquares(int target) => Wrap(
     spacing: 8,

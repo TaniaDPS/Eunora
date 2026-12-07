@@ -64,12 +64,75 @@ class ApiPauseExecutions {
                     'result',
                   }.contains(key),
                 ) ||
-                finish['result'] != null))) {
-      // This client sends no optional numeric result. Never relay a private field.
+                !_validResult(finish['result'])))) {
       throw const FormatException('Unexpected pending pause fields');
     }
     return value;
   }
+
+  bool _validResult(Object? value) =>
+      value == null ||
+      value is Json &&
+          value.length == 1 &&
+          value['perceived_helpfulness'] is int &&
+          (value['perceived_helpfulness'] as int) >= 1 &&
+          (value['perceived_helpfulness'] as int) <= 5;
+
+  Future<void> closeInterrupted() => _serial(() async {
+    final profile = await _profile();
+    final journal = await _read(profile);
+    if (journal == null) return;
+    if (journal['finish'] != null) {
+      await _sync(profile, journal);
+      return;
+    }
+    if (now().millisecondsSinceEpoch < (journal['retry_at'] as int)) {
+      throw const ApiException(429, 'Espera un momento antes de reintentar.');
+    }
+    Json? existing;
+    try {
+      existing = await api.request(
+        'GET',
+        'exercise-executions/${journal['id']}',
+        expectedProfileId: profile,
+      ) as Json;
+    } on ApiException catch (error) {
+      if (error.status != 404) rethrow;
+    }
+    if (await _profile() != profile) {
+      throw const SessionRecoveryException('El perfil cambió.');
+    }
+    if (existing != null) {
+      _verify(existing, journal['start'] as Json, journal['id'] as String);
+      if (!const {
+        'active',
+        'completed',
+        'abandoned',
+      }.contains(existing['status'])) {
+        throw const FormatException('Unexpected execution status');
+      }
+    }
+    if (existing != null && existing['status'] != 'active' ||
+        existing == null && journal['rejected'] == true) {
+      final prefs = await SharedPreferences.getInstance();
+      if (await _profile() != profile) {
+        throw const SessionRecoveryException('El perfil cambió.');
+      }
+      if (!await prefs.remove(_key(profile))) {
+        throw const ApiException(null, 'No pudimos confirmar el cierre.');
+      }
+      return;
+    }
+    journal['finish'] = {
+      'client_finish_id': newClientId(),
+      'status': 'abandoned',
+      'ended_at': now().toUtc().toIso8601String(),
+      'effective_seconds': null,
+      'result': null,
+    };
+    await _save(profile, journal);
+    await _sync(profile, journal);
+  });
 
   Future<void> _save(String profile, Json value) async {
     final prefs = await SharedPreferences.getInstance();
@@ -148,6 +211,7 @@ class ApiPauseExecutions {
   Future<Json> finish({
     required bool completed,
     required int? effectiveSeconds,
+    int? helpfulness,
   }) => _serial(() async {
     final profile = await _profile();
     final journal = await _read(profile);
@@ -161,7 +225,9 @@ class ApiPauseExecutions {
         'status': completed ? 'completed' : 'abandoned',
         'ended_at': now().toUtc().toIso8601String(),
         'effective_seconds': effectiveSeconds,
-        'result': null,
+        'result': helpfulness == null
+            ? null
+            : {'perceived_helpfulness': helpfulness},
       };
       await _save(profile, journal);
     }
@@ -175,6 +241,10 @@ class ApiPauseExecutions {
   });
 
   bool _sameValue(Object? actual, Object? expected) {
+    if (expected is Map && actual is Map) {
+      return actual.length == expected.length &&
+          expected.entries.every((e) => actual[e.key] == e.value);
+    }
     if (expected is String &&
         DateTime.tryParse(expected) != null &&
         actual is String &&
