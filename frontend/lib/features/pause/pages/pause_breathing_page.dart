@@ -106,7 +106,11 @@ class _EunoraPauseBreathingPageState extends State<EunoraPauseBreathingPage>
   void _startTimer() {
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted || !_playing) return;
+      if (!mounted ||
+          !_playing ||
+          PauseRecording.of(context)?.helpOpen == true) {
+        return;
+      }
       if (_secondsRemaining <= 1) {
         _finish();
         return;
@@ -118,7 +122,11 @@ class _EunoraPauseBreathingPageState extends State<EunoraPauseBreathingPage>
   void _startPhaseTimer() {
     _phaseTimer?.cancel();
     _phaseTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted || !_playing) return;
+      if (!mounted ||
+          !_playing ||
+          PauseRecording.of(context)?.helpOpen == true) {
+        return;
+      }
 
       setState(() {
         _phaseSeconds -= 1;
@@ -231,7 +239,8 @@ class _EunoraPauseBreathingPageState extends State<EunoraPauseBreathingPage>
                       if (_started) ...[
                         const SizedBox(height: 6),
                         TextButton(
-                          onPressed: _finish,
+                          onPressed: () =>
+                              PauseRecording.finish(context, completed: false),
 
                           child: Text(
                             'Terminar antes',
@@ -270,6 +279,7 @@ class _EunoraPauseBreathingPageState extends State<EunoraPauseBreathingPage>
             ),
           ),
         ),
+        const PauseHelpButton(),
       ],
     ),
   );

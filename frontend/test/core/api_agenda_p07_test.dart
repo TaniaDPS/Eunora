@@ -11,9 +11,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:eunora/core/calendar_zone.dart';
+import 'package:eunora/core/config/app_config.dart';
 
 import 'api_client_test.dart' show MemoryCredentials;
 import 'api_product_p06_test.dart' show ProductServer, serverId;
+
+DateTime agendaTestNow() => DateTime.utc(2026, 12, 7, 2, 30);
+
+DateTime agendaTestToday() =>
+    CalendarZone.dateAt(agendaTestNow(), AppConfig.timeZone);
 
 class AgendaServer extends ProductServer {
   final agenda = <String, Json>{};
@@ -374,7 +381,7 @@ ApiAgendaStore agendaStore(
     api,
     local,
     goals: ApiGoalsRepository(api, local),
-    now: now,
+    now: now ?? agendaTestNow,
   );
 }
 
@@ -482,7 +489,7 @@ void main() {
   }
 
   test('a concurrent Home read returns its day without replacing or cancelling Agenda state', () async {
-    final today = DateUtils.dateOnly(DateTime.now());
+    final today = DateUtils.dateOnly(agendaTestToday());
     final tomorrow = today.add(const Duration(days: 1));
     final server = AgendaServer()
       ..holdDay = Completer<void>()
@@ -1064,7 +1071,7 @@ void main() {
     'Home includes every page and the original task label and state',
     () async {
       final server = AgendaServer();
-      final today = localDate(DateTime.now());
+      final today = localDate(agendaTestToday());
       for (var i = 0; i < 101; i++) {
         final row = server.activity(i, date: today);
         server.agenda[row['id'] as String] = row;

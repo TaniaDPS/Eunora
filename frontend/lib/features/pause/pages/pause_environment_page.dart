@@ -72,6 +72,7 @@ class _EunoraPauseEnvironmentPageState
     });
 
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted || PauseRecording.of(context)?.helpOpen == true) return;
       if (_remainingSeconds <= 1) {
         _timer?.cancel();
 
@@ -81,7 +82,7 @@ class _EunoraPauseEnvironmentPageState
           _finished = true;
         });
 
-        PauseRecording.playing(context, false);
+        PauseRecording.finish(context);
         return;
       }
 
@@ -213,13 +214,16 @@ class _EunoraPauseEnvironmentPageState
 
         const SizedBox(width: 4),
 
-        Text(
-          'Cambiar de ambiente',
-          style: EunoraTypography.sectionTitleStyle.copyWith(
-            color: EunoraTokens.ink,
-            fontWeight: FontWeight.w700,
+        Flexible(
+          child: Text(
+            'Cambiar de ambiente',
+            style: EunoraTypography.sectionTitleStyle.copyWith(
+              color: EunoraTokens.ink,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
+        const PauseHelpButton(),
       ],
     );
   }
@@ -242,55 +246,11 @@ class _EunoraPauseEnvironmentPageState
   }
 
   Widget _environmentIllustration() {
-    return SizedBox(
-      width: double.infinity,
-      height: 190,
-      child: Center(
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Container(
-              width: 190,
-              height: 190,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: EunoraTokens.coral100.withValues(alpha: 0.88),
-              ),
-            ),
-
-            Container(
-              width: 162,
-              height: 162,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: EunoraTokens.coral200.withValues(alpha: 0.82),
-              ),
-            ),
-
-            Container(
-              width: 136,
-              height: 136,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: EunoraTokens.coral300.withValues(alpha: 0.70),
-              ),
-            ),
-
-            Image.asset(
-              _environmentIcon,
-              width: 132,
-              height: 132,
-              fit: BoxFit.contain,
-              errorBuilder: (_, _, _) {
-                return const Icon(
-                  Icons.door_front_door_outlined,
-                  size: 86,
-                  color: EunoraTokens.coral700,
-                );
-              },
-            ),
-          ],
-        ),
+    return Center(
+      child: SizedBox(
+        width: 210,
+        height: 210,
+        child: Image.asset(_environmentIcon, fit: BoxFit.contain),
       ),
     );
   }

@@ -1,7 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/pause_catalog_data.dart';
+import '../models/pause_models.dart';
+import 'pause_guidance.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_pause_executions.dart';
+
+import 'package:flutter/foundation.dart';
 
 /// Shares the same recorder across the existing ten activity screens.
 class PauseRecording extends InheritedWidget {
@@ -14,7 +20,7 @@ class PauseRecording extends InheritedWidget {
   static void playing(BuildContext context, bool value) =>
       of(context)?.playing(value);
   static Future<String> privateDraftKey(BuildContext context) async =>
-      await of(context)?.widget.api.privateDraftKey() ??
+      await of(context)?.widget.api?.privateDraftKey() ??
       'eunora.demo.pause.private-draft';
   static Future<void> finish(
     BuildContext context, {
@@ -32,6 +38,53 @@ class PauseRecording extends InheritedWidget {
   bool updateShouldNotify(PauseRecording oldWidget) => false;
 }
 
+class PauseHelpButton extends StatelessWidget {
+  const PauseHelpButton({super.key, this.onDebugAdvance});
+
+  final VoidCallback? onDebugAdvance;
+
+  @override
+  Widget build(BuildContext context) {
+    final recorder = PauseRecording.of(context);
+    if (recorder == null) return const SizedBox.shrink();
+
+    return Tooltip(
+      message: 'Ayuda de la pausa',
+      triggerMode: TooltipTriggerMode.manual,
+      child: Semantics(
+        button: true,
+        label: 'Ayuda de la pausa',
+        child: InkWell(
+          borderRadius: BorderRadius.circular(24),
+          onTap: recorder.openHelp,
+          onLongPress: kDebugMode
+              ? () {
+                  if (recorder._busy ||
+                      recorder._rating ||
+                      recorder._error != null) {
+                    return;
+                  }
+
+                  if (!recorder._active) return;
+
+                  if (onDebugAdvance != null) {
+                    onDebugAdvance!();
+                  } else {
+                    recorder.finish(completed: true);
+                  }
+                }
+              : null,
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Icon(Icons.help_outline, color: recorder.spec.color),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class RecordedPausePage extends StatefulWidget {
   const RecordedPausePage({
     super.key,
@@ -42,7 +95,7 @@ class RecordedPausePage extends StatefulWidget {
     this.focusSessionId,
     this.startOnOpen = false,
   });
-  final ApiPauseExecutions api;
+  final ApiPauseExecutions? api;
   final String exerciseId;
   final String? interventionId, focusSessionId;
   final bool startOnOpen;
@@ -58,7 +111,8 @@ class RecordedPausePageState extends State<RecordedPausePage> {
   String? _owner;
 
   Future<void> _sameOwner() async {
-    final profile = await widget.api.profileId();
+    if (widget.api == null) return;
+    final profile = await widget.api!.profileId();
     _owner ??= profile;
     if (_owner != profile) {
       throw const SessionRecoveryException(
@@ -70,8 +124,47 @@ class RecordedPausePageState extends State<RecordedPausePage> {
   @override
   void initState() {
     super.initState();
-    if (widget.startOnOpen) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => start());
+    _prepare();
+  }
+
+  PauseSpec get spec =>
+      pauseSpecs.firstWhere((s) => s.kind.name == widget.exerciseId);
+  bool helpOpen = false;
+  bool _ready = false, _rating = false, _resumeClock = false;
+  int? _choice;
+  String get _helpKey => 'eunora.pause.help.v1.${widget.exerciseId}';
+  Future<void> _prepare() async {
+    bool seen = false;
+    try {
+      seen = (await SharedPreferences.getInstance()).getBool(_helpKey) == true;
+    } catch (_) {
+      seen = false;
+    }
+    if (!mounted) return;
+    setState(() {
+      _ready = true;
+      helpOpen = !seen;
+    });
+    if (!helpOpen && widget.startOnOpen) await start();
+  }
+
+  void openHelp() {
+    _resumeClock = _elapsed.isRunning;
+    _elapsed.stop();
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => helpOpen = true);
+  }
+
+  Future<void> closeHelp() async {
+    if (!helpOpen) return;
+    final key = _helpKey;
+    setState(() => helpOpen = false);
+    if (_resumeClock) _elapsed.start();
+    if (widget.startOnOpen && !_active) await start();
+    try {
+      await (await SharedPreferences.getInstance()).setBool(key, true);
+    } catch (_) {
+      return;
     }
   }
 
@@ -87,7 +180,7 @@ class RecordedPausePageState extends State<RecordedPausePage> {
     });
     try {
       await _sameOwner();
-      await widget.api.start(
+      await widget.api?.start(
         widget.exerciseId,
         interventionId: widget.interventionId,
         focusSessionId: widget.focusSessionId,
@@ -117,8 +210,17 @@ class RecordedPausePageState extends State<RecordedPausePage> {
   }
 
   Future<void> finish({required bool completed}) async {
-    if (_busy) return;
+    if (_busy || _allowPop || _rating || _error != null) return;
     _elapsed.stop();
+    if (_active && completed) {
+      setState(() => _rating = true);
+      return;
+    }
+    await _submit(false);
+  }
+
+  Future<void> _submit(bool completed, [int? helpfulness]) async {
+    if (_busy || _allowPop || _error != null) return;
     if (!_active) {
       _pop();
       return;
@@ -129,20 +231,12 @@ class RecordedPausePageState extends State<RecordedPausePage> {
     });
     try {
       await _sameOwner();
-      final row = await widget.api.finish(
+      await widget.api?.finish(
+        helpfulness: helpfulness,
         completed: completed,
         effectiveSeconds: _elapsed.elapsed.inSeconds,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            row['status'] == 'completed'
-                ? 'Pausa guardada.'
-                : 'Pausa abandonada guardada.',
-          ),
-        ),
-      );
       _pop();
     } catch (error) {
       if (mounted) setState(() => _error = _message(error));
@@ -159,7 +253,7 @@ class RecordedPausePageState extends State<RecordedPausePage> {
     });
     try {
       await _sameOwner();
-      final row = await widget.api.retry();
+      final row = await widget.api!.retry();
       if (!mounted) return;
       if (row?['status'] == 'active') {
         _active = true;
@@ -192,7 +286,14 @@ class RecordedPausePageState extends State<RecordedPausePage> {
   Widget build(BuildContext context) => PopScope(
     canPop: _allowPop,
     onPopInvokedWithResult: (didPop, _) {
-      if (!didPop) finish(completed: false);
+      if (didPop || _busy || _allowPop || _error != null || !_ready) return;
+      if (helpOpen) {
+        closeHelp();
+      } else if (_rating) {
+        _submit(true);
+      } else {
+        finish(completed: false);
+      }
     },
     child: PauseRecording(
       state: this,
@@ -200,10 +301,28 @@ class RecordedPausePageState extends State<RecordedPausePage> {
         children: [
           AbsorbPointer(
             absorbing: _busy || _error != null,
-            child: widget.startOnOpen && !_active
-                ? const Scaffold(body: SizedBox.expand())
+            child: _rating
+                ? PauseCompletion(
+                    choice: _choice,
+                    select: (value) => setState(() => _choice = value),
+                    save: () => _submit(true, _choice),
+                    skip: () => _submit(true),
+                  )
+                : !_ready || widget.startOnOpen && !_active
+                ? Scaffold(
+                    body: SizedBox.expand(
+                      child: Image.asset(
+                        spec.backgroundAsset,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  )
                 : widget.child,
           ),
+          if (helpOpen)
+            Positioned.fill(
+              child: PauseHelp(spec: spec, close: closeHelp),
+            ),
           if (_busy)
             const Positioned(
               top: 0,

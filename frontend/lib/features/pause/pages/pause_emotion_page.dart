@@ -12,117 +12,199 @@ class EunoraPauseEmotionPage extends StatefulWidget {
 }
 
 class _EunoraPauseEmotionPageState extends State<EunoraPauseEmotionPage> {
-  // Contenido fijo de la actividad.
-  static const _backgroundAsset =
-      'assets/images/backgrounds/05_botanical_background_feel.png';
-
-  static const _bodyIcon = 'assets/images/ilustration/body.png';
-
-  static const _zones = [
-    'Cabeza o mandíbula',
-    'Garganta',
-    'Pecho',
-    'Estómago',
-    'Hombros o cuello',
-    'Manos o brazos',
-    'Piernas',
-    'Todo el cuerpo',
-  ];
-
-  static const _sensations = [
-    'Vacío',
-    'Apretado',
-    'Nudo',
-    'Calor',
-    'Presión',
-    'Tensión',
-    'Hormigueo',
-    'Pesadez',
-  ];
-
-  // Estado de la actividad.
+  final _scrollController = ScrollController();
   int _step = 0;
+  bool _finishing = false;
 
-  final _selectedZones = <String>{};
-  final _selectedSensations = <String>{};
+  static const _titles = [
+    'Observa tu cuerpo',
+    'Dale espacio',
+    'Explora lo que notas',
+    '¿Qué necesitas ahora?',
+  ];
 
-  // Datos derivados del estado.
-  bool get _canContinue {
-    if (_step == 0) {
-      return _selectedZones.isNotEmpty;
-    }
+  static const _subtitles = [
+    'Recorre tu cuerpo con atención, sin intentar cambiar nada.',
+    'Explora lo que sientes sin buscar una respuesta perfecta.',
+    'Una misma sensación puede acompañar emociones distintas.',
+    'Elige mentalmente un paso pequeño.',
+  ];
 
-    if (_step == 1) {
-      return _selectedSensations.isNotEmpty;
-    }
-
-    return true;
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
   }
 
-  // Acciones y navegación.
-  void _continue() {
-    if (!_canContinue) {
-      return;
+  void _changeStep(int value) {
+    setState(() => _step = value);
+    if (_scrollController.hasClients) {
+      _scrollController.jumpTo(0);
     }
-
-    if (_step < 2) {
-      setState(() {
-        _step++;
-      });
-      return;
-    }
-
-    PauseRecording.finish(context);
   }
 
-  // Composición visual principal.
+  Future<void> _finish({required bool completed}) async {
+    if (_finishing) return;
+    setState(() => _finishing = true);
+    try {
+      await PauseRecording.finish(context, completed: completed);
+    } finally {
+      if (mounted) setState(() => _finishing = false);
+    }
+  }
+
+  void _back() {
+    if (_finishing) return;
+    if (_step > 0) {
+      _changeStep(_step - 1);
+    } else {
+      _finish(completed: false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final lastStep = _step == _titles.length - 1;
     return Scaffold(
-      backgroundColor: EunoraTokens.background,
+      backgroundColor: EunoraTokens.pink50,
       body: Stack(
         fit: StackFit.expand,
         children: [
           Image.asset(
-            _backgroundAsset,
+            'assets/images/backgrounds/05_botanical_background_feel.png',
             fit: BoxFit.cover,
-            errorBuilder: (_, _, _) {
-              return const ColoredBox(color: EunoraTokens.pink50);
-            },
           ),
           SafeArea(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                return SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight - 24,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      IconButton(
+                        onPressed: _finishing ? null : _back,
+                        tooltip: 'Volver',
+                        icon: const Icon(Icons.arrow_back),
+                        color: EunoraTokens.ink,
+                      ),
+                      Expanded(
+                        child: Text(
+                          'Identificar mi emoción',
+                          style: EunoraTypography.sectionTitleStyle.copyWith(
+                            color: EunoraTokens.ink,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const PauseHelpButton(),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Paso ${_step + 1} de ${_titles.length}',
+                    style: EunoraTypography.captionStyle.copyWith(
+                      color: EunoraTokens.pink700,
                     ),
-                    child: Column(
-                      children: [
-                        _header(context),
-                        const SizedBox(height: 12),
-                        _stepContent(),
-                        const SizedBox(height: 16),
-                        _continueButton(),
-                        const SizedBox(height: 2),
-                        TextButton(
-                          onPressed: () {
-                            Navigator.of(context).maybePop();
-                          },
-                          child: Text(
-                            'Terminar antes',
-                            style: EunoraTypography.captionStyle.copyWith(
-                              color: EunoraTokens.teal700,
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      for (var index = 0; index < _titles.length; index++)
+                        Expanded(
+                          child: Container(
+                            height: 5,
+                            margin: EdgeInsets.only(
+                              right: index < _titles.length - 1 ? 5 : 0,
+                            ),
+                            decoration: BoxDecoration(
+                              color: index <= _step
+                                  ? EunoraTokens.pink500
+                                  : EunoraTokens.pink100,
+                              borderRadius: BorderRadius.circular(10),
                             ),
                           ),
                         ),
-                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final imageHeight = (constraints.maxHeight * .28).clamp(
+                          90.0,
+                          150.0,
+                        );
+                        return SingleChildScrollView(
+                          controller: _scrollController,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight: constraints.maxHeight,
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  _titles[_step],
+                                  textAlign: TextAlign.center,
+                                  style: EunoraTypography.pageTitleStyle
+                                      .copyWith(
+                                        color: EunoraTokens.pink700,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                ),
+                                const SizedBox(height: 6),
+                                _text(_subtitles[_step], centered: true),
+                                const SizedBox(height: 14),
+                                ..._content(imageHeight),
+                                const SizedBox(height: 8),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   ),
-                );
-              },
+                  const SizedBox(height: 10),
+                  FilledButton(
+                    onPressed: _finishing
+                        ? null
+                        : () {
+                            if (lastStep) {
+                              _finish(completed: true);
+                            } else {
+                              _changeStep(_step + 1);
+                            }
+                          },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: EunoraTokens.pink500,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size.fromHeight(48),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 12,
+                      ),
+                    ),
+                    child: Text(
+                      lastStep ? 'Finalizar' : 'Continuar',
+                      style: EunoraTypography.bodyStyle.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _finishing
+                        ? null
+                        : () => _finish(completed: false),
+                    child: const Text(
+                      'Terminar antes',
+                      style: TextStyle(color: EunoraTokens.pink700),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -130,154 +212,234 @@ class _EunoraPauseEmotionPageState extends State<EunoraPauseEmotionPage> {
     );
   }
 
-  // Secciones visuales en el orden en que aparecen.
-  Widget _stepContent() {
+  List<Widget> _content(double imageHeight) {
     if (_step == 0) {
-      return Column(
-        children: [
-          _pill('Paso 1 de 3 · Observar'),
-
-          const SizedBox(height: 10),
-
-          _bodyIllustration(),
-
-          const SizedBox(height: 8),
-
-          Text(
-            '¿Dónde lo notas?',
-            textAlign: TextAlign.center,
-            style: EunoraTypography.pageTitleStyle.copyWith(
-              color: EunoraTokens.pink700,
-            ),
+      return [
+        _card(
+          Column(
+            children: [
+              Image.asset(
+                'assets/images/ilustration/emotion_man_flat.png',
+                height: imageHeight,
+                fit: BoxFit.contain,
+                semanticLabel: 'Hombre con postura relajada',
+              ),
+              const SizedBox(height: 14),
+              _guide(
+                Icons.face_outlined,
+                'Rostro, mandíbula y cuello',
+                '¿Aprietas los dientes? ¿Notas calor, tensión o relajación?',
+              ),
+              _guide(
+                Icons.favorite_border,
+                'Pecho y abdomen',
+                '¿Cómo notas tu respiración? ¿Hay un nudo, mariposas o alguna otra sensación?',
+              ),
+              _guide(
+                Icons.accessibility_new,
+                'Hombros, brazos y piernas',
+                '¿Notas rigidez, pesadez, inquietud o ganas de moverte?',
+                last: true,
+              ),
+            ],
           ),
-
-          const SizedBox(height: 4),
-
-          Text(
-            'Puedes elegir una o varias zonas.',
-            textAlign: TextAlign.center,
-            style: EunoraTypography.captionStyle.copyWith(
-              color: EunoraTokens.textSecondary,
-            ),
+        ),
+        const SizedBox(height: 12),
+        _card(
+          _text(
+            'También puedes notar comodidad o nada en particular. Está bien.',
           ),
-
-          const SizedBox(height: 10),
-
-          _zonesGrid(),
-
-          const SizedBox(height: 4),
-
-          Text(
-            'No logro ubicarlo todavía',
-            style: EunoraTypography.captionStyle.copyWith(
-              color: EunoraTokens.textSecondary,
-            ),
-          ),
-        ],
-      );
+          tinted: true,
+        ),
+      ];
     }
 
     if (_step == 1) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 30),
-        child: Column(
-          children: [
-            _pill('Paso 2 de 3 · Qué noto'),
-
-            const SizedBox(height: 10),
-
-            _bodyIllustration(),
-
-            const SizedBox(height: 8),
-
-            Text(
-              '¿Cómo se siente?',
-              textAlign: TextAlign.center,
-              style: EunoraTypography.pageTitleStyle.copyWith(
-                color: EunoraTokens.pink700,
-              ),
-            ),
-
-            const SizedBox(height: 4),
-
-            Text(
-              'Elige una o varias sensaciones que reconozcas.',
-              textAlign: TextAlign.center,
-              style: EunoraTypography.captionStyle.copyWith(
-                color: EunoraTokens.textSecondary,
-              ),
-            ),
-
-            const SizedBox(height: 12),
-
-            _sensationsGrid(),
-          ],
+      return [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: Image.asset(
+            'assets/images/ilustration/emotion_reflection.png',
+            width: double.infinity,
+            height: 130,
+            fit: BoxFit.contain,
+            excludeFromSemantics: true,
+          ),
         ),
-      );
+        const SizedBox(height: 12),
+        _card(
+          Column(
+            children: [
+              _guide(
+                Icons.search,
+                '1 · Nota la sensación',
+                '¿Cómo la describirías? ¿Es suave, intensa, constante o cambia?',
+              ),
+              _guide(
+                Icons.chat_bubble_outline,
+                '2 · Mira el contexto',
+                '¿Qué estaba pasando antes? ¿Qué pensamientos o recuerdos aparecen?',
+              ),
+              _guide(
+                Icons.favorite_border,
+                '3 · Busca una palabra',
+                '¿Preocupación, miedo, enojo, tristeza, alegría, entusiasmo o calma? '
+                    'Puedes sentir varias cosas a la vez.',
+                last: true,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        _text(
+          'No necesitas saberlo todavía. En el siguiente paso encontrarás ejemplos para orientarte.',
+          centered: true,
+        ),
+      ];
     }
 
+    if (_step == 2) {
+      return [
+        _card(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _example(
+                'Si notas tensión',
+                '¿Hay preocupación, frustración o mucho esfuerzo?',
+              ),
+              _example(
+                'Si notas inquietud o mariposas',
+                '¿Sientes nervios, incertidumbre, ilusión o entusiasmo?',
+              ),
+              _example(
+                'Si notas pesadez o poca energía',
+                '¿Hay tristeza, desánimo o simplemente cansancio?',
+              ),
+              _example(
+                'Si notas calor',
+                '¿Hay vergüenza, enojo o entusiasmo? Considera también el ambiente o el movimiento.',
+              ),
+              _example(
+                'Si notas ligereza o relajación',
+                '¿Sientes calma, alegría, alivio o comodidad?',
+              ),
+              _text(
+                'Si no lo reconoces, date tiempo. No necesitas ponerle un nombre.',
+              ),
+            ],
+          ),
+          tinted: true,
+        ),
+        const SizedBox(height: 10),
+        _text(
+          'Las sensaciones también pueden tener causas físicas. '
+          'Estos ejemplos no son un diagnóstico.',
+          centered: true,
+        ),
+      ];
+    }
+
+    return [
+      _card(
+        Column(
+          children: [
+            _guide(
+              Icons.spa_outlined,
+              'Un momento de tranquilidad',
+              'Baja el ritmo y date espacio sin exigirte resolverlo todo.',
+            ),
+            _guide(
+              Icons.directions_walk,
+              'Moverte o descansar',
+              'Cambia de postura, estírate con suavidad o permite que tu cuerpo descanse.',
+            ),
+            _guide(
+              Icons.forum_outlined,
+              'Hablar con alguien',
+              'Busca compañía o comparte lo que sientes si te ayudaría.',
+            ),
+            _guide(
+              Icons.favorite_border,
+              'Tratarte con amabilidad',
+              'Reconoce lo que estás viviendo sin juzgarte por sentirlo.',
+            ),
+            _guide(
+              Icons.visibility_outlined,
+              'Seguir observando',
+              'Puedes darte tiempo si todavía no sabes qué necesitas.',
+              last: true,
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 14),
+      _card(
+        _text(
+          'No tienes que cambiar lo que sientes para terminar esta pausa.',
+          centered: true,
+        ),
+        tinted: true,
+      ),
+    ];
+  }
+
+  Widget _text(String value, {bool centered = false}) {
+    return Text(
+      value,
+      textAlign: centered ? TextAlign.center : TextAlign.start,
+      style: EunoraTypography.secondaryStyle.copyWith(
+        color: EunoraTokens.textSecondary,
+        height: 1.35,
+      ),
+    );
+  }
+
+  Widget _card(Widget child, {bool tinted = false}) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: tinted
+            ? EunoraTokens.pink100.withValues(alpha: .92)
+            : Colors.white.withValues(alpha: .94),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: EunoraTokens.pink200),
+      ),
+      child: child,
+    );
+  }
+
+  Widget _guide(
+    IconData icon,
+    String title,
+    String description, {
+    bool last = false,
+  }) {
     return Padding(
-      padding: const EdgeInsets.only(top: 24),
-      child: Column(
+      padding: EdgeInsets.only(bottom: last ? 0 : 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _pill('Paso 3 de 3 · Recomendación'),
-
-          const SizedBox(height: 18),
-
-          SizedBox(
-            width: double.infinity,
-            height: 170,
-            child: Center(
-              child: Image.asset(
-                _bodyIcon,
-                width: 170,
-                height: 170,
-                fit: BoxFit.contain,
-                errorBuilder: (_, _, _) => const Icon(
-                  Icons.self_improvement_outlined,
-                  size: 120,
-                  color: EunoraTokens.pink600,
+          CircleAvatar(
+            radius: 20,
+            backgroundColor: EunoraTokens.pink100,
+            child: Icon(icon, color: EunoraTokens.pink700, size: 22),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: EunoraTypography.bodyStyle.copyWith(
+                    color: EunoraTokens.ink,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 12),
-
-          Text(
-            'Una recomendación para ti',
-            textAlign: TextAlign.center,
-            style: EunoraTypography.pageTitleStyle.copyWith(
-              color: EunoraTokens.pink700,
-            ),
-          ),
-
-          const SizedBox(height: 8),
-
-          Text(
-            'Ahora que reconociste lo que ocurre en tu cuerpo, puedes hacer una pausa y observarlo con calma.',
-            textAlign: TextAlign.center,
-            style: EunoraTypography.captionStyle.copyWith(
-              color: EunoraTokens.textSecondary,
-            ),
-          ),
-
-          const SizedBox(height: 18),
-
-          Container(
-            width: double.infinity,
-            constraints: const BoxConstraints(minHeight: 105),
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-            decoration: BoxDecoration(
-              color: EunoraTokens.pink100.withValues(alpha: 0.90),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Text(
-              'Prueba inhalar lentamente por la nariz y exhalar por la boca. No necesitas cambiar lo que sientes; solo darte un momento para notarlo.',
-              textAlign: TextAlign.center,
-              style: EunoraTypography.captionStyle.copyWith(
-                color: EunoraTokens.pink700,
-              ),
+                const SizedBox(height: 5),
+                _text(description),
+              ],
             ),
           ),
         ],
@@ -285,196 +447,22 @@ class _EunoraPauseEmotionPageState extends State<EunoraPauseEmotionPage> {
     );
   }
 
-  Widget _header(BuildContext context) {
-    return Row(
-      children: [
-        IconButton(
-          onPressed: () {
-            Navigator.of(context).maybePop();
-          },
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-          icon: const Icon(Icons.arrow_back, size: 24),
-          color: EunoraTokens.ink,
-        ),
-        const SizedBox(width: 6),
-        Text(
-          'Identificar mi emoción',
-          style: EunoraTypography.sectionTitleStyle.copyWith(
-            color: EunoraTokens.ink,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _pill(String text) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
-      decoration: BoxDecoration(
-        color: EunoraTokens.pink100,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        text,
-        style: EunoraTypography.captionStyle.copyWith(
-          color: EunoraTokens.pink700,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
-  }
-
-  Widget _bodyIllustration() {
-    return SizedBox(
-      width: double.infinity,
-      height: 205,
-      child: Center(
-        child: Image.asset(
-          _bodyIcon,
-          width: 220,
-          height: 220,
-          fit: BoxFit.contain,
-          errorBuilder: (_, _, _) {
-            return const Icon(
-              Icons.accessibility_new,
-              size: 130,
-              color: EunoraTokens.pink600,
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  Widget _zonesGrid() {
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: _zones.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 9,
-        mainAxisSpacing: 9,
-        mainAxisExtent: 48,
-      ),
-      itemBuilder: (_, index) {
-        final zone = _zones[index];
-        final selected = _selectedZones.contains(zone);
-
-        return _selectableBox(
-          text: zone,
-          selected: selected,
-          onTap: () {
-            setState(() {
-              if (selected) {
-                _selectedZones.remove(zone);
-              } else {
-                _selectedZones.add(zone);
-              }
-            });
-          },
-        );
-      },
-    );
-  }
-
-  Widget _sensationsGrid() {
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: _sensations.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 7,
-        mainAxisSpacing: 6,
-        mainAxisExtent: 38,
-      ),
-      itemBuilder: (_, index) {
-        final sensation = _sensations[index];
-        final selected = _selectedSensations.contains(sensation);
-
-        return _selectableBox(
-          text: sensation,
-          selected: selected,
-          onTap: () {
-            setState(() {
-              if (selected) {
-                _selectedSensations.remove(sensation);
-              } else {
-                _selectedSensations.add(sensation);
-              }
-            });
-          },
-        );
-      },
-    );
-  }
-
-  Widget _selectableBox({
-    required String text,
-    required bool selected,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(8),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
-        decoration: BoxDecoration(
-          color: selected
-              ? EunoraTokens.pink100
-              : Colors.white.withValues(alpha: .90),
-          border: Border.all(color: EunoraTokens.pink300, width: 1),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                text,
-                overflow: TextOverflow.ellipsis,
-                style: EunoraTypography.captionStyle.copyWith(
-                  color: EunoraTokens.pink700,
-                ),
-              ),
+  Widget _example(String title, String description) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: EunoraTypography.bodyStyle.copyWith(
+              color: EunoraTokens.pink700,
+              fontWeight: FontWeight.w600,
             ),
-            Container(
-              width: 21,
-              height: 21,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: selected ? EunoraTokens.pink500 : Colors.transparent,
-                border: Border.all(color: EunoraTokens.pink300, width: 1.2),
-              ),
-              child: selected
-                  ? const Icon(Icons.circle, size: 8, color: Colors.white)
-                  : null,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _continueButton() {
-    return SizedBox(
-      width: double.infinity,
-      height: 46,
-      child: FilledButton(
-        onPressed: _canContinue ? _continue : null,
-        style: FilledButton.styleFrom(
-          backgroundColor: EunoraTokens.pink500,
-          foregroundColor: Colors.white,
-          disabledBackgroundColor: EunoraTokens.pink300.withValues(alpha: .55),
-        ),
-        child: Text(
-          'Continuar',
-          style: EunoraTypography.secondaryStyle.copyWith(
-            fontWeight: FontWeight.w700,
           ),
-        ),
+          const SizedBox(height: 4),
+          _text(description),
+        ],
       ),
     );
   }

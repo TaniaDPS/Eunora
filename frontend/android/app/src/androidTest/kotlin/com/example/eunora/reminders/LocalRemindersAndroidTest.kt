@@ -160,7 +160,9 @@ class LocalRemindersAndroidTest {
 
     @Test fun bootAndTimezoneRecoveryRetainInstantAndRecheckQuietHoursAtDelivery() {
         val at = now + 60_000
-        val value = snapshot(at = at).put("quiet_start", 0).put("quiet_end", 1439)
+        val value = snapshot(kind = "intervention", at = at)
+            .put("quiet_start", 0)
+            .put("quiet_end", 1439)
         runtime.replace(value)
         val before = saved()
         ReminderReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))

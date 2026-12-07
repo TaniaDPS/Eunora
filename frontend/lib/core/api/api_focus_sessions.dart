@@ -76,8 +76,9 @@ class ApiFocusSessions extends ChangeNotifier {
     if (events.length < 2) return false;
     final last = events[events.length - 1];
     final previous = events[events.length - 2];
-    if (last['action'] != 'pause' || previous['action'] != 'end_rest')
+    if (last['action'] != 'pause' || previous['action'] != 'end_rest') {
       return false;
+    }
     final pausedAt = DateTime.parse(last['occurred_at'] as String);
     final restEndedAt = DateTime.parse(previous['occurred_at'] as String);
     return pausedAt.difference(restEndedAt).abs() <= const Duration(seconds: 1);
@@ -710,8 +711,9 @@ class ApiFocusSessions extends ChangeNotifier {
   /// Import the native outbox before touching the journal. UUIDs survive
   /// process death and ambiguous API responses; never acknowledge unsaved data.
   Future<bool> _importNative([String? action]) async {
-    if (!startConfirmed || nativeClock == null || !timingKnown || blocked)
+    if (!startConfirmed || nativeClock == null || !timingKnown || blocked) {
       return false;
+    }
     final snapshot = await nativeClock!(action);
     final known = nativeAckIds.toSet();
     for (final raw in (snapshot['events'] as List? ?? const [])) {
@@ -778,8 +780,9 @@ class ApiFocusSessions extends ChangeNotifier {
   }
 
   Future<void> event(String action) => _serial(() async {
-    if (blocked || !startConfirmed)
+    if (blocked || !startConfirmed) {
       throw const ApiException(409, 'Sincroniza antes de continuar.');
+    }
     if (!await _importNative(action) && !ended) {
       await _settleLocalDeadlines();
       if (!ended &&

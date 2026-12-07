@@ -149,13 +149,16 @@ class _EunoraPauseMentalDumpPageState extends State<EunoraPauseMentalDumpPage> {
           color: EunoraTokens.ink,
         ),
         const SizedBox(width: 8),
-        Text(
-          'Descarga mental',
-          style: EunoraTypography.sectionTitleStyle.copyWith(
-            color: EunoraTokens.ink,
-            fontWeight: FontWeight.w700,
+        Flexible(
+          child: Text(
+            'Descarga mental',
+            style: EunoraTypography.sectionTitleStyle.copyWith(
+              color: EunoraTokens.ink,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
+        const PauseHelpButton(),
       ],
     );
   }

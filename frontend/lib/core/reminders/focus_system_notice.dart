@@ -90,21 +90,25 @@ class FocusSystemNotice {
           // Initial attach precedes local restore. Do not erase its native outbox.
           if (!focus.exists ||
               owner == null ||
-              owner != focus.usageCaptureOwner)
+              owner != focus.usageCaptureOwner) {
             return;
+          }
           if (focus.ended) {
             _poll?.cancel();
             _poll = null;
             focus.nativeNoticeActive = false;
-            if (!focus.pending)
+            if (!focus.pending) {
               await invoke('sync', {'active': false, 'preserve_alert': true});
+            }
             return;
           }
           if (!focus.startConfirmed) {
-            if (focus.blocked)
+            if (focus.blocked) {
               await invoke('sync', {'active': false, 'preserve_alert': true});
+            }
             return;
           }
+
           if (!focus.timingKnown) return;
           if (focus.blocked) {
             await _journal('interrupt');

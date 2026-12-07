@@ -52,11 +52,13 @@ class _EunoraPauseWalkPageState extends State<EunoraPauseWalkPage> {
   void _runTimer() {
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted || _paused) return;
+      if (!mounted || _paused || PauseRecording.of(context)?.helpOpen == true) {
+        return;
+      }
       if (_remaining <= 1) {
         _timer?.cancel();
         setState(() => _remaining = 0);
-        PauseRecording.playing(context, false);
+        PauseRecording.finish(context);
         return;
       }
       setState(() => _remaining--);
@@ -150,13 +152,16 @@ class _EunoraPauseWalkPageState extends State<EunoraPauseWalkPage> {
         color: EunoraTokens.ink,
       ),
       const SizedBox(width: 4),
-      Text(
-        'Caminar conscientemente',
-        style: EunoraTypography.sectionTitleStyle.copyWith(
-          color: EunoraTokens.ink,
-          fontWeight: FontWeight.w700,
+      Flexible(
+        child: Text(
+          'Caminar conscientemente',
+          style: EunoraTypography.sectionTitleStyle.copyWith(
+            color: EunoraTokens.ink,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
+      const PauseHelpButton(),
     ],
   );
 
