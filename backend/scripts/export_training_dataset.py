@@ -21,22 +21,18 @@ from app.ml.acceptance import SourceRegistry
 from app.ml.candidate import CandidateDataError, Pseudonymizer
 from app.ml.export import CandidateQualityError, export_candidate_bundle
 from app.ml.offline import read_json, verified_bytes
+from app.ml.paths import external_output
 from app.services.acceptance_dataset import iter_acceptance_rows
 from app.services.training_dataset import iter_candidate_rows
 
 
 async def run(args: argparse.Namespace) -> dict[str, object]:
     pseudonymizer = Pseudonymizer(SecretStr(os.environ.get("DATASET_HMAC_SECRET", "")))
-    output = args.output.absolute()
-    repository = Path(__file__).resolve().parents[1]
-    if output.resolve().is_relative_to(repository):
-        raise CandidateDataError("Output must be outside the repository.")
+    output = external_output(args.output)
     registry = None
     if getattr(args, "contract", "legacy-v1") == "acceptance-v1":
         if args.source_registry is None or args.source_registry_sha256 is None:
             raise CandidateDataError("Acceptance export requires a trusted source registry.")
-        if output.resolve().is_relative_to(repository.parent):
-            raise CandidateDataError("Acceptance output must be outside the repository.")
         registry = SourceRegistry.model_validate(
             read_json(verified_bytes(args.source_registry, args.source_registry_sha256))
         )
