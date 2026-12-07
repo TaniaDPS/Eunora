@@ -19,7 +19,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../core/api_agenda_p07_test.dart' show AgendaServer, agendaStore;
+import '../../core/api_agenda_p07_test.dart'
+    show AgendaServer, agendaStore, agendaTestNow;
 import '../../core/api_client_test.dart' show MemoryCredentials;
 
 void main() {
@@ -50,7 +51,7 @@ void main() {
   test('Home reuses day projections, preserves work, dates and habit completion without duplicates', () async {
     final server = AgendaServer();
     final today = localDate(
-      CalendarZone.dateAt(DateTime.now(), AppConfig.timeZone),
+      CalendarZone.dateAt(agendaTestNow(), AppConfig.timeZone),
     );
     final row = server.activity(1, date: today);
     server.agenda[row['id'] as String] = row;
@@ -119,7 +120,7 @@ void main() {
         });
         final home = homeFor(store);
         final id =
-            'habit:${habit['id']}:${localDate(CalendarZone.dateAt(DateTime.now(), AppConfig.timeZone))}';
+            'habit:${habit['id']}:${localDate(CalendarZone.dateAt(agendaTestNow(), AppConfig.timeZone))}';
         await tester.pumpWidget(
           MaterialApp(
             home: Builder(
@@ -292,7 +293,7 @@ void main() {
     'resuming Home preserves the selected Agenda day and visible activities',
     (tester) async {
       viewport(tester);
-      final today = CalendarZone.dateAt(DateTime.now(), AppConfig.timeZone);
+      final today = CalendarZone.dateAt(agendaTestNow(), AppConfig.timeZone);
       final tomorrow = today.add(const Duration(days: 1));
       final server = AgendaServer();
       final current = server.activity(1, date: localDate(today));
