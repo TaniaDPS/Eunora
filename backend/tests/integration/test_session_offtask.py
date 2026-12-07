@@ -72,14 +72,15 @@ async def test_competing_categories_consume_once_even_after_api_restart(
     # Restart the API lifespan (including its cached strategy) against the same database.
     async with app.router.lifespan_context(app):
         clock.now.return_value = base + timedelta(minutes=15)
-        for body in [
-            payload(5, 10, "entertainment", 280),
-            payload(9, 15, "social", 300),
-            payload(10, 15, "video", 299),
+        for body, expected in [
+            (payload(5, 10, "entertainment", 280), 201),
+            (payload(9, 15, "social", 300), 409),
+            (payload(10, 15, "video", 299), 201),
         ]:
             result = await post(body)
-            assert result.status_code == 201, result.text
-            assert result.json()["intervention"] is None
+            assert result.status_code == expected, result.text
+            if expected == 201:
+                assert result.json()["intervention"] is None
         second = await post(payload(10, 15, "communication", 1))
         assert second.status_code == 201 and second.json()["intervention"] is not None
 
@@ -94,8 +95,28 @@ async def test_competing_categories_consume_once_even_after_api_restart(
         )
         assert windows == [base + timedelta(minutes=10), base + timedelta(minutes=15)]
         assert (
-            await db.scalar(select(func.count()).where(UsageMetric.profile_id == profile_id)) == 7
+            await db.scalar(select(func.count()).where(UsageMetric.profile_id == profile_id)) == 6
         )
+
+
+async def test_focus_partitions_are_isolated_by_owner(session, clock, client):
+    _, _, base, payload, post = session
+    _, other_token = await anonymous_session(client)
+    await consent(client, other_token)
+    other_headers = authorization(other_token)
+    created = await client.post(
+        "/api/v1/focus-sessions", headers=other_headers, json=focus_payload()
+    )
+    assert created.status_code == 201, created.text
+
+    clock.now.return_value = base + timedelta(minutes=5)
+    body = payload(0, 5, "social", 300)
+    assert (await post(body)).status_code == 201
+    assert (await client.post(METRICS, headers=other_headers, json=body)).status_code == 404
+    other = {**body, "focus_session_id": created.json()["id"]}
+    result = await client.post(METRICS, headers=other_headers, json=other)
+    assert result.status_code == 201, result.text
+    assert result.json()["metric"]["client_metric_id"] == body["client_metric_id"]
 
 
 @pytest.mark.parametrize("expanded_scope", [False, True])

@@ -123,12 +123,11 @@ fracción del umbral observada hasta un máximo de 1.
   de su métrica, pero esa captura no aporta evidencia ni puede activar las
   reglas de una sesión `focus-v1` activa. Los contextos de intención y las
   sesiones heredadas sin timing conservan las reglas individuales.
-- Cada ventana `[start, end)` debe caber en un intervalo de trabajo. Se agrupan
-  límites iguales, y las duraciones de todas las categorías con evidencia
-  compatible, incluidas las alineadas y desconocidas, deben caber en la ventana.
-  Si exceden su duración se descarta el grupo. Si ventanas distintas se
-  superponen, se descarta todo el grupo conectado, incluidas ventanas anidadas.
-  Los extremos contiguos no se superponen. Las métricas originales se conservan.
+- Cada ventana de evidencia `[start, end)` debe caber en un intervalo de trabajo.
+  La partición incluye todas las categorías de la serie, con cualquier cobertura.
+  Si una ventana histórica supera su duración, repite categoría o se solapa con
+  límites distintos, el grupo afectado se excluye de la acumulación. Los extremos
+  contiguos se admiten.
 - Solo una nueva métrica elegible y reciente puede iniciar una decisión. Su
   ventana debe haber terminado según el servidor. Si ya hay una ventana válida
   con fin posterior, la llegada tardía se conserva para la siguiente evaluación.
@@ -144,22 +143,30 @@ fracción del umbral observada hasta un máximo de 1.
   consume evidencia. Tras revocar el consentimiento, la primera aceptación
   vigente posterior establece otro límite para las ventanas elegibles.
 
-Los cálculos, la escritura de la métrica y la intervención comparten la
-transacción y el bloqueo del perfil. La decisión usa las filas confirmadas hasta
-ese momento, ya que el contrato no indica cuándo se recibieron todas las
-categorías de una ventana. Si llega una categoría contradictoria más tarde, su
-registro no revierte una intervención anterior y el límite impide reutilizarla.
-La exclusión de Eunora y de pantalla apagada corresponde a la captura. El
-backend solo recibe duraciones por categoría y no puede verificar esos filtros.
+### Integridad de la ingestión y de la evidencia
 
-Las consultas reutilizan los índices por perfil y fin de ventana de
-`usage_metrics`, por sesión de foco, por perfil en `consent_events` y por
-`usage_metric_id` único en `interventions`. Se filtran las ventanas desde el
-límite de consumo y consentimiento, con una sola lectura de métricas elegibles.
-La evidencia acumulada nunca se escribe como característica individual.
-Random Forest conserva su evaluación por métrica y su configuración actual.
-Incorporar acumulación al dataset exigiría revisar el versionado de
-características y la evaluación del modelo en BE-6 y BE-7.
+Cada escritura nueva de foco comprueba la partición de perfil, sesión y
+taxonomía bajo el bloqueo existente del perfil. Las categorías de una ventana
+comparten límites y caben en su duración real, incluidas las fracciones de
+segundo. Un solapamiento con límites distintos, una categoría repetida con
+otro UUID o una suma excesiva devuelve el `409 conflict` existente. El
+rechazo ocurre antes de la evaluación y la escritura. El reintento idéntico
+con consentimiento vigente conserva el resultado original.
+
+La validación, la métrica, la intervención y la captura autorizada de sombra
+comparten la transacción. Una categoría tardía compatible puede almacenarse
+después de una intervención sin cambiar el corte de consumo ni su instantánea.
+BE-7 revalida las particiones de foco persistidas antes de la inferencia en
+sombra o de la extracción para entrenamiento. Las inconsistencias históricas
+detectables excluyen la evidencia del uso. Se conservan las métricas, las
+intervenciones, las instantáneas y las predicciones históricas.
+
+El contrato carece de un marcador de finalización. Cada decisión usa las
+categorías recibidas hasta ese momento y la consistencia de la partición se
+mantiene en las escrituras posteriores. Flutter comprueba la partición de
+origen y trunca los segundos por categoría. Ante un `409`, detiene el envío
+automático de la cola. Un pendiente contradictorio de origen histórico o de
+capturas incompatibles puede seguir bloqueándola al reintentarse.
 
 ## Migración y sesiones anteriores
 

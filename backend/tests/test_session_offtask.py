@@ -1,7 +1,8 @@
-from datetime import time, timedelta
-from uuid import UUID
+from datetime import time, timedelta, timezone
+from uuid import UUID, uuid4
 
 import pytest
+from sqlalchemy import select
 
 from app.core.config import settings
 from app.domain.enums import ConsentType
@@ -142,16 +143,85 @@ async def test_blocks_aligned_usage_pause_and_rest_preserve_only_work_evidence(h
         ("social", (1, 4)),  # Nested intervals are ambiguous too.
     ],
 )
-async def test_inconsistent_or_overlapping_windows_are_excluded(
+async def test_inconsistent_or_overlapping_windows_are_rejected(
     h, preference, first_kind, next_window
 ):
     session = await start(h)
     h.clock.now.return_value = BASE + timedelta(minutes=7)
     assert (await submit(h, session, 0, 5, first_kind, 160))["intervention"] is None
-    assert (await submit(h, session, *next_window, "video", 160))["intervention"] is None
+    conflicting = metric_payload(
+        session, *next_window, observed_category="video", observed_duration_seconds=160
+    )
+    assert (
+        await h.client.post(METRICS, headers=h.owner.headers, json=conflicting)
+    ).status_code == 409
     h.clock.now.return_value = BASE + timedelta(minutes=12)
-    assert (await submit(h, session, 7, 12, "entertainment", 150))["intervention"] is None
-    assert (await submit(h, session, 7, 12, "communication", 150))["intervention"] is not None
+    remaining = 140 if first_kind == "social" else 300
+    assert (await submit(h, session, 7, 12, "entertainment", remaining - 1))["intervention"] is None
+    assert (await submit(h, session, 7, 12, "communication", 1))["intervention"] is not None
+
+
+@pytest.mark.parametrize("coverage", [False, None])
+async def test_fractional_focus_window_counts_incomplete_usage(h, preference, coverage):
+    session = await start(h)
+    h.clock.now.return_value = BASE + timedelta(minutes=5)
+    end = BASE + timedelta(seconds=299, milliseconds=999)
+    first = metric_payload(
+        session,
+        0,
+        5,
+        window_end=end.isoformat(),
+        observed_category="unknown",
+        observed_duration_seconds=150,
+        coverage_complete=coverage,
+    )
+    second = {
+        **first,
+        "window_start": BASE.astimezone(timezone(timedelta(hours=-3))).isoformat(),
+        "client_metric_id": str(uuid4()),
+        "observed_category": "social",
+        "observed_duration_seconds": 149,
+        "coverage_complete": True,
+    }
+    duplicate = {**first, "client_metric_id": str(uuid4()), "observed_duration_seconds": 1}
+    for body, expected in [
+        (first, 201),
+        (duplicate, 409),
+        ({**second, "observed_duration_seconds": 150}, 409),
+        (second, 201),
+    ]:
+        response = await h.client.post(METRICS, headers=h.owner.headers, json=body)
+        assert response.status_code == expected, response.text
+    stored = h.store.scalars(
+        select(UsageMetric).where(UsageMetric.focus_session_id == UUID(session["id"]))
+    ).all()
+    assert {metric.observed_duration_seconds for metric in stored} == {149, 150}
+
+
+@pytest.mark.parametrize("historical_category,historical_seconds", [("unknown", 2), ("social", 1)])
+async def test_invalid_historical_partition_cannot_supply_off_task_time(
+    h, preference, historical_category, historical_seconds
+):
+    session = await start(h)
+    h.clock.now.return_value = BASE + timedelta(minutes=5)
+    initial = await submit(h, session, 0, 5, "social", 299)
+    first = h.store.get(UsageMetric, UUID(initial["metric"]["id"]))
+    historical = {
+        column.key: getattr(first, column.key) for column in UsageMetric.__table__.columns
+    }
+    historical.update(
+        id=uuid4(),
+        client_metric_id=uuid4(),
+        observed_category=historical_category,
+        observed_duration_seconds=historical_seconds,
+        coverage_complete=False,
+    )
+    h.store.add(UsageMetric(**historical))
+    h.store.commit()
+
+    h.clock.now.return_value = BASE + timedelta(minutes=10)
+    assert (await submit(h, session, 5, 10, "video", 1))["intervention"] is None
+    assert (await submit(h, session, 5, 10, "entertainment", 299))["intervention"] is not None
 
 
 async def test_out_of_order_and_old_evidence_waits_for_newer_recent_usage(h, preference):
@@ -167,8 +237,11 @@ async def test_consumed_window_and_crossing_cutoff_cannot_trigger_again(h, prefe
     session = await start(h)
     h.clock.now.return_value = BASE + timedelta(minutes=10)
     assert (await submit(h, session, 0, 5, "social", 300))["intervention"] is not None
-    assert (await submit(h, session, 0, 5, "video", 120))["intervention"] is None
-    assert (await submit(h, session, 4, 10, "entertainment", 300))["intervention"] is None
+    for begin, end, category, seconds in [(0, 5, "video", 120), (4, 10, "entertainment", 300)]:
+        body = metric_payload(
+            session, begin, end, observed_category=category, observed_duration_seconds=seconds
+        )
+        assert (await h.client.post(METRICS, headers=h.owner.headers, json=body)).status_code == 409
     assert (await submit(h, session, 5, 10, "social", 299))["intervention"] is None
     assert (await submit(h, session, 5, 10, "video", 1))["intervention"] is not None
 
@@ -247,6 +320,6 @@ async def test_regrant_excludes_pre_revocation_and_gap_windows(
     assert rejected.status_code == 403
     await change_consent("granted", 10)
     h.clock.now.return_value = BASE + timedelta(minutes=15)
-    assert (await submit(h, session, 4, 10, "video", 300))["intervention"] is None
+    assert (await submit(h, session, 5, 10, "video", 300))["intervention"] is None
     assert (await submit(h, session, 10, 15, "communication", 299))["intervention"] is None
     assert (await submit(h, session, 10, 15, "social", 1))["intervention"] is not None

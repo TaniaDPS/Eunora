@@ -9,13 +9,14 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.domain.enums import ConsentAction, ConsentType
+from app.domain.enums import ConsentAction, ConsentType, DetectionContextType
 from app.domain.taxonomy import CURRENT_CATEGORY_TAXONOMY
 from app.ml import accumulated
 from app.ml.acceptance import utc
 from app.ml.candidate import CandidateDataError
-from app.models import AcceptanceShadow, ConsentEvent, Intervention
+from app.models import AcceptanceShadow, ConsentEvent, Intervention, UsageMetric
 from app.services.consents import latest_consent_event, usage_metrics_notice_versions
+from app.services.usage_capture import focus_partition_rows, valid_focus_windows
 
 logger = logging.getLogger(__name__)
 
@@ -133,4 +134,30 @@ async def authorized_evidence(
     )
     if notices != (shadow.usage_notice_version, shadow.training_notice_version):
         return None
+    if evidence.context_type == "focus_session":
+        # A late category could corrupt a partition after a historical snapshot
+        # was captured. Keep the snapshot, but verify its windows before use.
+        focus_id = await db.scalar(
+            select(UsageMetric.focus_session_id)
+            .join(Intervention, Intervention.usage_metric_id == UsageMetric.id)
+            .where(
+                Intervention.id == shadow.intervention_id,
+                Intervention.profile_id == shadow.profile_id,
+                UsageMetric.profile_id == shadow.profile_id,
+                UsageMetric.context_type == DetectionContextType.FOCUS_SESSION,
+                UsageMetric.category_taxonomy_version == shadow.taxonomy_version,
+            )
+        )
+        if focus_id is None:
+            return None
+        windows = {(row.start, row.end) for row in evidence.windows}
+        partition = await focus_partition_rows(
+            db,
+            shadow.profile_id,
+            focus_id,
+            shadow.taxonomy_version,
+            (min(start for start, _ in windows), evidence.end),
+        )
+        if not windows.issubset(valid_focus_windows(partition)):
+            return None
     return evidence

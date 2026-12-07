@@ -29,6 +29,7 @@ from app.services.consents import acceptance_notice_versions
 from app.services.retention import purge_expired
 from app.services.shadow_prediction import persist_prediction
 from tests.acceptance_support import PSEUDO
+from tests.integration.test_general_usage import contend
 from tests.integration.test_general_usage_rules import general as general
 from tests.integration.test_general_usage_rules import rules as rules
 from tests.integration.test_old_metrics import anonymous_session, authorization
@@ -163,6 +164,134 @@ async def test_focus_captures_only_windows_used_by_rule(
             )
             == 1
         )
+
+
+async def test_focus_conflicting_requests_commit_one_metric_and_one_snapshot(
+    session, clock, session_factory, integration_engine, monkeypatch
+):
+    monkeypatch.setattr(settings, "ml_shadow_enabled", True)
+    owner, _, base, payload, post = session
+    await training_grant(session_factory, owner, base - timedelta(minutes=1))
+    clock.now.return_value = base + timedelta(minutes=5)
+    bodies = [payload(0, 5, "social", 300), payload(0, 5, "video", 300)]
+    results = await contend(
+        SimpleNamespace(owner_id=owner),
+        session_factory,
+        integration_engine,
+        [lambda: post(bodies[0]), lambda: post(bodies[1])],
+    )
+    assert sorted(r.status_code for r in results) == [201, 409]
+    winner = next(r.json() for r in results if r.status_code == 201)
+    key = UUID(winner["intervention"]["id"])
+    original = await read(session_factory, key)
+    assert original is not None
+    assert len(original.evidence["windows"]) == 1
+    assert original.evidence["windows"][0]["category"] == winner["metric"]["observed_category"]
+
+    late = await post({**payload(0, 5, "unknown", 1), "coverage_complete": False})
+    assert late.status_code == 409
+    body = next(
+        item for item in bodies if item["client_metric_id"] == winner["metric"]["client_metric_id"]
+    )
+    replay = await post(body)
+    assert replay.status_code == 200
+    assert replay.json() == {**winner, "replayed": True}
+
+    async with session_factory() as db:
+        stored = (
+            await db.scalars(select(UsageMetric).where(UsageMetric.profile_id == owner))
+        ).one()
+        intervention = (
+            await db.scalars(select(Intervention).where(Intervention.profile_id == owner))
+        ).one()
+        shadow = (
+            await db.scalars(select(AcceptanceShadow).where(AcceptanceShadow.profile_id == owner))
+        ).one()
+        assert stored.client_metric_id == UUID(body["client_metric_id"])
+        assert stored.observed_duration_seconds == 300
+        assert intervention.id == shadow.intervention_id == key
+        assert intervention.usage_metric_id == stored.id
+        assert shadow.evidence == original.evidence
+
+
+@pytest.mark.parametrize("corrupt", [False, True])
+async def test_historical_focus_partition_is_checked_by_inference_and_export(
+    session, clock, session_factory, client, monkeypatch, corrupt
+):
+    monkeypatch.setattr(settings, "ml_shadow_enabled", True)
+    monkeypatch.setattr(settings, "metric_intervention_max_age_seconds", 10800)
+    owner, token, base, payload, post = session
+    await training_grant(session_factory, owner, base - timedelta(minutes=1))
+    model = scorer(datetime.now(UTC))
+    clock.now.return_value = datetime.now(UTC)
+    body = payload(0, 5, "social", 300)
+    response = await post(body)
+    assert response.status_code == 201, response.text
+    original = response.json()
+    metric_id = UUID(original["metric"]["id"])
+    key = UUID(original["intervention"]["id"])
+    shadow = await read(session_factory, key)
+    assert shadow is not None
+
+    async with session_factory() as db, db.begin():
+        trigger = await db.get(UsageMetric, metric_id)
+        source = SourceEntry(
+            metric_id=metric_id,
+            payload_fingerprint=trigger.payload_fingerprint,
+            origin="synthetic",
+            review_reference="test",
+        )
+        if corrupt:
+            # Emulate an incomplete category admitted after this historical decision.
+            old_row = {
+                column.key: getattr(trigger, column.key) for column in UsageMetric.__table__.columns
+            }
+            old_row.update(
+                id=uuid4(),
+                client_metric_id=uuid4(),
+                observed_category="unknown",
+                observed_duration_seconds=1,
+                coverage_complete=False,
+                divergence_detected=False,
+            )
+            db.add(UsageMetric(**old_row))
+
+    await persist_prediction(session_factory, owner, key, model)
+    after = await read(session_factory, key)
+    assert after.evidence == shadow.evidence
+    if corrupt:
+        model.probability.assert_not_called()
+        assert after.probability is None
+    else:
+        model.probability.assert_called_once()
+        assert after.probability == 0.71
+
+    replay = await post(body)
+    assert replay.status_code == 200 and replay.json() == {**original, "replayed": True}
+    accepted = await client.post(
+        f"/api/v1/interventions/{key}/responses",
+        headers=authorization(token),
+        json={"client_response_id": str(uuid4()), "action": "accepted"},
+    )
+    assert accepted.status_code == 200, accepted.text
+    async with session_factory() as db:
+        rows = [
+            result.row
+            async for result in iter_accumulated_acceptance_rows(
+                db,
+                PSEUDO,
+                as_of=datetime.now(UTC),
+                registry=SourceRegistry(version="eunora-source-registry-v1", entries=(source,)),
+                data_origin="synthetic",
+            )
+            if result.row is not None
+        ]
+    if corrupt:
+        assert rows == []
+    else:
+        assert len(rows) == 1
+        assert rows[0].intervention_accepted == 1
+        assert rows[0].features == model.probability.call_args.args[0]
 
 
 @pytest.mark.parametrize(

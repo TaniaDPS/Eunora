@@ -201,6 +201,7 @@ async def metric_client(monkeypatch) -> AsyncIterator[SimpleNamespace]:
     )
     db = AsyncMock(spec=AsyncSession)
     db.scalar.side_effect = [profile.id, consent, None, intention, None, None, 0]
+    db.execute.return_value = Mock(tuples=Mock(return_value=[]))
     db.get.return_value = InterventionPreference(time_zone="UTC", max_per_24_hours=4)
 
     def assign_database_defaults(entity) -> None:
