@@ -228,6 +228,24 @@ class ReminderServer {
 }
 
 void main() {
+  test('general interventions cannot be scheduled from legacy history', () {
+    final result = plan(
+      interventions: [
+        {...intervention(), 'strategy_version': 'rules-general-v1'},
+        {
+          ...intervention(status: 'postponed'),
+          'reason_code': 'rest_usage_minimum_reached',
+        },
+        {...intervention(), 'id': 'legacy'},
+      ],
+    );
+    final keys = items(result).map((row) => row['key'] as String);
+    expect(keys.any((key) => key.startsWith('intervention:legacy:')), isTrue);
+    expect(
+      keys.any((key) => key.startsWith('intervention:intervention:')),
+      isFalse,
+    );
+  });
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
 

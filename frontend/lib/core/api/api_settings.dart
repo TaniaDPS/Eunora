@@ -18,15 +18,33 @@ class ApiSettings {
         p['type'] as String,
         p['granted'] as bool,
         noticeVersion: p['notice_version'] as String,
+        presentedGeneralUsage: p['presented_general_usage'] == true,
       );
     });
   }
   final ApiClient api;
   static const onboardingConsentVersions = <String, String>{
-    'usage_metrics_processing': 'consent-v1',
+    'usage_metrics_processing': generalUsageNoticeVersion,
     'wellbeing_history': 'wellbeing-v2',
     'model_training': 'consent-v1',
   };
+
+  static const generalUsageNoticeVersion = 'usage-general-v1';
+  static const focusUsageNoticeVersion = 'consent-v1';
+
+  static bool hasGeneralUsageConsent(Json? state) =>
+      state?['is_active'] == true &&
+      state?['is_current'] == true &&
+      state?['notice_version'] == generalUsageNoticeVersion &&
+      state?['last_action'] == 'granted' &&
+      DateTime.tryParse(state?['occurred_at'] as String? ?? '') != null;
+
+  Future<bool> generalUsageAvailable() async {
+    final capability = (await preferences())['general_usage_capture'];
+    return capability is Map &&
+        capability['supported'] == true &&
+        capability['enabled'] == true;
+  }
 
   static const preferencePath = 'profiles/me/intervention-preferences';
   String get _draftKey => 'eunora.onboarding.${api.transport.baseUrl}';
@@ -117,7 +135,17 @@ class ApiSettings {
     String type,
     bool granted, {
     required String noticeVersion,
+    bool presentedGeneralUsage = false,
   }) async {
+    if (granted &&
+        type == 'usage_metrics_processing' &&
+        noticeVersion == generalUsageNoticeVersion &&
+        !presentedGeneralUsage) {
+      throw const ApiException(
+        409,
+        'Revisa y acepta el aviso de uso cotidiano.',
+      );
+    }
     var success = false;
     try {
       // Revocation must invalidate alarms before even the reconciliation GET.
@@ -128,6 +156,7 @@ class ApiSettings {
           'type': type,
           'granted': granted,
           'notice_version': noticeVersion,
+          if (presentedGeneralUsage) 'presented_general_usage': true,
         }, revocation: !granted);
         success = true;
         return (await consents()).singleWhere((s) => s['consent_type'] == type);
@@ -136,6 +165,7 @@ class ApiSettings {
         type,
         granted,
         noticeVersion: noticeVersion,
+        presentedGeneralUsage: presentedGeneralUsage,
       );
       success = true;
       return result;
@@ -152,12 +182,25 @@ class ApiSettings {
     required String noticeVersion,
     String? expectedProfileId,
     String? clientEventId,
+    bool presentedGeneralUsage = false,
   }) async {
     // Reconcile after a lost response; never grant from a stale cached version.
     final state = (await consents(expectedProfileId: expectedProfileId))
         .singleWhere((s) => s['consent_type'] == type);
+    final generalGrant =
+        granted &&
+        type == 'usage_metrics_processing' &&
+        noticeVersion == generalUsageNoticeVersion &&
+        presentedGeneralUsage;
+    final historicalGrant =
+        granted &&
+        type == 'usage_metrics_processing' &&
+        noticeVersion == focusUsageNoticeVersion &&
+        state['required_notice_version'] == generalUsageNoticeVersion;
     if (granted &&
-        (state['required_notice_version'] != noticeVersion ||
+        ((!generalGrant &&
+                !historicalGrant &&
+                state['required_notice_version'] != noticeVersion) ||
             (type == 'wellbeing_history' &&
                 noticeVersion != onboardingConsentVersions[type]))) {
       throw const ApiException(
@@ -167,7 +210,10 @@ class ApiSettings {
     }
     if (state['is_active'] == granted &&
         (granted
-            ? state['is_current'] == true
+            ? state['is_current'] == true &&
+                  (!generalGrant || state['notice_version'] == noticeVersion) &&
+                  (!historicalGrant ||
+                      state['notice_version'] != generalUsageNoticeVersion)
             : state['last_action'] == 'revoked')) {
       return state;
     }
@@ -186,6 +232,7 @@ class ApiSettings {
         // wellbeing notice shipped in this app (including onboarding).
         if (granted && type == 'wellbeing_history')
           'presented_notice_version': onboardingConsentVersions[type],
+        if (generalGrant) 'presented_notice_version': generalUsageNoticeVersion,
       },
     ) as Json;
   }
@@ -209,7 +256,14 @@ class ApiSettings {
         if (choice == null || choice['granted'] != true) continue;
         final version = choice['notice_version'] as String;
         final state = states.singleWhere((s) => s['consent_type'] == entry.key);
-        if (state['required_notice_version'] != version) {
+        // A new profile still reports the historical focus-only version.
+        // Only a draft explicitly bound to the expanded notice may grant it.
+        final generalGrant =
+            entry.key == 'usage_metrics_processing' &&
+            version == generalUsageNoticeVersion &&
+            state['required_notice_version'] == focusUsageNoticeVersion;
+        if (version != entry.value ||
+            (!generalGrant && state['required_notice_version'] != version)) {
           throw const OnboardingNoticeChanged();
         }
         if (!isServerId(choice['client_event_id'] as String? ?? '')) {
@@ -227,6 +281,9 @@ class ApiSettings {
             entry.key,
             true,
             noticeVersion: entry.value,
+            presentedGeneralUsage:
+                entry.key == 'usage_metrics_processing' &&
+                entry.value == generalUsageNoticeVersion,
             expectedProfileId: owner,
             clientEventId:
                 (choices[entry.key] as Json)['client_event_id'] as String,
@@ -272,7 +329,7 @@ class ApiSettings {
     );
     final frequency = draft['frequency'] as String;
     await updatePreferences({
-      'max_per_24_hours': {'frequent': 6, 'balanced': 4, 'calm': 1}[frequency],
+      'max_per_24_hours': {'frequent': 4, 'balanced': 2, 'calm': 1}[frequency],
       'time_zone': draft['time_zone'],
     });
     await LocalContent(api)

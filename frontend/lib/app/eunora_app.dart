@@ -567,7 +567,12 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
     final choices = entry['choices'];
     _dataChoices = {
       for (final type in ApiSettings.onboardingConsentVersions.keys)
-        type: choices is Map && choices[type] == true,
+        type:
+            choices is Map &&
+            choices[type] == true &&
+            (type != 'usage_metrics_processing' ||
+                entry['usage_notice_version'] ==
+                    ApiSettings.generalUsageNoticeVersion),
     };
 
     _notificationsPermissionRequested = true;
@@ -866,6 +871,7 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
           platform: const AndroidReminders(),
           draft: {
             'choices': Map<String, bool>.from(_dataChoices),
+            'usage_notice_version': ApiSettings.generalUsageNoticeVersion,
             'intention_id': _onboardingIntentionId,
             if (preferences != null)
               'accompaniment': {

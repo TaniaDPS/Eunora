@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:eunora/core/api/api_client.dart';
 import 'package:eunora/core/api/api_settings.dart';
 import 'package:eunora/core/usage/usage_metric_uploader.dart';
+import 'package:eunora/core/usage/usage_capture_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -46,6 +47,8 @@ class MetricServer extends FocusServer {
     return response({
       'metric': {
         ...body,
+        if (body['capture_context'] == 'general_usage_v1')
+          'context_type': 'general_usage_v1',
         if (wrongAck)
           'window_end': time.add(const Duration(seconds: 1)).toIso8601String(),
       },
@@ -59,6 +62,10 @@ class MetricSettings extends ApiSettings {
   DateTime grant;
   bool active = true;
   bool current = true;
+  bool general = false;
+  bool generalEnabled = false;
+  @override
+  Future<bool> generalUsageAvailable() async => generalEnabled;
   Completer<void>? gate;
   @override
   Future<List<Json>> consents({String? expectedProfileId}) async {
@@ -68,6 +75,8 @@ class MetricSettings extends ApiSettings {
         'consent_type': 'usage_metrics_processing',
         'is_active': active,
         'is_current': current,
+        if (general) 'notice_version': ApiSettings.generalUsageNoticeVersion,
+        if (general) 'last_action': 'granted',
         'occurred_at': grant.toIso8601String(),
       },
       {'consent_type': 'model_training', 'is_active': true},
@@ -147,6 +156,119 @@ void main() {
     addTearDown(upload.dispose);
     return (h, server, settings, platform, upload);
   }
+
+  test('general aggregates are never uploaded with historical consent or disabled capability', () async {
+    final server = MetricServer();
+    final h = FocusHarness(server);
+    await h.api.sessions.connect();
+    final settings = MetricSettings(
+      h.api,
+      server.time.subtract(const Duration(minutes: 2)),
+    );
+    final native = MetricPlatform();
+    final upload = UsageMetricUploader(
+      settings: settings,
+      focus: h.sessions,
+      platform: native,
+      now: () => server.time,
+    );
+    addTearDown(upload.dispose);
+    Json generalWindow() => {
+      ...window(server.time.subtract(const Duration(minutes: 1)), focus: null),
+      'capture_context': 'general_usage_v1',
+    };
+    native.windows = [generalWindow()];
+    await upload.refresh();
+    expect(server.bodies, isEmpty);
+    settings.general = true;
+    await upload.refresh();
+    expect(server.bodies, isEmpty);
+    settings.generalEnabled = true;
+    server.time = server.time.add(const Duration(minutes: 2));
+    native.windows = [generalWindow()];
+    await upload.refresh();
+    final body = jsonDecode(server.bodies.single) as Json;
+    expect(body['capture_context'], 'general_usage_v1');
+    expect(body['focus_session_id'], isNull);
+    expect(body.containsKey('package_name'), isFalse);
+    expect(upload.snapshot['confirmed'], 1);
+  });
+
+  test('ANA02 waits for an eligible metric acknowledgement before reading analytics', () async {
+    final server = MetricServer();
+    final h = FocusHarness(server);
+    await h.sessions.start(focusPlan());
+    final settings = MetricSettings(
+      h.api,
+      server.time.subtract(const Duration(minutes: 1)),
+    );
+    final platform = MetricPlatform();
+    final start = server.time;
+    platform.windows = [
+      for (var i = 0; i < 5; i++) window(start.add(Duration(minutes: i))),
+    ];
+    server.time = start.add(const Duration(minutes: 5));
+    final upload = UsageMetricUploader(
+      settings: settings,
+      focus: h.sessions,
+      platform: platform,
+      now: () => server.time,
+    );
+    final controller = UsageCaptureController(
+      settings: settings,
+      focus: h.sessions,
+      platform: platform,
+      uploader: upload,
+      now: () => server.time,
+    );
+    addTearDown(controller.dispose);
+    final entered = Completer<void>();
+    final release = Completer<void>();
+    server.beforePost = () async {
+      if (!entered.isCompleted) entered.complete();
+      await release.future;
+    };
+    var refreshed = false;
+    final refresh = controller.refreshForAnalytics().then(
+      (_) => refreshed = true,
+    );
+    try {
+      await entered.future.timeout(const Duration(seconds: 3));
+      expect(refreshed, isFalse);
+      expect(upload.snapshot['state'], 'sending');
+    } finally {
+      release.complete();
+    }
+    await refresh;
+    expect(refreshed, isTrue);
+    expect(upload.snapshot['confirmed'], 1);
+    expect(server.bodies, hasLength(1));
+    // Repeated user refresh must not bypass rate limits or duplicate a body.
+    await controller.refreshForAnalytics();
+    expect(server.bodies, hasLength(1));
+  });
+
+  test(
+    'ANA02 distinguishes a short buffered observation from no data',
+    () async {
+      final (h, server, _, platform, upload) = await setup();
+      platform.windows = [
+        window(server.time.subtract(const Duration(minutes: 1))),
+      ];
+      await upload.refresh();
+      expect(upload.snapshot['pending'], 0);
+      expect(upload.snapshot['buffered_windows'], 1);
+      expect(server.bodies, isEmpty);
+      await h.sessions.event('pause');
+      await upload.refresh();
+      expect(upload.snapshot['buffered_windows'], 0);
+      expect(upload.snapshot['confirmed'], 1);
+      expect(
+        (jsonDecode(server.bodies.single) as Json)['observed_duration_seconds'],
+        60,
+      );
+    },
+  );
 
   test('mixed categories are queued after five observed minutes', () async {
     final (_, server, _, platform, upload) = await setup();

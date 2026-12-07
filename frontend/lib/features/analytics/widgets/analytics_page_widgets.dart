@@ -46,7 +46,7 @@ extension _AnalyticsPageWidgets on _EunoraAnalyticsPageState {
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Text(
-                  'Aún no hay datos suficientes para identificar patrones.',
+                  'Aún no hay registros suficientes para identificar patrones.',
                   style: _style(
                     10,
                     FontWeight.w400,
@@ -120,6 +120,8 @@ extension _AnalyticsPageWidgets on _EunoraAnalyticsPageState {
   Widget _metrics(AnalyticsSummary data) {
     final cards = [
       _metricCard(
+        key: const ValueKey('analytics_summary_goals'),
+        onTap: _openGoals,
         icon: 'assets/icons/features/goal.png',
         tone: const Color(0xFFFFF0D4),
         value: '${data.goalsThisWeek ?? '—'}',
@@ -128,6 +130,8 @@ extension _AnalyticsPageWidgets on _EunoraAnalyticsPageState {
         valueFontSize: 24,
       ),
       _metricCard(
+        key: const ValueKey('analytics_summary_focus'),
+        onTap: _openTimes,
         icon: 'assets/icons/features/clock.png',
         tone: const Color(0xFFE7F0FC),
         value: data.focusTotal ?? '—',
@@ -138,6 +142,8 @@ extension _AnalyticsPageWidgets on _EunoraAnalyticsPageState {
         valueFontSize: 24,
       ),
       _metricCard(
+        key: const ValueKey('analytics_summary_pauses'),
+        onTap: () => _openHistory(1),
         icon: 'assets/icons/decorative/lotus.png',
         tone: const Color(0xFFDDF4ED),
         value: '${data.pausesCompleted ?? '—'}',
@@ -146,6 +152,8 @@ extension _AnalyticsPageWidgets on _EunoraAnalyticsPageState {
         valueFontSize: 24,
       ),
       _metricCard(
+        key: const ValueKey('analytics_summary_interventions'),
+        onTap: () => _openHistory(2),
         icon: 'assets/icons/features/intervention.png',
         tone: const Color(0xFFEEE8FF),
         value: '${data.interventionsResponded ?? '—'}',
@@ -176,71 +184,82 @@ extension _AnalyticsPageWidgets on _EunoraAnalyticsPageState {
   }
 
   Widget _metricCard({
+    required Key key,
+    required VoidCallback onTap,
     required String icon,
     required Color tone,
     required String value,
     required String label,
     required String detail,
     required double valueFontSize,
-  }) => Container(
-    constraints: const BoxConstraints(minHeight: 108),
-    padding: const EdgeInsets.fromLTRB(12, 9, 10, 10),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      border: Border.all(color: _EunoraAnalyticsPageState._border),
+  }) => Material(
+    color: Colors.white,
+    shape: RoundedRectangleBorder(
+      side: const BorderSide(color: _EunoraAnalyticsPageState._border),
       borderRadius: BorderRadius.circular(10),
     ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 41,
-          height: 41,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(color: tone, shape: BoxShape.circle),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      key: key,
+      onTap: onTap,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 108),
+        padding: const EdgeInsets.fromLTRB(12, 9, 10, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 41,
+              height: 41,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: tone, shape: BoxShape.circle),
 
-          child: Image.asset(
-            icon,
-            width: 29,
-            height: 29,
-            fit: BoxFit.contain,
-            color: switch (icon) {
-              'assets/icons/features/goal.png' => const Color(0xFF7E581F),
+              child: Image.asset(
+                icon,
+                width: 29,
+                height: 29,
+                fit: BoxFit.contain,
+                color: switch (icon) {
+                  'assets/icons/features/goal.png' => const Color(0xFF7E581F),
 
-              'assets/icons/features/clock.png' => const Color(0xFF456EAB),
+                  'assets/icons/features/clock.png' => const Color(0xFF456EAB),
 
-              'assets/icons/decorative/lotus.png' => const Color(0xFF176B66),
+                  'assets/icons/decorative/lotus.png' => const Color(
+                    0xFF176B66,
+                  ),
 
-              'assets/icons/features/intervention.png' => const Color(
-                0xFF574B96,
+                  'assets/icons/features/intervention.png' => const Color(
+                    0xFF574B96,
+                  ),
+
+                  _ => _EunoraAnalyticsPageState._teal,
+                },
+                colorBlendMode: BlendMode.srcIn,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
               ),
-
-              _ => _EunoraAnalyticsPageState._teal,
-            },
-            colorBlendMode: BlendMode.srcIn,
-            errorBuilder: (_, _, _) => const SizedBox.shrink(),
-          ),
-        ),
-        const SizedBox(height: 5),
-        Text(
-          value,
-          maxLines: 3,
-          softWrap: true,
-          style: _style(valueFontSize, FontWeight.w600),
-        ),
-        Text(label, style: _style(10, FontWeight.w500)),
-        if (detail.isNotEmpty) ...[
-          const SizedBox(height: 2),
-          Text(
-            detail,
-            style: _style(
-              9,
-              FontWeight.w400,
-              color: _EunoraAnalyticsPageState._muted,
             ),
-          ),
-        ],
-      ],
+            const SizedBox(height: 5),
+            Text(
+              value,
+              maxLines: 3,
+              softWrap: true,
+              style: _style(valueFontSize, FontWeight.w600),
+            ),
+            Text(label, style: _style(10, FontWeight.w500)),
+            if (detail.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(
+                detail,
+                style: _style(
+                  9,
+                  FontWeight.w400,
+                  color: _EunoraAnalyticsPageState._muted,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
     ),
   );
 

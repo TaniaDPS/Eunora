@@ -74,11 +74,13 @@ class AndroidUsageCapture {
     required bool foreground,
     String? focusId,
     DateTime? workEnd,
+    bool generalUsage = false,
   }) => invoke('configure', {
     'owner': owner,
     'allowed': allowed,
     'foreground': foreground,
     'focus_id': focusId,
     'work_end_ms': workEnd?.millisecondsSinceEpoch,
+    if (generalUsage) 'general_usage': true,
   });
 }

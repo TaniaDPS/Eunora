@@ -105,6 +105,22 @@ void main() {
     return h;
   }
 
+  test('ANA05 reads every page of confirmed pause history', () async {
+    final h = await setup();
+    for (var i = 0; i < 205; i++) {
+      h.server.rows['pause-$i'] = {'id': 'pause-$i'};
+    }
+    final rows = await h.pauses.fullHistory();
+    expect(rows, hasLength(205));
+    expect(rows.map((row) => row['id']).toSet(), hasLength(205));
+    expect(
+      h.server.requests
+          .where((r) => r.url.path.endsWith('/exercise-executions'))
+          .map((r) => r.url.queryParameters['offset']),
+      ['0', '100', '200'],
+    );
+  });
+
   test(
     'lost start is recovered with its exact UUID and body after restart',
     () async {

@@ -50,13 +50,20 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Sin registros no se crean consejos', (tester) async {
+  testWidgets('Sin historial se muestran consejos generales', (tester) async {
     await tester.pumpWidget(
       MaterialApp(home: EunoraAnalyticsAdvicePage(onTabSelected: (_) {})),
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('advice_empty')), findsOneWidget);
-    expect(find.byKey(const ValueKey('advice_card_focus')), findsNothing);
+    expect(find.byKey(const ValueKey('advice_empty')), findsNothing);
+    expect(find.byKey(const ValueKey('advice_card_focus')), findsOneWidget);
+    expect(find.text('Consejos generales'), findsOneWidget);
+    expect(find.text('Según tus registros'), findsNothing);
+    expect(find.text('Para ti'), findsNothing);
+    expect(
+      find.text('No se basan en tus registros. Tú decides cuáles probar.'),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 }

@@ -100,7 +100,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(EunoraAnalyticsInterventionsPage), findsOneWidget);
-    expect(find.text('Intervenciones'), findsOneWidget);
+    expect(find.text('Pausas e intervenciones'), findsOneWidget);
 
     final firstIntervention = find.byKey(
       const ValueKey('intervention_card_intervention-1'),

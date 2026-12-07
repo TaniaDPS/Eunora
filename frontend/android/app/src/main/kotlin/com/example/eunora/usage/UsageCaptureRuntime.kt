@@ -1,6 +1,7 @@
 package com.example.eunora.usage
 
 import android.app.KeyguardManager
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -9,7 +10,7 @@ import android.os.HandlerThread
 import android.os.PowerManager
 import android.os.SystemClock
 
-data class CapturePolicy(val owner: String, val focusId: String, val workEnd: Long)
+data class CapturePolicy(val owner: String, val focusId: String?, val workEnd: Long)
 
 /** A single serial worker shared by the activity and its visible focus service. */
 class UsageCaptureRuntime private constructor(private val context: Context) {
@@ -17,6 +18,9 @@ class UsageCaptureRuntime private constructor(private val context: Context) {
         @Volatile private var instance: UsageCaptureRuntime? = null
         fun focusBoundaryIfActive(owner: String, focusId: String, at: Long) {
             instance?.focusBoundary(owner, focusId, at)
+        }
+        fun focusWorkStartedIfActive(owner: String, at: Long) {
+            instance?.stopGeneralAtWorkStart(owner, at)
         }
         fun get(context: Context): UsageCaptureRuntime = instance ?: synchronized(this) {
             instance ?: UsageCaptureRuntime(context.applicationContext).also { instance = it }
@@ -41,6 +45,8 @@ class UsageCaptureRuntime private constructor(private val context: Context) {
     private var lastLeaseConfirmation: Long? = null
     @Volatile var generation = 0L
         private set
+    @Volatile var generalActive = false
+        private set
     @Volatile var serviceRunning = false
         private set
 
@@ -59,12 +65,16 @@ class UsageCaptureRuntime private constructor(private val context: Context) {
         val access = reader.access()
         if (!store.healthy) reason = "storage_or_platform_error"
         if (policy != null && access != "granted") stop(access, now)
-        if (policy != null && lease.expired(SystemClock.elapsedRealtime())) waitForConsent()
+        if (generalActive && !generalNoticeAllowed()) stop("notification_required", now)
+        if (policy != null && lease.expired(SystemClock.elapsedRealtime())) {
+            if (generalActive) stop("confirmation_required", now) else waitForConsent()
+        }
         if (policy != null && now >= policy!!.workEnd) stop("no_active_focus", policy!!.workEnd)
         val matching = owner == null || owner == store.owner
         return mapOf("permission" to access, "state" to if (matching) reason else "profile_changed",
             "running" to (matching && serviceRunning && policy != null && aggregation != null), "taxonomy_version" to USAGE_TAXONOMY,
-            "mapping_version" to USAGE_MAPPING) + if (owner == null || !matching) emptyMap() else
+            "mapping_version" to USAGE_MAPPING,
+            "capture_context" to policy?.let { if (it.focusId == null) "general_usage_v1" else "focus_work_v1" }) + if (owner == null || !matching) emptyMap() else
             store.snapshot(owner, now) + (captureCursor?.diagnostics() ?: lastDiagnostics) + mapOf(
                 "reader_error" to reader.lastError,
                 "lease_confirmed_at_ms" to lastLeaseConfirmation,
@@ -73,7 +83,7 @@ class UsageCaptureRuntime private constructor(private val context: Context) {
             )
     }
 
-    fun configure(owner: String, focusId: String?, workEnd: Long?, allowed: Boolean, foreground: Boolean, ownExclusive: Boolean = foreground): Map<String, Any?> {
+    fun configure(owner: String, focusId: String?, workEnd: Long?, allowed: Boolean, foreground: Boolean, ownExclusive: Boolean = foreground, generalUsage: Boolean = false): Map<String, Any?> {
         val now = System.currentTimeMillis()
         if (!store.healthy) { stop("storage_or_platform_error", now); return status(owner) }
         if (owner != store.owner) {
@@ -81,32 +91,42 @@ class UsageCaptureRuntime private constructor(private val context: Context) {
             lastDiagnostics = emptyMap(); lastLeaseConfirmation = null
             reader.resetDiagnostics()
         }
-        if (!allowed || focusId == null || workEnd == null || workEnd <= now) {
+        val general = generalUsage && focusId == null && workEnd == null
+        if (!allowed || (!general && (focusId == null || workEnd == null || workEnd <= now))) {
             stop(if (allowed) "no_active_focus" else "consent_required", now)
             return status(owner)
         }
-        if (store.paused) { stop("paused", now); return status(owner) }
+        if (general && !generalNoticeAllowed()) { stop("notification_required", now); return status(owner) }
         val access = reader.access()
         if (access != "granted") { stop(access, now); return status(owner) }
+        // general is sent only with fresh expanded consent, server capability,
+        // and no pending revocation. Never clear the new revocation guard here.
+        if (general) store.recoverLegacyPause()
+        if (store.paused) { stop("paused", now); return status(owner) }
         if (now < store.lastEnd) { stop("clock_changed", now); return status(owner) }
-        val next = CapturePolicy(owner, focusId, minOf(workEnd, now + 86_400_000L))
+        val next = CapturePolicy(owner, focusId, minOf(workEnd ?: Long.MAX_VALUE, now + 86_400_000L))
         if (policy?.owner != owner || policy?.focusId != focusId || aggregation == null) {
-            if (serviceRunning && policy?.owner == owner && policy?.focusId == focusId) {
-                aggregation?.flush()
+            if (serviceRunning && policy?.owner == owner) {
+                // Close the old partition before opening a new one; keep the visible service.
+                captureCursor?.finish(minOf(now, policy?.workEnd ?: now))
+                if ((aggregation?.cursor ?: 0L) > now) store.invalidateContextAfter(now)
+                synthetic.clear()
+                lease.clear()
             } else { stop("changing_context", now) }
             policy = next
             lastDiagnostics = emptyMap()
             aggregation = UsageAggregation(now, context.packageName, Build.VERSION.SDK_INT >= 29, focusId) {
-                store.append(it, System.currentTimeMillis())
+                store.append(it.copy(captureContext = if (general) "general_usage_v1" else null), System.currentTimeMillis())
             }.also {
                 it.seedOwnActivity(context.getSystemService(PowerManager::class.java).isInteractive,
                     context.getSystemService(KeyguardManager::class.java).isKeyguardLocked, ownExclusive)
             }
-            captureCursor = UsageCaptureCursor(aggregation!!, reader::read)
+            captureCursor = UsageCaptureCursor(aggregation!!, general, reader::read)
             ownSignal?.let { synthetic.add(it) }
             wall = now
             elapsed = SystemClock.elapsedRealtime()
         } else { policy = next }
+        generalActive = general
         lease.confirm(SystemClock.elapsedRealtime())
         lastLeaseConfirmation = now
         if (!serviceRunning) {
@@ -122,6 +142,7 @@ class UsageCaptureRuntime private constructor(private val context: Context) {
                 }
             }
         } else { reason = "capturing" }
+        if (serviceRunning) main.post { UsageCaptureService.refreshStandaloneNotice() }
         return status(owner)
     }
 
@@ -131,6 +152,19 @@ class UsageCaptureRuntime private constructor(private val context: Context) {
             if (policy?.owner == owner && policy?.focusId == focusId) {
                 stop("no_active_focus", at)
             }
+        }
+    }
+
+    private fun generalNoticeAllowed(): Boolean {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 24 && !manager.areNotificationsEnabled()) return false
+        return Build.VERSION.SDK_INT < 26 ||
+            manager.getNotificationChannel(com.example.eunora.focus.FocusOngoingService.NOTIFICATION_CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
+    }
+
+    private fun stopGeneralAtWorkStart(owner: String, at: Long) {
+        worker.post {
+            if (policy?.owner == owner && generalActive) stop("changing_context", at)
         }
     }
 
@@ -164,6 +198,7 @@ class UsageCaptureRuntime private constructor(private val context: Context) {
         aggregation = null
         captureCursor = null
         policy = null
+        generalActive = false
         synthetic.clear()
         generation++
         serviceRunning = false
@@ -201,10 +236,6 @@ class UsageCaptureRuntime private constructor(private val context: Context) {
             .onFailure { runCatching { stop("storage_or_platform_error", System.currentTimeMillis()) } }
     } }
     fun serviceStopped(token: Long) { worker.post { runCatching { if (token == generation) { serviceRunning = false; if (policy != null) stop("service_stopped", System.currentTimeMillis()) } } } }
-    fun userStopped() { worker.post {
-        val saved = runCatching { store.setPaused(true) }
-        runCatching { stop(if (saved.isSuccess) "paused" else "storage_or_platform_error", System.currentTimeMillis()) }
-    } }
     fun permissionChanged() { worker.post { runCatching { if (reader.access() != "granted") stop("denied", System.currentTimeMillis()) } } }
 
     fun screen(kind: SignalKind) {
@@ -237,8 +268,12 @@ class UsageCaptureRuntime private constructor(private val context: Context) {
         if (clockDiscontinuous(now - wall, tick - elapsed)) { stop("clock_changed", accumulator.cursor); return }
         wall = now
         elapsed = tick
-        if (lease.expired(tick)) { waitForConsent(); return }
+        if (lease.expired(tick)) {
+            if (generalActive) stop("confirmation_required", now) else waitForConsent()
+            return
+        }
         if (reader.access() != "granted") { stop(reader.access(), now); return }
+        if (generalActive && !generalNoticeAllowed()) { stop("notification_required", now); return }
         val cursor = captureCursor ?: return
         if (!cursor.collect(now, active.workEnd, synthetic)) { stop("unavailable", now); return }
         synthetic.removeAll { it.at < accumulator.cursor }

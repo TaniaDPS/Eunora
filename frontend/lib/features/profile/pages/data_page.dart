@@ -202,7 +202,7 @@ class _EunoraDataPageState extends State<EunoraDataPage> {
       _KnowledgeGroup(
         'Estadísticas de uso',
         _analyticIcon,
-        'Para comparar el uso durante el enfoque.',
+        'Para consultar el uso observado según tu autorización.',
         _rows('usage_metrics').map((r) => record(r, 'usage_metrics')).toList(),
       ),
     ];

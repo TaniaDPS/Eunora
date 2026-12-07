@@ -13,6 +13,7 @@ class WellbeingRecord {
     this.energy,
     this.focusMinutes,
     this.focusStartHour,
+    this.focusSecondsByHour,
     this.socialMinutes,
     this.usedScreensLate,
     this.meditated,
@@ -27,6 +28,9 @@ class WellbeingRecord {
   final int? energy;
   final int? focusMinutes;
   final int? focusStartHour;
+
+  /// Effective focus seconds actually observed in each local clock hour.
+  final Map<int, int>? focusSecondsByHour;
   final int? socialMinutes;
   final bool? usedScreensLate;
   final bool? meditated;
@@ -154,36 +158,15 @@ class WellbeingAnalysis {
     final source = daily.values.toList();
     final result = <WellbeingPattern>[];
 
-    // 1. Horario de mayor foco.
-    final focus = source
-        .where(
-          (record) =>
-              (record.focusMinutes ?? 0) > 0 &&
-              record.focusStartHour != null &&
-              record.focusStartHour! >= 0 &&
-              record.focusStartHour! <= 23,
-        )
-        .toList();
-
-    if (focus.length >= 4) {
-      final minutesByHour = <int, int>{};
-      for (final record in focus) {
-        minutesByHour.update(
-          record.focusStartHour!,
-          (value) => value + record.focusMinutes!,
-          ifAbsent: () => record.focusMinutes!,
-        );
-      }
-      final bestHour = minutesByHour.entries
-          .reduce((a, b) => a.value >= b.value ? a : b)
-          .key;
-      final hour = bestHour.toString().padLeft(2, '0');
-
+    // 1. Horario con más tiempo registrado: misma evidencia que el detalle.
+    final focus = FocusHourEvidence.fromRecords(period);
+    if (focus != null) {
+      final hour = focus.bestHour.toString().padLeft(2, '0');
       result.add(
         WellbeingPattern(
           'best-focus-hours',
           'Horario de mayor foco',
-          'Registraste más minutos de enfoque alrededor de las $hour:00.',
+          'Registraste más tiempo de enfoque alrededor de las $hour:00 (${focus.daysWithFocus} días con enfoque).',
           'assets/icons/decorative/star.png',
           WellbeingPatternCategory.focus,
         ),
@@ -326,7 +309,17 @@ class WellbeingAnalysis {
     if (social.length >= 6) {
       final sorted = [...social]
         ..sort((a, b) => a.socialMinutes!.compareTo(b.socialMinutes!));
-      final split = sorted.length ~/ 2;
+      // Do not split identical usage values into different groups.
+      final cuts = [
+        for (var i = 2; i <= sorted.length - 2; i++)
+          if (sorted[i - 1].socialMinutes! < sorted[i].socialMinutes!) i,
+      ];
+      if (cuts.isEmpty) return result;
+      final split = cuts.reduce(
+        (a, b) => (a * 2 - sorted.length).abs() <= (b * 2 - sorted.length).abs()
+            ? a
+            : b,
+      );
       final lowerUsage = sorted.take(split).toList();
       final higherUsage = sorted.skip(split).toList();
       final lowerMood = mean(lowerUsage.map((record) => record.mood));
@@ -336,6 +329,7 @@ class WellbeingAnalysis {
           higherUsage.length >= 2 &&
           lowerMood != null &&
           higherMood != null &&
+          lowerUsage.last.socialMinutes! < higherUsage.first.socialMinutes! &&
           lowerMood > higherMood) {
         result.add(
           const WellbeingPattern(
@@ -350,5 +344,59 @@ class WellbeingAnalysis {
     }
 
     return result;
+  }
+}
+
+/// Shared descriptive evidence: four distinct days and one unique maximum.
+class FocusHourEvidence {
+  const FocusHourEvidence._(
+    this.bestHour,
+    this.secondsByHour,
+    this.daysWithFocus,
+  );
+
+  final int bestHour;
+  final Map<int, int> secondsByHour;
+  final int daysWithFocus;
+
+  static FocusHourEvidence? fromRecords(List<WellbeingRecord> records) {
+    final byDay = <int, WellbeingRecord>{};
+    for (final record in records) {
+      if (record.recordedAt != null) continue;
+      byDay[WellbeingAnalysis._dateKey(record.day)] = record;
+    }
+    final totals = <int, int>{};
+    var days = 0;
+    for (final record in byDay.values) {
+      final hour = record.focusStartHour;
+      final minutes = record.focusMinutes;
+      final values =
+          record.focusSecondsByHour ??
+          (hour != null && minutes != null
+              ? {hour: minutes * 60}
+              : <int, int>{});
+      var hasFocus = false;
+      for (final entry in values.entries) {
+        if (entry.key < 0 || entry.key > 23 || entry.value <= 0) continue;
+        hasFocus = true;
+        totals.update(
+          entry.key,
+          (value) => value + entry.value,
+          ifAbsent: () => entry.value,
+        );
+      }
+      if (hasFocus) days++;
+    }
+    if (days < 4) return null;
+    final maximum = totals.values.reduce(math.max);
+    final winners = totals.entries
+        .where((entry) => entry.value == maximum)
+        .toList();
+    if (winners.length != 1) return null;
+    return FocusHourEvidence._(
+      winners.single.key,
+      Map.unmodifiable(totals),
+      days,
+    );
   }
 }

@@ -3,13 +3,12 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/eunora_typography.dart';
 import '../../../shared/widgets/eunora_bottom_nav.dart';
 
-/// Vista 03.7 de Figma. Las recomendaciones se reciben desde la pantalla
-/// anterior; no se interpreta el texto de demo como si fueran datos reales.
+/// Consejos generales de Eunora; no se infieren del historial personal.
 class EunoraAnalyticsAdvicePage extends StatefulWidget {
   const EunoraAnalyticsAdvicePage({
     super.key,
     required this.onTabSelected,
-    this.advices = const [],
+    this.advices = eunoraGeneralAdvices,
   });
 
   final ValueChanged<int> onTabSelected;
@@ -38,7 +37,7 @@ class EunoraAdvice {
 
   String get iconAsset => switch (id) {
     'pause' => 'assets/icons/decorative/lotus.png',
-    'focus' => 'assets/icons/features/clock.png',
+    'focus' || 'single-task' => 'assets/icons/features/clock.png',
     'steps' => 'assets/icons/features/goal.png',
     'sleep' => 'assets/icons/decorative/moon.png',
     'wins' => 'assets/icons/wellbeing/situation.png',
@@ -46,47 +45,55 @@ class EunoraAdvice {
   };
 }
 
-/// El contenido de Figma es un conjunto de ejemplo, no registros de la persona.
-const eunoraDemoAdvices = <EunoraAdvice>[
+/// Ideas prácticas, no afirmaciones clínicas ni recomendaciones personalizadas.
+const eunoraGeneralAdvices = <EunoraAdvice>[
   EunoraAdvice(
     id: 'pause',
-    title: 'Empieza con una pausa breve',
-    description: 'Meditar antes de comenzar suele ayudarte a avanzar.',
+    title: 'Date un momento para pausar',
+    description: 'Prueba una pausa breve antes de empezar otra actividad.',
     category: EunoraAdviceCategory.wellbeing,
-    detail: 'Prueba una pausa consciente antes de comenzar una actividad importante. Observa cómo te sientes y decide si te resulta útil.',
+    detail: 'Puedes elegir una pausa consciente de Eunora o simplemente descansar un momento. Retoma tu actividad cuando quieras.',
   ),
   EunoraAdvice(
     id: 'focus',
-    title: 'Protege tu mejor horario de enfoque',
-    description: 'Tu concentración suele subir entre las 09:00 y 11:00.',
+    title: 'Reserva un momento de enfoque',
+    description: 'Elige una actividad y un tiempo que te resulte cómodo.',
     category: EunoraAdviceCategory.focus,
-    detail: 'Reserva el horario en que normalmente te concentras mejor para las tareas que requieren más atención. Esta sugerencia depende de tus registros.',
+    detail: 'Prueba un bloque de enfoque y decide después si prefieres mantener su duración o ajustarla.',
   ),
   EunoraAdvice(
     id: 'steps',
     title: 'Haz visible el primer paso',
-    description: 'Dividir un objetivo puede reducir la sensación de carga.',
+    description: 'Divide un objetivo en acciones pequeñas y concretas.',
     category: EunoraAdviceCategory.habits,
-    detail:
-        'Elige una primera acción pequeña y concreta para tu próximo objetivo.',
+    detail: 'Elige una tarea de tu objetivo y decide cuándo quieres realizarla. Puedes organizarla desde Agenda.',
   ),
   EunoraAdvice(
     id: 'sleep',
     title: 'Cuida el cierre de tu día',
-    description: 'Alejarte de las pantallas puede favorecer tu descanso.',
+    description:
+        'Reserva, si quieres, un momento sin pantallas antes de dormir.',
     category: EunoraAdviceCategory.wellbeing,
-    detail:
-        'Considera reservar un momento sin pantallas antes de irte a dormir.',
+    detail: 'Elige una actividad tranquila que disfrutes, como leer o escuchar música, sin exigirte seguir una rutina perfecta.',
   ),
   EunoraAdvice(
     id: 'wins',
-    title: 'Reconoce también los avances pequeños',
-    description: 'Celebrarlos ayuda a sostener tus hábitos con más calma.',
+    title: 'Reconoce los avances pequeños',
+    description: 'Dedica un momento a revisar lo que pudiste hacer hoy.',
     category: EunoraAdviceCategory.habits,
-    detail:
-        'Reconoce las acciones que sí pudiste completar, aunque sean pequeñas.',
+    detail: 'Puedes revisar tus objetivos y hábitos, reconocer un avance y elegir el próximo paso a tu ritmo.',
+  ),
+  EunoraAdvice(
+    id: 'single-task',
+    title: 'Una actividad a la vez',
+    description: 'Elige una tarea y deja las demás para otro momento.',
+    category: EunoraAdviceCategory.focus,
+    detail: 'Antes de iniciar una sesión, anota las otras tareas pendientes en tu agenda si te resulta útil.',
   ),
 ];
+
+/// Alias conservado para los recorridos de demostración existentes.
+const eunoraDemoAdvices = eunoraGeneralAdvices;
 
 class _AdvicePageState extends State<EunoraAnalyticsAdvicePage> {
   static const _ink = Color(0xFF102A31);
@@ -198,7 +205,7 @@ class _AdvicePageState extends State<EunoraAnalyticsAdvicePage> {
                                       children: [
                                         Expanded(
                                           child: Text(
-                                            'Recomendados ahora',
+                                            'Ideas para probar',
                                             style: _style(
                                               14,
                                               weight: FontWeight.w600,
@@ -206,7 +213,7 @@ class _AdvicePageState extends State<EunoraAnalyticsAdvicePage> {
                                           ),
                                         ),
                                         Text(
-                                          'Según tus registros',
+                                          'Información general',
                                           style: _style(12, color: _muted),
                                         ),
                                       ],
@@ -284,7 +291,7 @@ class _AdvicePageState extends State<EunoraAnalyticsAdvicePage> {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    'Ideas pequeñas, basadas en lo que vas registrando.',
+                    'Ideas generales para tu día a día.',
                     maxLines: 2,
                     style: _style(11, color: _muted),
                   ),
@@ -336,7 +343,7 @@ class _AdvicePageState extends State<EunoraAnalyticsAdvicePage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                'Sugerencias pensadas para ti',
+                'Consejos generales',
                 style: _style(
                   12,
                   color: const Color(0xFF8B7ED8),
@@ -345,7 +352,7 @@ class _AdvicePageState extends State<EunoraAnalyticsAdvicePage> {
               ),
               const SizedBox(height: 3),
               Text(
-                'Nacen de tus patrones recientes. Tú decides cuáles probar.',
+                'No se basan en tus registros. Tú decides cuáles probar.',
                 style: _style(11, color: _muted),
               ),
             ],
@@ -356,7 +363,7 @@ class _AdvicePageState extends State<EunoraAnalyticsAdvicePage> {
   );
 
   Widget _filters() {
-    const labels = ['Para ti', 'Enfoque', 'Bienestar', 'Hábitos'];
+    const labels = ['Todos', 'Enfoque', 'Bienestar', 'Hábitos'];
     return Row(
       children: [
         for (var i = 0; i < labels.length; i++) ...[
@@ -476,8 +483,8 @@ class _AdvicePageState extends State<EunoraAnalyticsAdvicePage> {
     ),
     child: Text(
       widget.advices.isEmpty
-          ? 'Aún no hay sugerencias basadas en tus registros.'
-          : 'No hay sugerencias en esta categoría.',
+          ? 'No hay consejos disponibles.'
+          : 'No hay consejos en esta categoría.',
       textAlign: TextAlign.center,
       style: _style(11, color: _muted),
     ),
@@ -503,7 +510,7 @@ class _AdvicePageState extends State<EunoraAnalyticsAdvicePage> {
               ),
               const SizedBox(height: 12),
               Text(
-                'Puedes probar esta idea si te resulta útil; no es una obligación.',
+                'Idea general de Eunora. Puedes probarla si te resulta útil; no es una obligación.',
                 style: _style(10, color: _muted),
               ),
             ],

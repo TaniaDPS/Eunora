@@ -150,7 +150,7 @@ class _EunoraProfileDataPageState extends State<EunoraProfileDataPage> {
     const SizedBox(height: 8),
     _action(
       'Pausar recopilación',
-      'Controla el registro de uso durante el enfoque.',
+      'Pausa o reanuda el registro de uso de aplicaciones.',
       Icons.pause_circle_outline,
       () => _open(ProfileDataSection.pause),
     ),
@@ -215,6 +215,38 @@ class _EunoraProfileDataPageState extends State<EunoraProfileDataPage> {
     }
   }
 
+  Future<void> _changePause(UsageCaptureController capture, bool paused) async {
+    if (_pauseBusy || widget.privacy.busy || widget.privacy.pending) return;
+    setState(() {
+      _pauseBusy = true;
+      _pauseError = null;
+    });
+    try {
+      if (paused) {
+        await capture.resume();
+      } else {
+        await capture.pause();
+      }
+      if (!mounted) return;
+      final status = capture.snapshot;
+      final confirmed =
+          status['paused'] == !paused && (paused || status['running'] == false);
+      if (!confirmed || capture.error != null) {
+        setState(() {
+          _pauseError = 'No pudimos confirmar el cambio. Desliza hacia abajo para actualizar o reintenta.';
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _pauseError = 'No pudimos confirmar el cambio. Reintenta.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _pauseBusy = false);
+    }
+  }
+
   Widget _pause() {
     final capture = widget.usageCapture;
     if (capture == null) {
@@ -238,10 +270,10 @@ class _EunoraProfileDataPageState extends State<EunoraProfileDataPage> {
               'waiting_foreground',
             }.contains(state);
         final needsConsent = state == 'consent_required';
-        final stateLabel = paused
-            ? 'Captura pausada'
-            : needsConsent
+        final stateLabel = needsConsent
             ? 'Falta autorizar Estadísticas de uso en Permisos.'
+            : paused
+            ? 'Captura pausada'
             : status['permission'] == 'unsupported'
             ? 'La captura no está disponible en este dispositivo.'
             : status['permission'] == 'denied'
@@ -255,7 +287,7 @@ class _EunoraProfileDataPageState extends State<EunoraProfileDataPage> {
             const EunoraProfileInfoCard(
               iconPath: 'assets/icons/actions/pause.png',
               title: 'Tú decides cuándo registrar',
-              text: 'Pausa el registro de uso de otras apps durante tus sesiones de enfoque. Puedes reanudarlo cuando quieras.',
+              text: 'Pausa el registro de uso de otras apps, dentro y fuera de Enfoque. Puedes reanudarlo cuando quieras sin volver a aceptar una autorización vigente.',
               color: EunoraTokens.teal50,
               borderColor: EunoraTokens.teal200,
               iconBackground: EunoraTokens.teal100,
@@ -293,35 +325,15 @@ class _EunoraProfileDataPageState extends State<EunoraProfileDataPage> {
             const SizedBox(height: 16),
             FilledButton(
               style: _dataActionStyle(EunoraTokens.brandTeal),
-              onPressed: _pauseBusy || !available || (!paused && needsConsent)
+              key: const Key('profile-capture-toggle'),
+              onPressed:
+                  _pauseBusy ||
+                      !available ||
+                      needsConsent ||
+                      widget.privacy.busy ||
+                      widget.privacy.pending
                   ? null
-                  : () async {
-                      setState(() {
-                        _pauseBusy = true;
-                        _pauseError = null;
-                      });
-                      try {
-                        if (paused) {
-                          await capture.resume();
-                          if (capture.snapshot['paused'] == true && mounted) {
-                            setState(
-                              () => _pauseError = 'No se reanudó la captura. Revisa el permiso de uso y la autorización de Estadísticas de uso en Permisos.',
-                            );
-                          }
-                        } else {
-                          await capture.pause();
-                        }
-                      } catch (_) {
-                        if (mounted) {
-                          setState(
-                            () => _pauseError =
-                                'No pudimos confirmar el cambio. Reintenta.',
-                          );
-                        }
-                      } finally {
-                        if (mounted) setState(() => _pauseBusy = false);
-                      }
-                    },
+                  : () => _changePause(capture, paused),
               child: Text(
                 _pauseBusy
                     ? 'Comprobando…'
@@ -341,7 +353,7 @@ class _EunoraProfileDataPageState extends State<EunoraProfileDataPage> {
               ),
               children: [
                 Text(
-                  'Los datos recogidos antes de pausar pueden tener envíos pendientes. Esta pausa no equivale a retirar tus autorizaciones.',
+                  'La pausa detiene el registro y los envíos pendientes. Los datos anteriores se conservan; al reanudar, no se recupera el uso durante la pausa. Esta pausa no retira tus autorizaciones.',
                   style: EunoraTypography.secondaryStyle.copyWith(
                     color: EunoraTokens.textSecondary,
                   ),

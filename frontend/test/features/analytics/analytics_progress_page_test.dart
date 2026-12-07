@@ -68,6 +68,45 @@ void main() {
     });
   }
 
+  testWidgets('Mis hábitos usa el encabezado común y un único Ver todos', (
+    tester,
+  ) async {
+    viewport(tester, const Size(360, 800));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EunoraAnalyticsProgressPage(
+          repository: DemoProgressRepository(),
+          onTabSelected: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final heading = find.text('Mis hábitos');
+    final card = find.byKey(const ValueKey('progress_habits'));
+    final link = find.byKey(const ValueKey('progress_all_habits'));
+    expect(heading, findsOneWidget);
+    expect(link, findsOneWidget);
+    expect(find.descendant(of: card, matching: heading), findsNothing);
+    expect(
+      find.descendant(of: card, matching: find.text('Ver todos')),
+      findsNothing,
+    );
+    expect(
+      tester.widget<Text>(heading).style,
+      tester.widget<Text>(find.text('Mis objetivos')).style,
+    );
+    await tester.ensureVisible(link);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getCenter(link).dx,
+      greaterThan(tester.getCenter(heading).dx),
+    );
+    await tester.tap(link);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Hábitos completados hoy:'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('03.6 sin registros no inventa cifras del ejemplo', (
     tester,
   ) async {
@@ -83,6 +122,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('progress_empty')), findsOneWidget);
     expect(find.text('3/5'), findsNothing);
+    final tips = find.byKey(const ValueKey('progress_more_tips'));
+    await tester.ensureVisible(tips);
+    await tester.tap(tips);
+    await tester.pumpAndSettle();
+    expect(find.text('Consejos generales'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('advice_back')));
+    await tester.pumpAndSettle();
     expect(find.text('Cuidar mi salud mental'), findsNothing);
     expect(tester.takeException(), isNull);
   });

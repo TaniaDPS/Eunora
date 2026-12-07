@@ -132,7 +132,10 @@ class _EunoraPrivacyPageState extends State<EunoraPrivacyPage>
       await widget.settings!.setConsent(
         state['consent_type'] as String,
         granted,
-        noticeVersion: state['required_notice_version'] as String,
+        noticeVersion: processing && granted
+            ? ApiSettings.generalUsageNoticeVersion
+            : state['required_notice_version'] as String,
+        presentedGeneralUsage: processing && granted,
       );
       if (captureFailure != null) {
         throw const ApiException(
@@ -140,7 +143,14 @@ class _EunoraPrivacyPageState extends State<EunoraPrivacyPage>
           'No se pudo confirmar la captura local.',
         );
       }
-      if (processing && granted) await widget.usageCapture?.resume();
+      if (processing && granted) {
+        if (state['is_active'] == true) {
+          // Renewing the notice must not undo a pending revocation guard.
+          await widget.usageCapture?.refresh();
+        } else {
+          await widget.usageCapture?.resume();
+        }
+      }
     });
   }
 
