@@ -24,7 +24,7 @@ from tests.test_guiding_intentions import payload
 pytestmark = pytest.mark.integration
 PATH = "/api/v1/guiding-intentions"
 OLD_HEAD = "20261025_0007"
-HEAD = "20261206_0027"
+HEAD = "20261207_0028"
 
 
 async def test_http_history_replay_preferences_owner_and_profile_deletion(client, session_factory):
@@ -38,7 +38,7 @@ async def test_http_history_replay_preferences_owner_and_profile_deletion(client
     first_id = UUID(first.json()["id"])
     async with session_factory() as db:
         pref = await db.get(InterventionPreference, UUID(owner_id))
-        assert pref.max_per_24_hours == 6
+        assert pref.max_per_24_hours == 4
         pref.time_zone = "America/Santiago"
         pref.quiet_start = datetime.strptime("22:00", "%H:%M").time()
         pref.quiet_end = datetime.strptime("08:00", "%H:%M").time()
@@ -144,7 +144,7 @@ async def test_concurrent_activations_wait_for_profile_and_leave_one_current(
         if not identical:
             assert rows[0].ended_at == rows[1].started_at
         preference = await db.get(InterventionPreference, owner_id)
-        assert preference.max_per_24_hours == (1 if rows[-1].suggestion_frequency == "calm" else 4)
+        assert preference.max_per_24_hours == (1 if rows[-1].suggestion_frequency == "calm" else 2)
 
 
 async def test_temporal_metric_association_and_set_null_foreign_key(client, session_factory):
@@ -236,7 +236,7 @@ async def test_failed_activation_rolls_back_previous_interval_and_frequency(
             await db.rollback()
     async with session_factory() as db:
         assert (await db.get(GuidingIntention, first_id)).ended_at is None
-        assert (await db.get(InterventionPreference, UUID(owner_id))).max_per_24_hours == 4
+        assert (await db.get(InterventionPreference, UUID(owner_id))).max_per_24_hours == 2
 
 
 def test_upgrade_from_0007_preserves_data_snapshots_downgrade_reupgrade(migration_database):

@@ -22,7 +22,7 @@ from app.main import app
 from tests.integration.conftest import _integration_url
 
 pytestmark = pytest.mark.integration
-HEAD = "20261206_0027"
+HEAD = "20261207_0028"
 CATEGORY_REVISION = "20261003_0003"
 LEGACY = "20260829_0001"
 CURRENT = "20260829_0002"

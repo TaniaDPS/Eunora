@@ -145,7 +145,7 @@ def test_nullable_replay_migration_preserves_legacy_rows(migration_database):
         assert (
             db.scalar(sa.text("SELECT version_num FROM alembic_version"))
             == settings.expected_db_revision
-            == "20261206_0027"
+            == "20261207_0028"
         )
     command.downgrade(database.config, "20261110_0020")
     assert snapshot(database.engine, names) == before

@@ -40,9 +40,11 @@ historial y cambia solo `InterventionPreference.max_per_24_hours`:
 
 | Frecuencia | Máximo móvil en 24 horas |
 | --- | --- |
-| frequent | 6 |
-| balanced | 4 |
+| frequent | 4 |
+| balanced | 2 |
 | calm | 1 |
+
+Política vigente BE-10: [transición de preferencias, clientes y migración](intervention-preferences.md).
 
 Se preservan `paused_until`, `quiet_start`, `quiet_end` y `time_zone`; si no existe
 preferencia se crea con los defaults actuales. `calm` es un límite, no una garantía

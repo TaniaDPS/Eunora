@@ -24,7 +24,7 @@ from tests.test_habits import habit_payload
 pytestmark = pytest.mark.integration
 PATH = "/api/v1/goals"
 OLD_HEAD = "20261029_0009"
-HEAD = "20261206_0027"
+HEAD = "20261207_0028"
 
 
 async def new_goal(client, token, **changes):

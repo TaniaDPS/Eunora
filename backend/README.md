@@ -95,7 +95,7 @@ Las guardas de categorías necesitan PostgreSQL real y no admiten generación SQ
 
 `POST /api/v1/guiding-intentions`, `GET /api/v1/guiding-intentions/current` y `GET /api/v1/guiding-intentions` requieren Bearer. Activar cierra la anterior; POST devuelve 201, replay idéntico 200 y UUID reutilizado con cambios 409. Un replay histórico no reactiva ni cambia preferencias.
 
-Frecuencia: `frequent=6`, `balanced=4`, `calm=1` como máximos móviles de intervenciones en 24 horas. Se preservan pausa, horario silencioso y zona. `calm` no mide severidad ni probabilidad. El texto personalizado permanece local en Flutter; la API acepta solo área, tipo, frecuencia y clave técnica de frase predefinida.
+Frecuencia: `frequent=4`, `balanced=2`, `calm=1` como máximos móviles de intervenciones en 24 horas. Se preservan pausa, horario silencioso y zona. `calm` no mide severidad ni probabilidad. El texto personalizado permanece local en Flutter; la API acepta solo área, tipo, frecuencia y clave técnica de frase predefinida. Transición de datos/clientes y downgrade: [BE-10](docs/intervention-preferences.md).
 
 Las métricas exponen `guiding_intention_id`, derivado por propietario y contención completa; cruzar un cambio produce NULL. No sustituye contexto técnico ni altera variables de IA. Véanse [contrato](docs/guiding-intentions.md) y [ADR-0005](docs/adr/0005-guiding-intentions.md).
 

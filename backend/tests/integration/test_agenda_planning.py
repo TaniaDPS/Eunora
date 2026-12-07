@@ -243,5 +243,5 @@ def test_empty_installation_and_reupgrade_match_models(migration_database):
         assert (
             db.scalar(sa.text("SELECT version_num FROM alembic_version"))
             == settings.expected_db_revision
-            == "20261206_0027"
+            == "20261207_0028"
         )

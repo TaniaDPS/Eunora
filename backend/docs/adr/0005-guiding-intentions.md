@@ -51,7 +51,8 @@ La eliminación del perfil borra las intenciones personales en cascada.
 
 ## Efecto de frecuencia
 
-Cada activación nueva asigna `max_per_24_hours`: frequent=6, balanced=4, calm=1.
+La decisión original asignaba `max_per_24_hours`: frequent=6, balanced=4, calm=1.
+BE-10 sustituye esos valores operativos por 4/2/1; ver [transición](../intervention-preferences.md).
 Conserva pausa, horario silencioso y zona horaria. Si faltan preferencias, crea las
 predeterminadas del modelo. La actualización se confirma junto con la activación.
 Un replay no revierte cambios posteriores de preferencias.

@@ -6,15 +6,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ConflictError, NotFoundError
-from app.domain.enums import SuggestionFrequency
+from app.domain.intervention_frequency import FREQUENCY_LIMITS
 from app.models import AnonymousProfile, GuidingIntention, InterventionPreference
 from app.schemas.mvp import GuidingIntentionCreate
-
-FREQUENCY_LIMITS = {
-    SuggestionFrequency.FREQUENT: 6,
-    SuggestionFrequency.BALANCED: 4,
-    SuggestionFrequency.CALM: 1,
-}
 
 
 @dataclass(frozen=True, slots=True)

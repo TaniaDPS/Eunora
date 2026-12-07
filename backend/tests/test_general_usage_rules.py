@@ -59,7 +59,7 @@ def h(owners_client, monkeypatch):
         owner.intervention.generated_at = BASE - timedelta(days=2)
     owner = owners_client.owners[0]
     pref = owners_client.store.get(InterventionPreference, owner.profile_id)
-    pref.max_per_24_hours = 6
+    pref.max_per_24_hours = 4
     pref.recreational_daily_limit_seconds = 300
     pref.general_rules_valid_from = BASE - timedelta(days=2)
     guiding = GuidingIntention(
