@@ -4,19 +4,27 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Suggestion implements FocusPreparationRepository {
-  _Suggestion(this.focus, this.rest);
+  _Suggestion(
+    this.focus,
+    this.rest, {
+    this.contextMessage,
+    this.steps = const [],
+  });
+  final List<FocusStep> steps;
+  final String? contextMessage;
   final int? focus;
   final int? rest;
   @override
   Future<FocusPreparation> load({AgendaActivity? activity}) async =>
       FocusPreparation(
         activity: activity,
-        steps: [],
+        steps: steps,
         suggestedFocusMinutes: focus,
         suggestedBreakMinutes: rest,
         suggestionExplanation:
             'Detalle de la mediana de las sesiones completadas.',
         suggestionSource: 'rules',
+        contextMessage: contextMessage,
       );
   @override
   Future<void> saveMessage({
@@ -93,10 +101,113 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text('Aún no hay suficiente historial para sugerir una duración'),
+        findsNothing,
+      );
+      expect(find.text('Eunora te sugiere'), findsNothing);
+      expect(find.text('Cómo se calcula'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('prepare_suggestion_section')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('prepare_tasks_section')),
         findsOneWidget,
       );
       expect(find.textContaining('Sugerencia orientativa:'), findsNothing);
       expect(find.textContaining('null min'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+  testWidgets('El mensaje contextual no depende de la duración sugerida', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EunoraPrepareFocusPage(
+          repository: _Suggestion(
+            null,
+            null,
+            contextMessage: 'Cada paso cuenta',
+          ),
+          selectedActivity: null,
+          eligibleActivities: const [],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Cada paso cuenta'), findsOneWidget);
+    expect(find.text('Eunora te sugiere'), findsNothing);
+    expect(find.text('Cómo se calcula'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final steps in <List<FocusStep>>[
+    const [],
+    const [
+      FocusStep(id: 'one', title: 'Revisar informe'),
+      FocusStep(id: 'two', title: 'Preparar presentación'),
+    ],
+  ]) {
+    testWidgets('Tarjeta de tareas con ${steps.length} elementos', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(393, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EunoraPrepareFocusPage(
+            repository: _Suggestion(null, null, steps: steps),
+            selectedActivity: null,
+            eligibleActivities: const [],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final card = find.byKey(const ValueKey('prepare_tasks_section'));
+      expect(card, findsOneWidget);
+      expect(
+        find.ancestor(
+          of: card,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Container &&
+                widget.decoration is BoxDecoration &&
+                (widget.decoration as BoxDecoration).border != null,
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: card, matching: find.text('Tareas de tu objetivo')),
+        findsOneWidget,
+      );
+      expect(
+        find.text('No hay tareas registradas para esta sesión.'),
+        steps.isEmpty ? findsOneWidget : findsNothing,
+      );
+      for (final step in steps) {
+        expect(
+          find.descendant(
+            of: card,
+            matching: find.byKey(ValueKey('prepare_step_${step.id}')),
+          ),
+          findsOneWidget,
+        );
+      }
+      expect(
+        tester.getRect(card).bottom,
+        lessThan(
+          tester
+              .getRect(find.byKey(const ValueKey('prepare_message_section')))
+              .top,
+        ),
+      );
+      expect(
+        find.byKey(const ValueKey('prepare_start_focus')).hitTestable(),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     });
   }

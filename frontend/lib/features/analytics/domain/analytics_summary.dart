@@ -33,9 +33,13 @@ class AnalyticsSummary {
     required this.comparisonKind,
     required this.focusChange,
     required this.bestDay,
+    this.pausesCompleted,
+    this.interventionsResponded,
   });
 
   final bool isDemo;
+  final int? pausesCompleted;
+  final int? interventionsResponded;
   final int? goalsCompleted;
   final int? goalsThisWeek;
   final String? focusTotal;
@@ -50,6 +54,8 @@ class AnalyticsSummary {
   final String? bestDay;
 
   bool get hasData =>
+      pausesCompleted != null ||
+      interventionsResponded != null ||
       goalsCompleted != null ||
       focusTotal != null ||
       wellbeingStatus != null ||

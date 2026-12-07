@@ -5,6 +5,7 @@ import '../../features/goals/domain/progress_data.dart';
 import '../../features/wellbeing/data/mood_energy_store.dart';
 import '../../features/wellbeing/domain/wellbeing_data.dart';
 import '../config/app_config.dart';
+import '../calendar_zone.dart';
 import 'api_client.dart';
 import 'local_content.dart';
 
@@ -52,6 +53,15 @@ class ApiAnalyticsRepository
     final report = await loadReport();
     await wellbeing.useCalendarZone(report.zone);
     final last = wellbeing.latest;
+    final responses = report.period['intervention_responses'] as Json;
+    // Cada intervención admite una sola respuesta terminal. No contar
+    // aplazamientos, que pueden repetirse antes de esa respuesta.
+    final responded = [
+      'accepted',
+      'dismissed',
+      'rejected',
+      'intentional_use',
+    ].fold<int>(0, (sum, action) => sum + (responses[action] as int? ?? 0));
     return AnalyticsSummary(
       isDemo: false,
       goalsCompleted: report.data['goals_completed_current'] as int,
@@ -66,7 +76,9 @@ class ApiAnalyticsRepository
       wellbeingDetail: last == null
           ? null
           : 'Último registro · energía ${last.energy}/5',
-      patterns: const [],
+      pausesCompleted: report.period['pauses_completed'] as int,
+      interventionsResponded: responded,
+      patterns: analyticsFocusPatterns(report),
       usageKind: AnalyticsUsageKind.observed,
       comparisonKind: AnalyticsComparisonKind.precedingEqualElapsedTime,
       usageChange: report.data['usage_change_percent'] == null
@@ -134,4 +146,39 @@ class ApiProgressRepository implements ProgressRepository {
       pausesTaken: report.period['pauses_completed'] as int,
     );
   }
+}
+
+/// Conclusión descriptiva semanal, no una medición de concentración.
+/// Exige cuatro días con enfoque registrado y un máximo único.
+List<AnalyticsPattern> analyticsFocusPatterns(AnalyticsReportData report) {
+  if ((report.period['focus_unknown_sessions'] as int? ?? 0) > 0) {
+    return const [];
+  }
+  final totals = List<int>.filled(4, 0);
+  final days = <String>{};
+  for (final bucket in report.hourly) {
+    final seconds = bucket['focus_effective_seconds'] as int?;
+    if (seconds == null || seconds <= 0) continue;
+    final start = DateTime.parse(bucket['start'] as String);
+    final local = CalendarZone.at(start, report.zone);
+    days.add('${local.year}-${local.month}-${local.day}');
+    totals[local.hour ~/ 6] += seconds;
+  }
+  if (days.length < 4) return const [];
+  final maximum = totals.reduce((a, b) => a > b ? a : b);
+  if (totals.where((value) => value == maximum).length != 1) {
+    return const [];
+  }
+  final index = totals.indexOf(maximum);
+  final label = ['madrugada', 'mañana', 'tarde', 'noche'][index];
+  return [
+    AnalyticsPattern(
+      id: 'focus-time-of-day',
+      title: 'Más tiempo de enfoque por la $label',
+      description:
+          'Esta semana registraste ${analyticsDuration(maximum)} '
+          'entre las ${index * 6}:00 y las ${(index + 1) * 6}:00.',
+      iconAsset: 'assets/icons/features/clock.png',
+    ),
+  ];
 }

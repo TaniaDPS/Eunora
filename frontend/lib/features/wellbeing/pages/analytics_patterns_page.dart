@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/eunora_typography.dart';
 import '../../../shared/widgets/eunora_bottom_nav.dart';
 import '../domain/wellbeing_data.dart';
+import '../../analytics/domain/analytics_summary.dart';
 import 'analytics_focus_pattern_page.dart';
 
 /// Figma 03.4 · Patrones. Muestra todos los patrones detectados y permite
@@ -12,9 +13,11 @@ class EunoraAnalyticsPatternsPage extends StatefulWidget {
     super.key,
     required this.repository,
     required this.onTabSelected,
+    this.summaryPatterns,
   });
 
   final WellbeingRepository repository;
+  final List<AnalyticsPattern>? summaryPatterns;
   final ValueChanged<int> onTabSelected;
 
   @override
@@ -62,8 +65,23 @@ class _EunoraAnalyticsPatternsPageState
     }
   }
 
-  List<WellbeingPattern> get _allPatterns =>
-      WellbeingAnalysis(_records).patterns(_records);
+  List<WellbeingPattern> get _allPatterns {
+    final summary = widget.summaryPatterns;
+    final existing = WellbeingAnalysis(_records).patterns(_records);
+    if (summary == null) return existing;
+    return [
+      for (final p in summary)
+        WellbeingPattern(
+          p.id,
+          p.title,
+          p.description,
+          p.iconAsset,
+          WellbeingPatternCategory.focus,
+        ),
+      for (final p in existing)
+        if (!summary.any((item) => item.id == p.id)) p,
+    ];
+  }
 
   List<WellbeingPattern> get _visiblePatterns {
     final patterns = _allPatterns;

@@ -31,7 +31,7 @@ void main() {
   );
 
   testWidgets(
-    'refreshes goals and tasks on each picker opening and keeps free focus after returning',
+    'refreshes goal choices and their tasks without selecting tasks directly',
     (tester) async {
       tester.view.physicalSize = const Size(320, 800);
       tester.view.devicePixelRatio = 1;
@@ -73,7 +73,7 @@ void main() {
       Future<void> pick(String title) async {
         await tester.tap(find.bySemanticsLabel('Cambiar objetivo'));
         await tester.pumpAndSettle();
-        final sheet = find.byType(BottomSheet);
+        final sheet = find.byKey(const ValueKey('eunora_selection_page'));
         final item = find.descendant(of: sheet, matching: find.text(title));
         await tester.scrollUntilVisible(
           item,
@@ -85,19 +85,17 @@ void main() {
         );
         await tester.ensureVisible(item);
         await tester.pumpAndSettle();
-        if (title == 'Tarea recién creada') {
-          final tile = find.widgetWithText(FocusActivityTile, title);
-          expect(
-            find.descendant(
-              of: tile,
-              matching: find.textContaining('Objetivo: Nuevo'),
-            ),
-            findsOneWidget,
-          );
-          final activity = tester.widget<FocusActivityTile>(tile).activity;
-          expect(activity.goalId, 'Nuevo');
-          expect(activity.taskId, 'reciente');
-        }
+        expect(
+          find.descendant(
+            of: sheet,
+            matching: find.text('Tarea recién creada'),
+          ),
+          findsNothing,
+        );
+        final tile = tester.widget<FocusActivityTile>(
+          find.widgetWithText(FocusActivityTile, title),
+        );
+        expect(tile.activity.taskId, isNull);
         await tester.tap(item);
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('focus_picker_confirm')));
@@ -113,14 +111,14 @@ void main() {
           steps: const [GoalStep(id: 'reciente', title: 'Tarea recién creada')],
         ),
       );
-      await pick('Tarea recién creada');
+      await pick('Nuevo');
       expect(find.text('Tarea recién creada'), findsWidgets);
       expect(find.text('Paso nuevo'), findsNothing);
       await tester.tap(find.bySemanticsLabel('Cambiar objetivo'));
       await tester.pumpAndSettle();
       expect(
         find.descendant(
-          of: find.byType(BottomSheet),
+          of: find.byKey(const ValueKey('eunora_selection_page')),
           matching: find.text('Enfoque libre'),
         ),
         findsNothing,

@@ -14,6 +14,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import com.example.eunora.MainActivity
+import com.example.eunora.focus.FocusOngoingService
 import org.json.JSONObject
 import java.security.MessageDigest
 import java.util.Calendar
@@ -38,8 +39,12 @@ class LocalReminders(private val context: Context) {
         channels()
         return mapOf("permission" to if (permitted()) "granted" else "denied",
             "scheduled" to (snapshot()?.optJSONArray("items")?.length() ?: 0),
-            "channels" to listOf("agenda", "focus", "intervention").associateWith {
-                Build.VERSION.SDK_INT < 26 || manager.getNotificationChannel("eunora_$it")?.importance != NotificationManager.IMPORTANCE_NONE
+            "channels" to listOf("agenda", "goals", "focus", "intervention").associateWith {
+                Build.VERSION.SDK_INT < 26 || if (it == "focus") {
+                    listOf(FocusOngoingService.WORK_ALERT_CHANNEL, FocusOngoingService.REST_ALERT_CHANNEL).all { id ->
+                        manager.getNotificationChannel(id)?.importance != NotificationManager.IMPORTANCE_NONE
+                    }
+                } else manager.getNotificationChannel("eunora_$it")?.importance != NotificationManager.IMPORTANCE_NONE
             },
             "intervention_heads_up" to (permitted() && (Build.VERSION.SDK_INT < 26 ||
                 (manager.getNotificationChannel("eunora_intervention")?.importance ?: 0) >= NotificationManager.IMPORTANCE_HIGH)))
@@ -47,6 +52,7 @@ class LocalReminders(private val context: Context) {
 
     private fun channels() {
         if (Build.VERSION.SDK_INT >= 26) {
+            FocusOngoingService.ensureAlertChannels(context)
             for ((id, title) in listOf(
                 "agenda" to "Agenda y hábitos",
                 "goals" to "Objetivos",

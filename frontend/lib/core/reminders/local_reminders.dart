@@ -10,6 +10,7 @@ import '../api/api_settings.dart';
 import '../api/local_content.dart';
 import 'android_reminders.dart';
 import 'reminder_plan.dart';
+import 'focus_system_notice.dart';
 
 /// Reconciles this device's bounded schedule with the current API/profile.
 class LocalReminders extends ChangeNotifier {
@@ -18,11 +19,14 @@ class LocalReminders extends ChangeNotifier {
     this.focus, {
     this.platform = const AndroidReminders(),
     DateTime Function()? now,
-  }) : now = now ?? DateTime.now;
+    Future<Json> Function(String, [Json?])? focusNotice,
+  }) : now = now ?? DateTime.now,
+       _focusNotice = focusNotice ?? FocusSystemNotice.invoke;
   final ApiClient api;
   final ApiFocusSessions focus;
   final AndroidReminders platform;
   final DateTime Function() now;
+  final Future<Json> Function(String, [Json?]) _focusNotice;
   Json choices = {...reminderDefaults};
   Json status = {'permission': 'checking'};
   String? error;
@@ -193,6 +197,27 @@ class LocalReminders extends ChangeNotifier {
         ApiSettings.preferencePath,
         expectedProfileId: profile,
       ) as Json;
+      final configured = {...reminderDefaults, ...local};
+      final owner = '${api.transport.baseUrl}#$profile';
+      await _native(() async {
+        if (revision != _revision ||
+            _inFlightMutations > 0 ||
+            await api.sessions.localProfileId() != profile) {
+          return;
+        }
+        try {
+          await _focusNotice('settings', {
+            'owner': owner,
+            'enabled': configured['focus'] == true,
+            'zone': preferences['time_zone'] ?? 'UTC',
+            'start': preferences['quiet_start'],
+            'end': preferences['quiet_end'],
+          });
+        } catch (_) {
+          // A native timer policy error must not break other reminders.
+        }
+      });
+      if (revision != _revision) return;
       final consents = (await api.request(
         'GET',
         'privacy/consents',
@@ -201,28 +226,27 @@ class LocalReminders extends ChangeNotifier {
       final days = <Json>[];
       final interventions = <Json>[];
       final goals = <Json>[];
-      final configured = {...reminderDefaults, ...local};
       final daily = (configured['daily_reminder_draft'] as Map?)
           ?.cast<String, dynamic>();
       if (preferences['notifications_enabled'] == true &&
           access['permission'] == 'granted') {
-            if (daily?['goals_enabled'] == true) {
-              for (var offset = 0; ; offset += 100) {
-                final page = (await api.request(
-                  'GET',
-                  'goals?state=active&limit=100&offset=$offset',
-                  expectedProfileId: profile,
-                ) as List).cast<Json>();
+        if (daily?['goals_enabled'] == true) {
+          for (var offset = 0; ; offset += 100) {
+            final page = (await api.request(
+              'GET',
+              'goals?state=active&limit=100&offset=$offset',
+              expectedProfileId: profile,
+            ) as List).cast<Json>();
 
-                goals.addAll(page);
-                if (page.length < 100) break;
-                if (offset >= 900) {
-                  throw const FormatException(
-                    'Goal list too large to schedule safely',
-                  );
-                }
-              }
+            goals.addAll(page);
+            if (page.length < 100) break;
+            if (offset >= 900) {
+              throw const FormatException(
+                'Goal list too large to schedule safely',
+              );
             }
+          }
+        }
 
         final from = localDate(current.subtract(const Duration(days: 1)));
         final to = localDate(current.add(const Duration(days: 2)));
@@ -264,7 +288,6 @@ class LocalReminders extends ChangeNotifier {
           api.sessions.canStartNew) {
         return;
       }
-      final owner = '${api.transport.baseUrl}#$profile';
       var authorized = <String, int>{};
       await _native(() async {
         if (revision != _revision || _inFlightMutations > 0) return;
@@ -280,7 +303,7 @@ class LocalReminders extends ChangeNotifier {
         goals: goals,
         interventions: interventions,
         consents: consents,
-        focus: focus.reminder,
+        focus: focus.nativeNoticeActive ? null : focus.reminder,
         authorized: authorized,
       );
       await _native(() async {

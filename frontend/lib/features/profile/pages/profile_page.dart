@@ -259,7 +259,9 @@ class _EunoraProfilePageState extends State<EunoraProfilePage> {
                     builder: (_) => EunoraPrivacyPage(
                       usagePermission: true,
                       onUsagePermissionChanged: (_) {},
-                      settings: widget.api == null ? null : ApiSettings(widget.api!),
+                      settings: widget.api == null
+                          ? null
+                          : ApiSettings(widget.api!),
                       usageCapture: widget.usageCapture,
                       reminders: widget.reminders,
                       privacy: widget.privacy,
@@ -269,7 +271,6 @@ class _EunoraProfilePageState extends State<EunoraProfilePage> {
                 );
               },
             ),
-
           ),
         ),
         _SummaryRow(

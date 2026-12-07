@@ -118,11 +118,16 @@ void main() {
           await tester.tap(find.widgetWithText(TextButton, 'Guardar'));
           await tester.pumpAndSettle();
         } else {
+          await tester.ensureVisible(duration(preset));
+          await tester.pump();
+          expect(duration(preset).hitTestable(), findsOneWidget);
           await tester.tap(duration(preset));
           await tester.pump();
         }
         final edit = find.byKey(const ValueKey('prepare_message_field'));
         await tester.ensureVisible(edit);
+        await tester.pump();
+        expect(edit.hitTestable(), findsOneWidget);
         await tester.tap(edit);
         await tester.pumpAndSettle();
         await tester.enterText(
@@ -226,6 +231,9 @@ void main() {
     await mount(tester, repository);
     repository.complete(0, 'Inicial');
     await tester.pumpAndSettle();
+    await tester.ensureVisible(duration('Profundo'));
+    await tester.pump();
+    expect(duration('Profundo').hitTestable(), findsOneWidget);
     await tester.tap(duration('Profundo'));
     await tester.pump();
     pause(tester);

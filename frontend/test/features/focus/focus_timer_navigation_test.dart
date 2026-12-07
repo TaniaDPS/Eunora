@@ -56,6 +56,7 @@ void main() {
     ); // Sin bloques completos si termina antes.
     await tester.tap(find.byKey(const ValueKey('result_finish')));
     await tester.pumpAndSettle();
-    expect(find.text('¿En qué quieres enfocarte?'), findsOneWidget);
+    expect(find.text('¿En qué quieres enfocarte?'), findsNothing);
+    expect(find.byKey(const ValueKey('nav_tab_0')), findsOneWidget);
   });
 }

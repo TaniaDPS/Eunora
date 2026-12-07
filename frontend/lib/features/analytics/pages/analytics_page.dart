@@ -37,10 +37,12 @@ class EunoraAnalyticsPage extends StatefulWidget {
     this.wellbeingRepository,
     this.moodEnergyStore,
     this.usageCapture,
+    this.onSelectSection,
   });
 
   final AnalyticsRepository repository;
   final ValueChanged<int> onTabSelected;
+  final ValueChanged<String>? onSelectSection;
   final GoalsRepository? goalsRepository;
   final ProgressRepository? progressRepository;
   final HomeRepository? homeRepository;
@@ -101,6 +103,10 @@ class _EunoraAnalyticsPageState extends State<EunoraAnalyticsPage> {
   }
 
   void _openTimes() {
+    if (widget.onSelectSection != null) {
+      widget.onSelectSection!('Tiempos');
+      return;
+    }
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => EunoraAnalyticsTimesPage(
@@ -140,6 +146,10 @@ class _EunoraAnalyticsPageState extends State<EunoraAnalyticsPage> {
       AnalyticsDestinations.progress(_summary?.isDemo ?? false);
 
   void _openProgress() {
+    if (widget.onSelectSection != null) {
+      widget.onSelectSection!('Progreso');
+      return;
+    }
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => EunoraAnalyticsProgressPage(
@@ -167,6 +177,10 @@ class _EunoraAnalyticsPageState extends State<EunoraAnalyticsPage> {
   }
 
   void _openWellbeing() {
+    if (widget.onSelectSection != null) {
+      widget.onSelectSection!('Bienestar');
+      return;
+    }
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => EunoraAnalyticsWellbeingPage(

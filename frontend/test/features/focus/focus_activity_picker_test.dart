@@ -41,6 +41,14 @@ void main() {
   );
   final overview = FocusOverview(eligibleActivities: [activity, task, goal]);
 
+  test('a specific task is never suggested as an independent focus', () {
+    expect(FocusOverview(eligibleActivities: [task]).suggestedActivity, isNull);
+    expect(
+      FocusOverview(eligibleActivities: [task, goal]).suggestedActivity,
+      same(goal),
+    );
+  });
+
   testWidgets('loads immediately, retries and confirms one choice', (
     tester,
   ) async {
@@ -79,6 +87,15 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.text('Cargando actividades…'), findsOneWidget);
+    final page = find.byKey(const ValueKey('eunora_selection_page'));
+    expect(page, findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
+    final bounds = tester.getRect(page);
+    expect(bounds.width, closeTo(360 * .92, 1));
+    expect(bounds.height, closeTo(800 * .86, 1));
+    expect(bounds.center.dx, closeTo(180, .1));
+    expect(bounds.center.dy, closeTo(400, .1));
+    expect(find.text('Abrir'), findsOneWidget);
     final confirm = find.byKey(const ValueKey('focus_picker_confirm'));
     expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
     first.completeError(StateError('offline'));
@@ -91,24 +108,10 @@ void main() {
     final goalTile = find.byKey(const ValueKey('focus_picker_goal:g'));
     final taskTile = find.byKey(const ValueKey('focus_picker_task:t'));
     final activityTile = find.byKey(const ValueKey('focus_picker_a'));
-    expect(
-      tester.getTopLeft(goalTile).dy,
-      lessThan(tester.getTopLeft(taskTile).dy),
-    );
+    expect(goalTile, findsOneWidget);
+    expect(taskTile, findsNothing);
     expect(tester.widget<FocusActivityTile>(goalTile).selected, isTrue);
-    final goalIcon = find.descendant(
-      of: goalTile,
-      matching: find.byType(CircleAvatar),
-    );
-    final taskIcon = find.descendant(
-      of: taskTile,
-      matching: find.byType(CircleAvatar),
-    );
-    expect(
-      tester.getCenter(taskIcon).dx,
-      closeTo(tester.getCenter(goalIcon).dx, 0.5),
-    );
-    for (final card in [goalTile, taskTile, activityTile]) {
+    for (final card in [goalTile, activityTile]) {
       final row = find.descendant(of: card, matching: find.byType(ListTile));
       final indicator = find.descendant(
         of: card,
@@ -153,83 +156,90 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'tasks are grouped with their actual goal, even with equal names',
-    (tester) async {
-      tester.view.physicalSize = const Size(360, 900);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      final secondGoal = AgendaActivity(
-        id: 'goal:g2',
-        startsAt: date,
-        title: goal.title,
-        category: AgendaCategory.study,
-        completed: false,
-        hasFixedTime: false,
-        goalId: 'g2',
-        isAgendaItem: false,
-      );
-      final secondTask = AgendaActivity(
-        id: 'task:t2',
-        startsAt: date,
-        title: 'Revisar',
-        category: AgendaCategory.study,
-        completed: false,
-        hasFixedTime: false,
-        goalId: 'g2',
-        taskId: 't2',
-        isAgendaItem: false,
-      );
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => TextButton(
-                onPressed: () async {
-                  await showFocusActivityPicker(
-                    context: context,
-                    selectedId: null,
-                    load: () async => FocusOverview(
-                      eligibleActivities: [secondTask, task, secondGoal, goal],
-                    ),
-                  );
-                },
-                child: const Text('Abrir'),
-              ),
+  testWidgets('only goals are selectable, even when they share a title', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final secondGoal = AgendaActivity(
+      id: 'goal:g2',
+      startsAt: date,
+      title: goal.title,
+      category: AgendaCategory.study,
+      completed: false,
+      hasFixedTime: false,
+      goalId: 'g2',
+      isAgendaItem: false,
+    );
+    final secondTask = AgendaActivity(
+      id: 'task:t2',
+      startsAt: date,
+      title: 'Revisar',
+      category: AgendaCategory.study,
+      completed: false,
+      hasFixedTime: false,
+      goalId: 'g2',
+      taskId: 't2',
+      isAgendaItem: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                await showFocusActivityPicker(
+                  context: context,
+                  selectedId: null,
+                  load: () async => FocusOverview(
+                    eligibleActivities: [secondTask, task, secondGoal, goal],
+                  ),
+                );
+              },
+              child: const Text('Abrir'),
             ),
           ),
         ),
-      );
-      await tester.tap(find.text('Abrir'));
-      await tester.pumpAndSettle();
-      final first = find.byKey(const ValueKey('focus_goal_group_g'));
-      final second = find.byKey(const ValueKey('focus_goal_group_g2'));
-      expect(
-        find.descendant(
-          of: first,
-          matching: find.byKey(const ValueKey('focus_picker_task:t')),
+      ),
+    );
+    await tester.tap(find.text('Abrir'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('focus_picker_goal:g')), findsOneWidget);
+    expect(find.byKey(const ValueKey('focus_picker_goal:g2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('focus_picker_task:t')), findsNothing);
+    expect(find.byKey(const ValueKey('focus_picker_task:t2')), findsNothing);
+    expect(find.text('Tareas de este objetivo'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a previously selected task cannot be confirmed', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showFocusActivityPicker(
+                context: context,
+                selectedId: task.id,
+                load: () async => overview,
+              ),
+              child: const Text('Abrir'),
+            ),
+          ),
         ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: second,
-          matching: find.byKey(const ValueKey('focus_picker_task:t2')),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: first,
-          matching: find.byKey(const ValueKey('focus_picker_task:t2')),
-        ),
-        findsNothing,
-      );
-      expect(find.text('Tareas de este objetivo'), findsNWidgets(2));
-      expect(tester.takeException(), isNull);
-    },
-  );
+      ),
+    );
+    await tester.tap(find.text('Abrir'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('focus_picker_task:t')), findsNothing);
+    final confirm = find.byKey(const ValueKey('focus_picker_confirm'));
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    await tester.tap(find.byKey(const ValueKey('focus_picker_goal:g')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
+  });
 
   testWidgets('a single goal without tasks can be selected', (tester) async {
     String? chosen;
@@ -289,10 +299,7 @@ void main() {
     );
     await tester.tap(find.text('Abrir'));
     await tester.pumpAndSettle();
-    expect(
-      find.text('No tienes objetivos o tareas disponibles.'),
-      findsOneWidget,
-    );
+    expect(find.text('No tienes objetivos disponibles.'), findsOneWidget);
     expect(
       find.text('No tienes otras actividades disponibles para hoy.'),
       findsOneWidget,

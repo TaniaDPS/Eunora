@@ -16,8 +16,8 @@ import 'eunora_shell.dart';
 import 'api_onboarding_gate.dart';
 import '../core/theme/eunora_typography.dart';
 import '../core/reminders/notification_settings_return.dart';
-import 'dart:async';
 
+import 'dart:async';
 
 class EunoraApp extends StatefulWidget {
   const EunoraApp({
@@ -57,7 +57,6 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
     _accompaniment = null;
     _onboardingIntentionId = null;
   }
-
 
   Widget _product({bool returnToPermissions = false}) {
     final base = EunoraShell(
@@ -138,7 +137,8 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
     if (!mounted) return;
 
     final privacy = dependencies.privacy;
-    final active = privacy != null &&
+    final active =
+        privacy != null &&
         (privacy.busy ||
             privacy.pending ||
             privacy.receipt != null ||
@@ -177,7 +177,6 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
     }
   }
 
-
   void _retry() => setState(() {
     _restoration = _restoreSession();
   });
@@ -200,9 +199,7 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
             await privacy.retryDeletion();
           }
 
-          if (!privacy.pending &&
-              !privacy.busy &&
-              privacy.receipt != null) {
+          if (!privacy.pending && !privacy.busy && privacy.receipt != null) {
             await privacy.continueWithoutProfile();
           }
         }
@@ -245,7 +242,7 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
           (e.status == null || e.status! >= 500 || e.status == 429) &&
           dependencies.focusSessions != null) {
         await dependencies.focusSessions!.restore();
-        if (dependencies.focusSessions!.recoverable) return true;
+        if (dependencies.focusSessions!.hasPendingOrActiveJournal) return true;
       }
       rethrow;
     }
@@ -307,7 +304,7 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
       if (mounted) {
         setState(() {
           _deletionNavigationError =
-          'Tu perfil ya fue eliminado. No pudimos abrir '
+              'Tu perfil ya fue eliminado. No pudimos abrir '
               'el comienzo. Pulsa Continuar ahora para reintentar.';
         });
       }
@@ -368,14 +365,14 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
                       Text(
                         completed
                             ? 'Tu perfil, su sesión y sus datos se '
-                            'eliminaron correctamente.\n\n'
-                            'Te llevaremos al comienzo.'
+                                  'eliminaron correctamente.\n\n'
+                                  'Te llevaremos al comienzo.'
                             : working
                             ? 'Estamos comprobando el borrado y '
-                            'limpiando los datos de este teléfono.'
+                                  'limpiando los datos de este teléfono.'
                             : 'No podemos asegurar que el proceso '
-                            'haya terminado. Comprueba tu conexión '
-                            'y vuelve a intentarlo.',
+                                  'haya terminado. Comprueba tu conexión '
+                                  'y vuelve a intentarlo.',
                         textAlign: TextAlign.center,
                         style: EunoraTypography.bodyStyle,
                       ),
@@ -419,7 +416,6 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
       ),
     );
   }
-
 
   Widget _sessionHome() => FutureBuilder<bool>(
     future: _restoration,
@@ -504,15 +500,17 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
           final api = dependencies.api!;
           final owner = restored ? api.sessions.profileId : null;
 
-          final matches = entry != null &&
+          final matches =
+              entry != null &&
               entry['base_url'] == api.transport.baseUrl &&
               entry['profile_id'] == owner;
 
-          if (matches && restored && owner != null &&
+          if (matches &&
+              restored &&
+              owner != null &&
               entry['target'] == 'profile') {
             _notificationReturnProfileRevision = _sessionRevision;
-          } else if (matches && !restored &&
-              entry['target'] == 'onboarding') {
+          } else if (matches && !restored && entry['target'] == 'onboarding') {
             final revision = _sessionRevision;
             _loadingNotificationReturn = true;
 
@@ -553,15 +551,14 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
 
         return restored
             ? _product(
-          returnToPermissions:
-          _notificationReturnProfileRevision == _sessionRevision,
-        )
+                returnToPermissions:
+                    _notificationReturnProfileRevision == _sessionRevision,
+              )
             : _loadingNotificationReturn
             ? const EunoraAccountBackdrop(
-          child: Center(child: CircularProgressIndicator()),
-        )
+                child: Center(child: CircularProgressIndicator()),
+              )
             : EunoraOnboardingWelcomePage(onFinished: _openFeatures);
-
       },
     );
   }
@@ -579,10 +576,10 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
     if (saved is! Map) return;
 
     final frequencies = EunoraSuggestionFrequency.values.where(
-          (value) => value.name == saved['frequency'],
+      (value) => value.name == saved['frequency'],
     );
     final intentions = EunoraCareIntention.values.where(
-          (value) => value.name == saved['intention'],
+      (value) => value.name == saved['intention'],
     );
 
     if (frequencies.isEmpty || intentions.isEmpty) return;
@@ -853,9 +850,9 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
   }
 
   Future<EunoraPermissionStatus?> _requestDevicePermission(
-      EunoraPermissionType permission,
-      EunoraPermissionStatus status,
-      ) async {
+    EunoraPermissionType permission,
+    EunoraPermissionStatus status,
+  ) async {
     if (permission == EunoraPermissionType.appUsage) {
       await const AndroidUsageCapture().openSettings();
     } else if (permission == EunoraPermissionType.notifications) {
@@ -890,7 +887,6 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
     return null;
   }
 
-
   PageRoute<void> _openPermissions(BuildContext context) {
     final route = eunoraOnboardingRoute<void>(
       builder: (pageContext) => EunoraOnboardingPermissionsPage(
@@ -910,7 +906,6 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
     Navigator.of(context).push<void>(route);
     return route;
   }
-
 
   void _openFeatures(BuildContext context) {
     Navigator.of(context).push(

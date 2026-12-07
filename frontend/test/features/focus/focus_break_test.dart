@@ -75,7 +75,7 @@ void main() {
     expect(find.text('Pausar descanso'), findsOneWidget);
   });
 
-  testWidgets('Saltar descanso devuelve nextBlock a la pantalla anterior', (
+  testWidgets('Saltar descanso devuelve finish a la pantalla anterior', (
     tester,
   ) async {
     viewport(tester);
@@ -106,48 +106,11 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('break_skip')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    expect(response, FocusBreakResult.nextBlock);
+    expect(response, FocusBreakResult.finish);
     expect(find.text('Abrir descanso'), findsOneWidget);
   });
 
-  testWidgets(
-    'Descanso terminado espera una decisión, sin iniciar otro bloque',
-    (tester) async {
-      viewport(tester);
-      await tester.pumpWidget(
-        MaterialApp(
-          home: EunoraFocusBreakPage(
-            plan: makePlan(breakMinutes: 1),
-            debugBreakDuration: const Duration(milliseconds: 100),
-          ),
-        ),
-      );
-
-      // Reloj real acortado únicamente para esta prueba.
-      await tester.runAsync(() async {
-        await Future<void>.delayed(const Duration(milliseconds: 450));
-      });
-      // Ejecutar el tick periódico en el reloj de pruebas.
-      await tester.pump(const Duration(milliseconds: 300));
-
-      expect(find.text('Descanso entre bloques'), findsOneWidget);
-      expect(find.text('Otro bloque'), findsOneWidget);
-      expect(find.text('Ver resumen'), findsOneWidget);
-      expect(
-        find.text(
-          'Descanso terminado. ¿Quieres realizar otro bloque de enfoque?',
-        ),
-        findsOneWidget,
-      );
-      expect(find.byKey(const ValueKey('break_skip')), findsNothing);
-
-      // El fin del descanso no navega automáticamente, aunque pasen más frames.
-      await tester.pump(const Duration(seconds: 1));
-      expect(find.text('Descanso entre bloques'), findsOneWidget);
-    },
-  );
-
-  testWidgets('Tras completar descanso, la persona elige siguiente bloque', (
+  testWidgets('Al vencer el descanso espera la decisión del usuario', (
     tester,
   ) async {
     viewport(tester);
@@ -175,62 +138,19 @@ void main() {
     );
     await tester.tap(find.text('Abrir descanso'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
     await tester.runAsync(() async {
       await Future<void>.delayed(const Duration(milliseconds: 450));
     });
-    // Ejecutar el tick periódico en el reloj de pruebas.
     await tester.pump(const Duration(milliseconds: 300));
-
+    await tester.pumpAndSettle();
     expect(response, isNull);
-    await tester.tap(find.byKey(const ValueKey('break_pause_toggle')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(response, FocusBreakResult.nextBlock);
+    expect(find.text('Descanso completado'), findsOneWidget);
+    expect(find.text('Hacer otro bloque'), findsOneWidget);
+    await tester.tap(find.text('Terminar por hoy'));
+    await tester.pumpAndSettle();
+    expect(response, FocusBreakResult.finish);
+    expect(find.text('Abrir descanso'), findsOneWidget);
   });
-
-  testWidgets(
-    'Tras completar descanso, Ver resumen finaliza sin nuevo enfoque',
-    (tester) async {
-      viewport(tester);
-      FocusBreakResult? response;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => ElevatedButton(
-                onPressed: () async {
-                  response = await Navigator.of(context).push<FocusBreakResult>(
-                    MaterialPageRoute(
-                      builder: (_) => EunoraFocusBreakPage(
-                        plan: makePlan(breakMinutes: 1),
-                        debugBreakDuration: const Duration(milliseconds: 100),
-                      ),
-                    ),
-                  );
-                },
-                child: const Text('Abrir descanso'),
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.tap(find.text('Abrir descanso'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
-      await tester.runAsync(() async {
-        await Future<void>.delayed(const Duration(milliseconds: 450));
-      });
-      // Ejecutar el tick periódico en el reloj de pruebas.
-      await tester.pump(const Duration(milliseconds: 300));
-
-      expect(response, isNull);
-      await tester.tap(find.byKey(const ValueKey('break_finish')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
-      expect(response, FocusBreakResult.finish);
-    },
-  );
 
   testWidgets('Terminar por hoy pide confirmación y devuelve finish', (
     tester,

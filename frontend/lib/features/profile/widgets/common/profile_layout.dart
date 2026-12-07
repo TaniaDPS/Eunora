@@ -65,8 +65,8 @@ class _ProfileShell extends StatelessWidget {
       physics: refresh == null
           ? const ClampingScrollPhysics()
           : const AlwaysScrollableScrollPhysics(
-        parent: ClampingScrollPhysics(),
-      ),
+              parent: ClampingScrollPhysics(),
+            ),
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
       child: child,
     );

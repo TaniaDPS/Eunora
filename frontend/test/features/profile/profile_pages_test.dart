@@ -54,7 +54,6 @@ void main() {
     expect(find.text('Avisos de la sesión'), findsNothing);
     expect(find.text('Resumen semanal'), findsNothing);
     expect(find.byType(Switch), findsNWidgets(4));
-
   });
 
   testWidgets('Permisos sin conexión nativa no inventa permisos ni cambios', (
@@ -127,6 +126,8 @@ void main() {
     await tester.tap(find.text('Antes de una actividad'));
     await tester.pumpAndSettle();
     expect(find.text('¿Cuándo quieres que te recordemos?'), findsOneWidget);
+    expect(find.byKey(const ValueKey('eunora_selection_page')), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
 
     await tester.ensureVisible(find.text('30 minutos antes'));
     await tester.pumpAndSettle();

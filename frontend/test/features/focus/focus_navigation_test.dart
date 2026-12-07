@@ -120,36 +120,19 @@ void main() {
         FocusActivityTile,
         'Proyecto inicial',
       );
+      expect(taskTile, findsNothing);
+      expect(goalTile, findsOneWidget);
       expect(
-        find.descendant(
-          of: taskTile,
-          matching: find.textContaining('Objetivo: Proyecto inicial'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        tester.widget<FocusActivityTile>(taskTile).activity.taskId,
-        initial.steps.single.id,
-      );
-      expect(
-        tester.widget<FocusActivityTile>(taskTile).activity.goalId,
+        tester.widget<FocusActivityTile>(goalTile).activity.goalId,
         initial.id,
       );
-      final taskRow = tester.widget<ListTile>(
-        find.descendant(of: taskTile, matching: find.byType(ListTile)),
-      );
-      final goalRow = tester.widget<ListTile>(
-        find.descendant(of: goalTile, matching: find.byType(ListTile)),
-      );
       expect(
-        (taskRow.contentPadding! as EdgeInsetsDirectional).start,
-        (goalRow.contentPadding! as EdgeInsetsDirectional).start,
+        tester.widget<FocusActivityTile>(goalTile).activity.taskId,
+        isNull,
       );
-      await tap(
-        find.descendant(of: taskTile, matching: find.text('Tarea inicial')),
-      );
+      await tap(goalTile);
       await tap(find.byKey(const ValueKey('focus_picker_confirm')));
-      expect(find.text('Tarea inicial'), findsOneWidget);
+      expect(find.text('Proyecto inicial'), findsOneWidget);
 
       await tap(find.text('Crear un nuevo objetivo'));
       expect(
@@ -175,7 +158,7 @@ void main() {
       await tap(find.text('Elegir otro objetivo o actividad'));
       await tap(
         find.descendant(
-          of: find.byType(BottomSheet),
+          of: find.byKey(const ValueKey('eunora_selection_page')),
           matching: find.text('Objetivo nuevo'),
         ),
       );

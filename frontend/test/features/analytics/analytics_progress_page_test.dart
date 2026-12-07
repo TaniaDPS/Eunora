@@ -44,6 +44,10 @@ void main() {
       expect(find.byKey(const ValueKey('progress_goals_kpi')), findsOneWidget);
       expect(find.byKey(const ValueKey('progress_breaks_kpi')), findsOneWidget);
       expect(
+        tester.getSize(find.byKey(const ValueKey('progress_goals_kpi'))),
+        tester.getSize(find.byKey(const ValueKey('progress_breaks_kpi'))),
+      );
+      expect(
         find.byKey(const ValueKey('progress_goal_mental-health')),
         findsOneWidget,
       );

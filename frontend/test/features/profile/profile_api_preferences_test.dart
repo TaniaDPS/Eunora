@@ -26,9 +26,9 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   LocalReminders remindersFor(
-      SettingsServer server,
-      RecordingReminders native,
-      ) {
+    SettingsServer server,
+    RecordingReminders native,
+  ) {
     final tasks = InMemoryFocusTaskCompletionStore();
     return LocalReminders(
       server.api,
@@ -39,14 +39,15 @@ void main() {
         tasks,
       ),
       platform: native,
+      focusNotice: (method, [arguments]) async => {'supported': false},
     );
   }
 
   Future<void> open(
-      WidgetTester tester,
-      Widget page, {
-        double width = 360,
-      }) async {
+    WidgetTester tester,
+    Widget page, {
+    double width = 360,
+  }) async {
     tester.view.physicalSize = Size(width, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -62,17 +63,15 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Finder row(String title) => find.ancestor(
-    of: find.text(title),
-    matching: find.byType(Row),
-  ).first;
+  Finder row(String title) =>
+      find.ancestor(of: find.text(title), matching: find.byType(Row)).first;
   Switch toggle(WidgetTester tester, String title) => tester.widget<Switch>(
     find.descendant(of: row(title), matching: find.byType(Switch)),
   );
 
   testWidgets(
     'API Profile opens dedicated botanical pages without simulated permissions',
-        (tester) async {
+    (tester) async {
       final server = SettingsServer();
       final native = RecordingReminders();
       final reminders = remindersFor(server, native);
@@ -113,10 +112,9 @@ void main() {
     },
   );
 
-
   testWidgets(
     'notifications keep category choices and delegate Android access to Permissions',
-        (tester) async {
+    (tester) async {
       final server = SettingsServer();
       await server.api.sessions.connect();
       final native = RecordingReminders()..permission = 'denied';
@@ -132,14 +130,26 @@ void main() {
           native.permission = 'granted';
         },
       );
-      Future<void> flip(String title) => tap(tester,
-          find.descendant(of: row(title), matching: find.byType(Switch)));
+      Future<void> flip(String title) => tap(
+        tester,
+        find.descendant(of: row(title), matching: find.byType(Switch)),
+      );
       await open(tester, page());
       expect(find.text('No concedido'), findsOneWidget);
       expect(find.textContaining('Tus horarios se conservan'), findsOneWidget);
       expect(find.byType(Switch), findsNWidgets(4));
       expect(find.text('Resumen semanal'), findsNothing);
       expect(find.text('Avisos de la sesión'), findsNothing);
+      await tap(tester, find.text('Agenda'));
+      expect(
+        find.byKey(const ValueKey('eunora_selection_page')),
+        findsOneWidget,
+      );
+      expect(find.byType(BottomSheet), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('eunora_selection_page')), findsNothing);
+      expect(server.writes, isEmpty);
       await tap(tester, find.text('Configurar ›'));
       expect(openedPermissions, 1);
       expect(find.text('Concedido'), findsOneWidget);
@@ -149,7 +159,8 @@ void main() {
       await flip('Hábitos');
       await flip('Objetivos');
       await flip('Horario sin sugerencias');
-      final saved = await LocalContent(server.api).read('reminders', 'settings');
+      final saved = await LocalContent(server.api)
+          .read('reminders', 'settings');
       expect(saved['agenda'], isFalse);
       expect(saved['habits'], isFalse);
       final daily = saved['daily_reminder_draft'] as Map;
@@ -166,64 +177,92 @@ void main() {
       expect(toggle(tester, 'Hábitos').value, isTrue);
       expect(toggle(tester, 'Objetivos').value, isTrue);
       expect(toggle(tester, 'Horario sin sugerencias').value, isFalse);
-      expect(server.writes.every((body) => !body.containsKey('weekly_summary')), isTrue);
+      expect(
+        server.writes.every((body) => !body.containsKey('weekly_summary')),
+        isTrue,
+      );
       expect(tester.takeException(), isNull);
     },
   );
 
-
   testWidgets(
     'denied Android permission preserves chosen reminders but never schedules alarms',
-        (tester) async {
+    (tester) async {
       final h = ReminderServer();
       h.native.permission = 'denied';
       addTearDown(h.controller.dispose);
       await h.start();
       try {
-        await open(tester, EunoraNotificationsPage(
-          settings: ApiSettings(h.api), reminders: h.controller,
-        ));
+        await open(
+          tester,
+          EunoraNotificationsPage(
+            settings: ApiSettings(h.api),
+            reminders: h.controller,
+          ),
+        );
         expect(find.text('No concedido'), findsOneWidget);
-        await tap(tester, find.descendant(
-            of: row('Hábitos'), matching: find.byType(Switch)));
+        await tap(
+          tester,
+          find.descendant(of: row('Hábitos'), matching: find.byType(Switch)),
+        );
         expect(toggle(tester, 'Hábitos').value, isTrue);
         final saved = await LocalContent(h.api).read('reminders', 'settings');
-        expect((saved['daily_reminder_draft'] as Map)['habits_enabled'], isTrue);
+        expect(
+          (saved['daily_reminder_draft'] as Map)['habits_enabled'],
+          isTrue,
+        );
         expect(h.native.current, isNull);
         expect(h.native.snapshots, isEmpty);
         expect(h.native.permission, 'denied');
         expect(h.native.calls.where((c) => c == 'requestPermission'), isEmpty);
-        expect(find.textContaining('Tus horarios se conservan'), findsOneWidget);
+        expect(
+          find.textContaining('Tus horarios se conservan'),
+          findsOneWidget,
+        );
         expect(tester.takeException(), isNull);
-      } finally { h.controller.detach(); }
+      } finally {
+        h.controller.detach();
+      }
     },
   );
 
-
   testWidgets(
     'failed preference write keeps daily reminders unchanged and permits retry',
-        (tester) async {
+    (tester) async {
       final server = SettingsServer()..failPreferences = true;
       await server.api.sessions.connect();
       final reminders = remindersFor(server, RecordingReminders());
       addTearDown(reminders.dispose);
-      await open(tester, EunoraNotificationsPage(
-        settings: server.settings, reminders: reminders,
-      ));
-      Future<void> flip() => tap(tester, find.descendant(
-          of: row('Hábitos'), matching: find.byType(Switch)));
+      await open(
+        tester,
+        EunoraNotificationsPage(
+          settings: server.settings,
+          reminders: reminders,
+        ),
+      );
+      Future<void> flip() => tap(
+        tester,
+        find.descendant(of: row('Hábitos'), matching: find.byType(Switch)),
+      );
       await flip();
       expect(toggle(tester, 'Hábitos').value, isFalse);
       expect(server.preferences['notifications_enabled'], isFalse);
-      expect((await LocalContent(server.api).read('reminders', 'settings'))
-      ['daily_reminder_draft'], isNull);
-      expect(find.textContaining('No pudimos confirmar el cambio'), findsOneWidget);
+      expect(
+        (await LocalContent(server.api)
+            .read('reminders', 'settings'))['daily_reminder_draft'],
+        isNull,
+      );
+      expect(
+        find.textContaining('No pudimos confirmar el cambio'),
+        findsOneWidget,
+      );
       server.failPreferences = false;
       await tap(tester, find.text('Reintentar'));
       await flip();
       expect(server.preferences['notifications_enabled'], isTrue);
       expect(toggle(tester, 'Hábitos').value, isTrue);
-      final saved = await LocalContent(server.api).read('reminders', 'settings');
+      final saved = await LocalContent(server.api)
+          .read('reminders', 'settings');
       expect((saved['daily_reminder_draft'] as Map)['habits_enabled'], isTrue);
       expect(tester.takeException(), isNull);
     },
@@ -232,7 +271,7 @@ void main() {
   for (final status in [401, 403, 503]) {
     testWidgets(
       'API read $status never leaves simulated intervention controls active',
-          (tester) async {
+      (tester) async {
         final server = SettingsServer()..preferencesReadStatus = status;
         await open(tester, EunoraInterventionsPage(settings: server.settings));
         for (final element in tester.widgetList<Switch>(find.byType(Switch))) {
@@ -248,7 +287,7 @@ void main() {
 
   testWidgets(
     'focus reminders retain native settings and confirmed frequency without fake postponed sessions',
-        (tester) async {
+    (tester) async {
       final server = SettingsServer();
       server.preferences['notifications_enabled'] = true;
       final reminders = remindersFor(server, RecordingReminders());
@@ -287,16 +326,18 @@ void main() {
     },
   );
 
-
   testWidgets(
     'interventions persist activation and frequency without unsupported controls',
-        (tester) async {
+    (tester) async {
       final server = SettingsServer();
       await server.api.sessions.connect();
       var history = 0;
       Widget page() => EunoraInterventionsPage(
-        key: UniqueKey(), settings: server.settings,
-        onOpenHistory: () async { history++; },
+        key: UniqueKey(),
+        settings: server.settings,
+        onOpenHistory: () async {
+          history++;
+        },
       );
       await open(tester, page());
       expect(find.byType(Switch), findsOneWidget);
@@ -318,18 +359,33 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: page()));
       await tester.pumpAndSettle();
       expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
-      expect(find.descendant(of: row('Más tranquila'),
-          matching: find.byIcon(Icons.radio_button_checked)), findsOneWidget);
-      expect(server.writes.every((body) => body.keys.every((key) =>
-          ['suggestions_enabled', 'intention_deviation_enabled',
-            'support_style', 'max_per_24_hours'].contains(key))), isTrue);
+      expect(
+        find.descendant(
+          of: row('Más tranquila'),
+          matching: find.byIcon(Icons.radio_button_checked),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        server.writes.every(
+          (body) => body.keys.every(
+            (key) => [
+              'suggestions_enabled',
+              'intention_deviation_enabled',
+              'support_style',
+              'max_per_24_hours',
+            ].contains(key),
+          ),
+        ),
+        isTrue,
+      );
       expect(tester.takeException(), isNull);
     },
   );
 
   testWidgets(
     'Privacy revokes only the chosen consent, preserves grants and delegates data control with confirmation',
-        (tester) async {
+    (tester) async {
       final server = SettingsServer();
       server.consent.addAll({
         'usage_metrics_processing': true,
@@ -368,8 +424,8 @@ void main() {
       expect(
         tester
             .widget<EunoraProfileToggleRow>(
-          find.byKey(const Key('consent-usage_metrics_processing')),
-        )
+              find.byKey(const Key('consent-usage_metrics_processing')),
+            )
             .value,
         isFalse,
       );
@@ -383,15 +439,14 @@ void main() {
       expect(find.byType(EunoraProfileDataPage), findsOneWidget);
       expect(
         tester
-            .widget<ButtonStyleButton>(
-          find.byKey(const Key('delete-profile')),
-        )
+            .widget<ButtonStyleButton>(find.byKey(const Key('delete-profile')))
             .onPressed,
         isNull,
       );
 
-      final acknowledgment =
-      find.byKey(const Key('acknowledge-profile-deletion'));
+      final acknowledgment = find.byKey(
+        const Key('acknowledge-profile-deletion'),
+      );
 
       await tester.ensureVisible(acknowledgment);
       await tester.tap(acknowledgment);
@@ -410,21 +465,28 @@ void main() {
 
   testWidgets(
     'agenda switch cancels only agenda and keeps unique native reminders',
-        (tester) async {
+    (tester) async {
       final h = ReminderServer();
       addTearDown(h.controller.dispose);
       await h.start();
       try {
-        await open(tester, EunoraNotificationsPage(
-          settings: ApiSettings(h.api), reminders: h.controller,
-        ));
+        await open(
+          tester,
+          EunoraNotificationsPage(
+            settings: ApiSettings(h.api),
+            reminders: h.controller,
+          ),
+        );
         expect(find.text('Permisos y opciones de avisos'), findsNothing);
         final before = (h.native.current!['items'] as List)
             .where((item) => item['kind'] != 'agenda')
-            .map((item) => item['key']).toSet();
+            .map((item) => item['key'])
+            .toSet();
         expect(before, isNotEmpty);
-        await tap(tester, find.descendant(
-            of: row('Agenda'), matching: find.byType(Switch)));
+        await tap(
+          tester,
+          find.descendant(of: row('Agenda'), matching: find.byType(Switch)),
+        );
         expect(h.controller.choices['agenda'], isFalse);
         final alarms = h.native.current!['items'] as List;
         expect(alarms.where((item) => item['kind'] == 'agenda'), isEmpty);
@@ -432,25 +494,33 @@ void main() {
         expect(alarms.map((item) => item['key']).toSet().length, alarms.length);
         expect(toggle(tester, 'Agenda').value, isFalse);
         expect(tester.takeException(), isNull);
-      } finally { h.controller.detach(); }
+      } finally {
+        h.controller.detach();
+      }
     },
   );
 
-
   testWidgets(
     'unconfirmed scheduling shows an explicit warning without losing saved choices',
-        (tester) async {
+    (tester) async {
       final server = SettingsServer();
       await server.api.sessions.connect();
       server.preferences['notifications_enabled'] = true;
       final reminders = remindersFor(server, RecordingReminders())
         ..error = 'No pudimos confirmar los avisos.';
       addTearDown(reminders.dispose);
-      await open(tester, EunoraNotificationsPage(
-        settings: server.settings, reminders: reminders,
-      ));
+      await open(
+        tester,
+        EunoraNotificationsPage(
+          settings: server.settings,
+          reminders: reminders,
+        ),
+      );
       expect(toggle(tester, 'Agenda').value, isTrue);
-      expect(find.text('La programación de avisos necesita volver a comprobarse.'), findsOneWidget);
+      expect(
+        find.text('La programación de avisos necesita volver a comprobarse.'),
+        findsOneWidget,
+      );
       expect(find.text('Reintentar programación'), findsOneWidget);
       expect(reminders.error, isNotNull);
       expect(server.preferences['notifications_enabled'], isTrue);
@@ -462,7 +532,7 @@ void main() {
   for (final focusPage in [false, true]) {
     testWidgets(
       'retry reconciles a temporary native scheduling failure in ${focusPage ? 'focus reminders' : 'notifications'} without duplicate alarms',
-          (tester) async {
+      (tester) async {
         final h = ReminderServer();
         addTearDown(h.controller.dispose);
         h.native.beforeReplace = () async {
@@ -476,23 +546,33 @@ void main() {
             tester,
             focusPage
                 ? EunoraFocusRemindersPage(
-              settings: ApiSettings(h.api),
-              reminders: h.controller,
-            )
+                    settings: ApiSettings(h.api),
+                    reminders: h.controller,
+                  )
                 : EunoraNotificationsPage(
-              settings: ApiSettings(h.api),
-              reminders: h.controller,
-            ),
+                    settings: ApiSettings(h.api),
+                    reminders: h.controller,
+                  ),
           );
           Switch master() => tester.widget<Switch>(find.byType(Switch).first);
-          expect(master().value, focusPage ? isFalse : isTrue);
+          // A scheduling failure must not switch off a saved preference.
+          // The explicit error and empty native schedule describe delivery.
+          expect(master().value, isTrue);
           if (focusPage) {
-            expect(master().onChanged, isNull);
+            expect(master().onChanged, isNotNull);
+            expect(h.controller.choices['focus'], isTrue);
             expect(find.text(h.controller.error!), findsOneWidget);
           } else {
-            expect(find.text('La programación de avisos necesita volver a comprobarse.'), findsOneWidget);
+            expect(
+              find.text(
+                'La programación de avisos necesita volver a comprobarse.',
+              ),
+              findsOneWidget,
+            );
           }
-          final retryLabel = focusPage ? 'Reintentar' : 'Reintentar programación';
+          final retryLabel = focusPage
+              ? 'Reintentar'
+              : 'Reintentar programación';
 
           final release = Completer<void>();
           h.native.beforeReplace = () => release.future;
@@ -500,9 +580,9 @@ void main() {
           int preferenceReads() => h.requests
               .where(
                 (r) =>
-            r.method == 'GET' &&
-                r.url.path.endsWith('/intervention-preferences'),
-          )
+                    r.method == 'GET' &&
+                    r.url.path.endsWith('/intervention-preferences'),
+              )
               .length;
           final reads = preferenceReads();
           final retry = tester
@@ -542,8 +622,8 @@ void main() {
           );
           expect(
             h.requests.every(
-                  (r) =>
-              r.method == 'GET' ||
+              (r) =>
+                  r.method == 'GET' ||
                   r.url.path.endsWith('/sessions/anonymous'),
             ),
             isTrue,
@@ -558,7 +638,7 @@ void main() {
 
   testWidgets(
     'a failed revocation keeps confirmed consent visible and paused capture until explicit retry',
-        (tester) async {
+    (tester) async {
       final server = SettingsServer()..failConsentWrite = true;
       server.consent.addAll({
         'usage_metrics_processing': true,

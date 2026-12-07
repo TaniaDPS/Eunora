@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/eunora_typography.dart';
+import '../../../core/api/api_pause_executions.dart';
 import '../../../shared/widgets/eunora_bottom_nav.dart';
 import '../domain/progress_data.dart';
 import '../domain/goals_data.dart';
@@ -31,6 +32,8 @@ class EunoraAnalyticsProgressPage extends StatefulWidget {
     this.habitRepository,
     this.messagesInterventionsRepository,
     this.onSelectSection,
+    this.onBack,
+    this.pauseExecutions,
   });
 
   final ProgressRepository repository;
@@ -40,6 +43,8 @@ class EunoraAnalyticsProgressPage extends StatefulWidget {
   final MessagesInterventionsRepository? messagesInterventionsRepository;
   final ValueChanged<int> onTabSelected;
   final ValueChanged<String>? onSelectSection;
+  final VoidCallback? onBack;
+  final ApiPauseExecutions? pauseExecutions;
 
   @override
   State<EunoraAnalyticsProgressPage> createState() =>
@@ -222,6 +227,7 @@ class _EunoraAnalyticsProgressPageState
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => EunoraAnalyticsInterventionsPage(
+          pauseExecutions: widget.pauseExecutions,
           repository: repository,
           onTabSelected: widget.onTabSelected,
         ),
@@ -320,7 +326,9 @@ class _EunoraAnalyticsProgressPageState
                         keyPrefix: 'progress_tab',
                         backKey: const ValueKey('progress_back'),
                         backIconAsset: 'assets/icons/actions/back.png',
-                        onBack: () => Navigator.of(context).maybePop(),
+                        onBack:
+                            widget.onBack ??
+                            () => Navigator.of(context).maybePop(),
                         onSelectTab: _openTab,
                       ),
 
@@ -333,9 +341,9 @@ class _EunoraAnalyticsProgressPageState
                               constraints: const BoxConstraints(maxWidth: 440),
                               child: Padding(
                                 padding: const EdgeInsets.fromLTRB(
-                                  18,
+                                  14,
                                   0,
-                                  18,
+                                  14,
                                   18,
                                 ),
                                 child: _body(),

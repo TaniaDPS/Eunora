@@ -7,6 +7,7 @@ import '../../messages_interventions/domain/messages_interventions.dart';
 
 import 'package:flutter/services.dart';
 
+import '../../../core/api/api_client.dart' show ApiException;
 import '../../../core/api/api_focus_sessions.dart';
 
 import '../../home/domain/home_dashboard.dart';
@@ -20,7 +21,6 @@ import 'focus_timer_page.dart';
 import '../presentation/focus_labels.dart';
 import '../widgets/focus_activity_picker.dart';
 import '../domain/focus_overview.dart';
-import '../widgets/focus_canvas_viewport.dart';
 
 part '../widgets/prepare_focus_page_widgets.dart';
 
@@ -151,9 +151,12 @@ class _EunoraPrepareFocusPageState extends State<EunoraPrepareFocusPage>
     _messageId = message?.$2;
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool refreshPreparation = false}) async {
     if (!_foreground) return;
-    final preserve = _data != null && _data!.activity?.id == _activity?.id;
+    final preserve =
+        !refreshPreparation &&
+        _data != null &&
+        _data!.activity?.id == _activity?.id;
     final currentRequest = ++_requestVersion;
     final activity = _activity;
     setState(() {
@@ -211,14 +214,21 @@ class _EunoraPrepareFocusPageState extends State<EunoraPrepareFocusPage>
     );
     setState(() => _starting = true);
     try {
-      if (widget.sessions != null && !widget.sessions!.recoverable) {
-        await widget.sessions!.start(plan);
+      final sessions = widget.sessions;
+      if (sessions != null) {
+        // Starting always creates a new cycle. The previous journal is
+        // closed and synchronized first, without opening its timer or result.
+        await sessions.startFresh(plan);
       }
       if (!mounted) return;
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
         setState(() => _starting = false);
-        _notice('No pudimos guardar el inicio. Reintenta.');
+        _notice(
+          error is ApiException
+              ? error.message
+              : 'No pudimos guardar el inicio. Reintenta.',
+        );
       }
       return;
     }
@@ -273,8 +283,9 @@ class _EunoraPrepareFocusPageState extends State<EunoraPrepareFocusPage>
         _draft.free = false;
         _restoreDraftMessage();
         widget.onActivityChanged?.call(nextActivity);
-        await _load();
       }
+      // Even the same goal may have new or removed tasks since preparation.
+      await _load(refreshPreparation: true);
     } finally {
       _choosingActivity = false;
     }
@@ -384,18 +395,12 @@ class _EunoraPrepareFocusPageState extends State<EunoraPrepareFocusPage>
         text = await _writeMessage();
         if (text == null) return;
       } else {
-        final choice = await showModalBottomSheet<GoalSupportMessageChoice>(
+        final choice = await showGoalSupportMessagePicker(
           context: context,
-          isScrollControlled: true,
-          useSafeArea: true,
-          showDragHandle: true,
-          backgroundColor: Colors.white,
-          builder: (_) => GoalSupportMessagePicker(
-            repository: widget.messagesRepository,
-            selectedId: _messageId,
-            selectedText: _message,
-            allowCustom: true,
-          ),
+          repository: widget.messagesRepository,
+          selectedId: _messageId,
+          selectedText: _message,
+          allowCustom: true,
         );
         if (!mounted || choice == null) return;
         if (choice.custom) {
@@ -494,9 +499,7 @@ class _EunoraPrepareFocusPageState extends State<EunoraPrepareFocusPage>
     }
     return Scaffold(
       backgroundColor: _background,
-      body: SafeArea(
-        child: FocusIntrinsicCanvasViewport(child: _canvas(_data!)),
-      ),
+      body: SafeArea(child: _canvas(_data!)),
     );
   }
 }

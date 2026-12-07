@@ -90,7 +90,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final viewAll = find.byKey(const ValueKey('progress_all_interventions'));
+    expect(
+      find.byKey(const ValueKey('progress_all_interventions')),
+      findsNothing,
+    );
+    final viewAll = find.byKey(const ValueKey('progress_interventions'));
     await tester.ensureVisible(viewAll);
     await tester.tap(viewAll);
     await tester.pumpAndSettle();
@@ -109,6 +113,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('intervention_detail_back')));
     await tester.pumpAndSettle();
     expect(find.byType(EunoraAnalyticsInterventionsPage), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(EunoraAnalyticsProgressPage), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -183,4 +190,40 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets('ANA01: secciones hermanas y Atrás regresa a Inicio', (
+    tester,
+  ) async {
+    viewport(tester, const Size(360, 800));
+    await tester.pumpWidget(
+      EunoraApp(
+        dependencies: AppDependencies(
+          homeRepository: DemoHomeRepository(),
+          analyticsRepository: DemoAnalyticsRepository(),
+          progressRepository: DemoProgressRepository(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('nav_tab_2')));
+    await tester.pumpAndSettle();
+    for (final key in [
+      'analytics_tab_tiempos',
+      'times_tab_bienestar',
+      'wellbeing_tab_progreso',
+      'progress_tab_resumen',
+      'analytics_tab_progreso',
+    ]) {
+      await tester.tap(find.byKey(ValueKey(key)));
+      await tester.pumpAndSettle();
+    }
+    expect(find.byType(EunoraAnalyticsProgressPage), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(EunoraAnalyticsProgressPage), findsNothing);
+    expect(
+      find.byKey(const ValueKey('home_metric_focus_total')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
 }

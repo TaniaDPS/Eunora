@@ -10,6 +10,21 @@ import 'package:http/http.dart' as http;
 
 import 'api_focus_sessions_test.dart' show FocusHarness, FocusServer, focusPlan;
 
+class AlertPolicyFocusServer extends FocusServer {
+  @override
+  Future<http.Response> send(http.Request request) async {
+    if (request.url.path.endsWith('/intervention-preferences')) {
+      return response({
+        'notifications_enabled': false,
+        'time_zone': 'America/Santiago',
+        'quiet_start': '23:00:00',
+        'quiet_end': '07:00:00',
+      });
+    }
+    return super.send(request);
+  }
+}
+
 class DelayedFocusServer extends FocusServer {
   DelayedFocusServer(this.action);
   final String action;
@@ -34,6 +49,40 @@ class DelayedFocusServer extends FocusServer {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  test('session alerts are configured before starting even when general reminders are disabled', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final calls = <MethodCall>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(FocusSystemNotice.channel, (call) async {
+      calls.add(call);
+      return {'supported': true, 'applied': true};
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(FocusSystemNotice.channel, null),
+    );
+    final h = FocusHarness(AlertPolicyFocusServer());
+    final notice = FocusSystemNotice(h.sessions)..attach();
+    addTearDown(notice.detach);
+    await h.sessions.start(focusPlan());
+    final policyIndex = calls.indexWhere((call) => call.method == 'settings');
+    final prepareIndex = calls.indexWhere((call) => call.method == 'prepare');
+    expect(policyIndex, greaterThanOrEqualTo(0));
+    expect(policyIndex, lessThan(prepareIndex));
+    final policy = calls[policyIndex].arguments as Map;
+    expect(policy['enabled'], true);
+    expect(policy['start'], '23:00:00');
+    expect(policy['end'], '07:00:00');
+    await h.sessions.finish();
+    await h.local.write('reminders', 'settings', {'focus': false});
+    await h.sessions.startFresh(focusPlan());
+    expect(
+      (calls.lastWhere((call) => call.method == 'settings').arguments
+          as Map)['enabled'],
+      false,
+    );
+  });
   test('system notice follows confirmed focus, pause, resume and finish without usage consent', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -57,7 +106,10 @@ void main() {
     }
 
     await flush();
-    expect((calls.last.arguments as Map)['active'], false);
+    expect(
+      calls,
+      isEmpty,
+    ); // Do not erase a native journal before local restore.
     await h.sessions.start(focusPlan());
     await flush();
     final active = calls.last.arguments as Map;
@@ -199,7 +251,7 @@ void main() {
       await server.arrived.future;
       await flush();
       final pendingIndex = calls.length;
-      expect(calls.last.method, action == 'start' ? 'prepare' : 'pending');
+      expect(calls.last.method, action == 'start' ? 'prepare' : 'journal');
       // Leaving the app does not issue a stop. Native coverage of the lifecycle
       // and this channel is in FocusOngoingAndroidTest.
       server.time = server.time.add(const Duration(seconds: 2));

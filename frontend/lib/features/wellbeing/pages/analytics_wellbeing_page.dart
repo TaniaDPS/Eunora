@@ -29,6 +29,7 @@ class EunoraAnalyticsWellbeingPage extends StatefulWidget {
     required this.repository,
     required this.onTabSelected,
     this.onSelectSection,
+    this.onBack,
     this.moodEnergyStore,
     this.progressRepository,
   });
@@ -37,6 +38,7 @@ class EunoraAnalyticsWellbeingPage extends StatefulWidget {
   final ProgressRepository? progressRepository;
   final ValueChanged<int> onTabSelected;
   final ValueChanged<String>? onSelectSection;
+  final VoidCallback? onBack;
   final MoodEnergyStore? moodEnergyStore;
 
   @override
@@ -291,7 +293,9 @@ class _WellbeingState extends State<EunoraAnalyticsWellbeingPage> {
                         keyPrefix: 'wellbeing_tab',
                         backKey: const ValueKey('wellbeing_back'),
                         backIconAsset: 'assets/icons/actions/back.png',
-                        onBack: () => Navigator.of(context).maybePop(),
+                        onBack:
+                            widget.onBack ??
+                            () => Navigator.of(context).maybePop(),
                         onSelectTab: _openTab,
                       ),
 
