@@ -8,7 +8,6 @@ from sqlalchemy import Select, false, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.errors import AuthenticationError
 from app.domain.enums import (
     ConsentAction,
     ConsentType,
@@ -19,8 +18,6 @@ from app.domain.enums import (
     InterventionStatus,
 )
 from app.models import (
-    AnonymousProfile,
-    AnonymousSession,
     ConsentEvent,
     FocusSession,
     Intention,
@@ -40,27 +37,6 @@ from app.services.metrics import intervention_delivery_allowed
 
 DeliveryChannel = Literal["in_app", "android"]
 SNAPSHOT_MAX_AGE = timedelta(seconds=60)
-
-
-async def lock_delivery_context(db: AsyncSession, profile_id: UUID, session_id: UUID) -> None:
-    await db.scalar(
-        select(AnonymousProfile.id).where(AnonymousProfile.id == profile_id).with_for_update()
-    )
-    # Authentication may have happened before waiting for the owner lock. Lock
-    # the actual session as well: logout/rotation cannot revoke it mid-snapshot.
-    if (
-        await db.scalar(
-            select(AnonymousSession.id)
-            .where(
-                AnonymousSession.id == session_id,
-                AnonymousSession.profile_id == profile_id,
-                AnonymousSession.revoked_at.is_(None),
-            )
-            .with_for_update()
-        )
-        is None
-    ):
-        raise AuthenticationError()
 
 
 async def delivery_statement(

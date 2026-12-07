@@ -19,11 +19,17 @@ from app.api.routes.sessions import router as sessions_router
 from app.api.routes.usage import router as usage_router
 from app.core.config import Settings, settings
 from app.core.errors import AppError, app_error_handler, validation_error_handler
-from app.core.security import generate_session_token
+from app.core.security import generate_session_token, hash_session_token
 from app.db.base import Base
 from app.db.session import get_db
 from app.domain.enums import ConsentAction, ConsentType
-from app.models import AnonymousProfile, ConsentEvent, InterventionPreference, UsageMetric
+from app.models import (
+    AnonymousProfile,
+    AnonymousSession,
+    ConsentEvent,
+    InterventionPreference,
+    UsageMetric,
+)
 from app.schemas.mvp import ConsentEventCreate
 from app.services import consents, sessions
 from app.services.consents import consent_is_active, current_notice_version, latest_consent_event
@@ -83,6 +89,8 @@ async def consent_client(monkeypatch):
     Base.metadata.create_all(engine)
     with Session(engine, expire_on_commit=False) as store:
         profile = AnonymousProfile(intervention_preference=InterventionPreference())
+        token = generate_session_token()
+        profile.sessions.append(AnonymousSession(token_hash=hash_session_token(token)))
         store.add(profile)
         store.commit()
         db = AsyncMock(spec=AsyncSession)
@@ -116,7 +124,9 @@ async def consent_client(monkeypatch):
         test_app.dependency_overrides[get_db] = lambda: db
         test_app.dependency_overrides[get_current_profile] = lambda: profile
         async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=test_app), base_url="http://test"
+            transport=httpx.ASGITransport(app=test_app),
+            base_url="http://test",
+            headers={"Authorization": f"Bearer {token}"},
         ) as client:
             yield SimpleNamespace(
                 client=client,

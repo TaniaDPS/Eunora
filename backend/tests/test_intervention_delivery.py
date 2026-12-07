@@ -1,6 +1,6 @@
 """BE-3 HTTP contract and history/notification separation, with real SQL filters."""
 
-from datetime import datetime, time, timedelta
+from datetime import UTC, datetime, time, timedelta
 from uuid import UUID, uuid4
 
 import pytest
@@ -62,7 +62,15 @@ async def test_lost_post_response_recovers_same_occurrence_without_receipts(h):
         == 0
     )
     history = await h.client.get(f"{PATH}/{alert['id']}", headers=h.owner.headers)
-    assert history.json() == alert
+    history_alert = history.json()
+    # The SQLite fixture strips timezone information when it reloads a row.
+    history_alert["generated_at"] = (
+        datetime.fromisoformat(history_alert["generated_at"])
+        .replace(tzinfo=UTC)
+        .isoformat()
+        .replace("+00:00", "Z")
+    )
+    assert history_alert == alert
 
 
 async def test_android_preference_is_additional_to_internal_eligibility(h):

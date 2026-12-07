@@ -105,8 +105,9 @@ async def test_intention_context_reaches_detector_and_metric_response(
     assert stored.divergence_detected is should_intervene
     assert stored.detection_score == score
     assert stored.detection_reason == reason
-    h.db.flush.assert_awaited_once_with()
+    assert h.db.flush.await_count == (2 if should_intervene else 1)
     h.db.commit.assert_awaited_once_with()
+    h.db.refresh.assert_not_awaited()
 
     if should_intervene:
         intervention = body["intervention"]
@@ -125,14 +126,9 @@ async def test_intention_context_reaches_detector_and_metric_response(
         assert stored_intervention.usage_metric_id == stored.id
         assert stored_intervention.intention_id == h.intention.id
         assert h.db.add.call_count == 2
-        assert [call.args[0] for call in h.db.refresh.await_args_list] == [
-            stored,
-            stored_intervention,
-        ]
     else:
         assert body["intervention"] is None
         h.db.add.assert_called_once_with(stored)
-        h.db.refresh.assert_awaited_once_with(stored)
 
 
 @pytest.mark.parametrize(
@@ -151,7 +147,7 @@ async def test_current_metric_with_insufficient_intention_context_is_safe(
     h = metric_client
     changes = {}
     if context_state == "none":
-        h.db.scalar.side_effect = [h.profile.id, h.consent, None, None, None]
+        h.db.scalar.side_effect = [h.profile.id, h.session.id, h.consent, None, None, None]
     else:
         changes["intention_id"] = str(h.intention.id)
         if context_state == "no_end":
@@ -207,7 +203,7 @@ async def test_current_metric_with_insufficient_intention_context_is_safe(
     h.db.add.assert_called_once_with(stored)
     h.db.flush.assert_awaited_once_with()
     h.db.commit.assert_awaited_once_with()
-    h.db.refresh.assert_awaited_once_with(stored)
+    h.db.refresh.assert_not_awaited()
     if context_state == "none":
         assert all(
             call.args[0].column_descriptions[0]["expr"] is not Intention
@@ -328,7 +324,7 @@ async def test_focus_context_state_and_full_window_control_detection(
         focus.ended_at = NOW - timedelta(seconds=1)
     elif state == "invalid_plan":
         focus.planned_duration_seconds, focus.ended_at = 0, NOW
-    h.db.scalar.side_effect = [h.profile.id, h.consent, None, focus, None, None, 0]
+    h.db.scalar.side_effect = [h.profile.id, h.session.id, h.consent, None, focus, None, None, 0]
     response = await h.client.post(
         "/api/v1/usage-metrics", json=metric_payload(NOW, focus_session_id=str(focus.id))
     )

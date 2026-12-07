@@ -23,7 +23,6 @@ from app.domain.intervention_frequency import effective_intervention_limit
 from app.domain.taxonomy import ActivityCategory
 from app.ml.dataset import FEATURE_VERSION, ExcludedSample, validate_feature_snapshot
 from app.models import (
-    AnonymousProfile,
     ConsentEvent,
     DeletionReceipt,
     FocusSession,
@@ -33,12 +32,13 @@ from app.models import (
     InterventionPreference,
     UsageMetric,
 )
-from app.schemas.mvp import UsageMetricCreate
+from app.schemas.mvp import InterventionRead, UsageMetricCreate, UsageMetricRead, UsageMetricResult
 from app.services.consents import require_usage_metrics_consent
 from app.services.detection import DetectionInput, DetectionResult, DetectionStrategy
 from app.services.focus import focus_events, utc, work_intervals
 from app.services.general_usage_rules import GENERAL_RULES_VERSION, evaluate_general_usage
 from app.services.session_offtask import SessionEvidence, evaluate_session_offtask
+from app.services.sessions import lock_active_session
 from app.services.shadow_evidence import capture_evidence
 from app.services.usage_capture import (
     validate_capture_consent,
@@ -61,9 +61,7 @@ class DetectionContext:
 
 @dataclass(frozen=True, slots=True)
 class MetricRecordResult:
-    metric: UsageMetric
-    intervention: Intervention | None
-    replayed: bool
+    body: UsageMetricResult
     shadow_captured: bool = False
 
 
@@ -286,9 +284,9 @@ async def _resolve_context(
     )
 
 
-async def _existing_metric(
-    db: AsyncSession, profile_id: UUID, client_metric_id: UUID
-) -> tuple[UsageMetric, Intervention | None] | None:
+async def _metric_replay(
+    db: AsyncSession, profile_id: UUID, client_metric_id: UUID, fingerprint: str
+) -> UsageMetricResult | None:
     metric = await db.scalar(
         select(UsageMetric).where(
             UsageMetric.profile_id == profile_id,
@@ -297,15 +295,33 @@ async def _existing_metric(
     )
     if metric is None:
         return None
+    if metric.payload_fingerprint != fingerprint:
+        raise ConflictError("client_metric_id was already used with different content")
     intervention = await db.scalar(
         select(Intervention).where(Intervention.usage_metric_id == metric.id)
     )
-    return metric, intervention
+    return UsageMetricResult(
+        metric=UsageMetricRead.model_validate(metric),
+        intervention=InterventionRead.model_validate(intervention)
+        if intervention is not None
+        else None,
+        replayed=True,
+    )
+
+
+async def _authorize_metric_write(
+    db: AsyncSession, profile_id: UUID, session_id: UUID, payload: UsageMetricCreate
+) -> None:
+    await lock_active_session(db, profile_id, session_id)
+    # Consent events use the same profile lock.
+    await require_usage_metrics_consent(db, profile_id)
+    await validate_capture_consent(db, profile_id, payload)
 
 
 async def record_metric_and_detect(
     db: AsyncSession,
-    profile: AnonymousProfile,
+    profile_id: UUID,
+    session_id: UUID,
     payload: UsageMetricCreate,
     strategy: DetectionStrategy,
 ) -> MetricRecordResult:
@@ -318,27 +334,12 @@ async def record_metric_and_detect(
             }
         )
 
-    # Serialize consent changes and metric writes for this profile until the
-    # current transaction commits or rolls back.
-    locked_profile_id = await db.scalar(
-        select(AnonymousProfile.id).where(AnonymousProfile.id == profile.id).with_for_update()
-    )
-    if locked_profile_id is None:
-        raise NotFoundError("Profile")
+    await _authorize_metric_write(db, profile_id, session_id, payload)
+    replay = await _metric_replay(db, profile_id, payload.client_metric_id, fingerprint)
+    if replay is not None:
+        return MetricRecordResult(replay)
 
-    # The consent must be read only after acquiring the same profile lock used
-    # by consent revocations.
-    await require_usage_metrics_consent(db, profile.id)
-    await validate_capture_consent(db, profile.id, payload)
-
-    existing = await _existing_metric(db, profile.id, payload.client_metric_id)
-    if existing is not None:
-        existing_metric, existing_intervention = existing
-        if existing_metric.payload_fingerprint != fingerprint:
-            raise ConflictError("client_metric_id was already used with different content")
-        return MetricRecordResult(existing_metric, existing_intervention, replayed=True)
-
-    context = await _resolve_context(db, profile.id, payload)
+    context = await _resolve_context(db, profile_id, payload)
     if payload.capture_context == "focus_work_v1" and (
         not context.is_valid or context.session_evidence is None
     ):
@@ -358,7 +359,7 @@ async def record_metric_and_detect(
     overlapping_metric_id = await db.scalar(
         select(UsageMetric.id)
         .where(
-            UsageMetric.profile_id == profile.id,
+            UsageMetric.profile_id == profile_id,
             overlap_scope,
             UsageMetric.window_start < payload.window_end,
             UsageMetric.window_end > payload.window_start,
@@ -368,15 +369,15 @@ async def record_metric_and_detect(
     if overlapping_metric_id is not None:
         raise ConflictError("Usage metric window overlaps existing data")
     if payload.capture_context == "general_usage_v1":
-        await validate_general_focus_boundary(db, profile.id, payload)
-        await validate_general_partition(db, profile.id, payload)
+        await validate_general_focus_boundary(db, profile_id, payload)
+        await validate_general_partition(db, profile_id, payload)
     elif payload.focus_session_id is not None:
-        await validate_focus_partition(db, profile.id, payload.focus_session_id, payload)
+        await validate_focus_partition(db, profile_id, payload.focus_session_id, payload)
 
     guiding_intention_id = await db.scalar(
         select(GuidingIntention.id)
         .where(
-            GuidingIntention.profile_id == profile.id,
+            GuidingIntention.profile_id == profile_id,
             GuidingIntention.started_at <= payload.window_start,
             or_(
                 GuidingIntention.ended_at.is_(None), GuidingIntention.ended_at >= payload.window_end
@@ -392,7 +393,7 @@ async def record_metric_and_detect(
     )
     window_seconds = int((payload.window_end - payload.window_start).total_seconds())
     # The existing profile preference is the only source of the local time zone.
-    preference = await db.get(InterventionPreference, profile.id, populate_existing=True)
+    preference = await db.get(InterventionPreference, profile_id, populate_existing=True)
     detection_input = DetectionInput(
         declared_category=context.declared_category,
         observed_category=payload.observed_category,
@@ -436,12 +437,12 @@ async def record_metric_and_detect(
     session_evidence = context.session_evidence if settings.detection_backend == "rules" else None
     if payload.capture_context == "general_usage_v1":
         result = await evaluate_general_usage(
-            db, profile.id, payload, guiding_intention_id, preference, now
+            db, profile_id, payload, guiding_intention_id, preference, now
         )
     elif session_evidence is not None and session_evidence.active and not is_old:
         result = await evaluate_session_offtask(
             db,
-            profile.id,
+            profile_id,
             session_evidence,
             payload,
             context.declared_category,
@@ -463,7 +464,7 @@ async def record_metric_and_detect(
         result = await run_in_threadpool(strategy.evaluate, detection_input)
     metric = UsageMetric(
         client_metric_id=payload.client_metric_id,
-        profile_id=profile.id,
+        profile_id=profile_id,
         intention_id=payload.intention_id,
         focus_session_id=payload.focus_session_id,
         guiding_intention_id=guiding_intention_id,
@@ -471,8 +472,8 @@ async def record_metric_and_detect(
         declared_category=context.declared_category,
         observed_category=payload.observed_category,
         category_taxonomy_version=payload.category_taxonomy_version.value,
-        window_start=payload.window_start,
-        window_end=payload.window_end,
+        window_start=payload.window_start.astimezone(UTC),
+        window_end=payload.window_end.astimezone(UTC),
         window_duration_seconds=window_seconds,
         observed_duration_seconds=payload.observed_duration_seconds,
         coverage_complete=payload.coverage_complete,
@@ -497,77 +498,65 @@ async def record_metric_and_detect(
     db.add(metric)
     try:
         await db.flush()
-    except IntegrityError as exc:
-        await db.rollback()
-        existing = await _existing_metric(db, profile.id, payload.client_metric_id)
-        if existing is None:
-            raise
-        existing_metric, existing_intervention = existing
-        if existing_metric.payload_fingerprint != fingerprint:
-            raise ConflictError("client_metric_id was already used with different content") from exc
-        return MetricRecordResult(existing_metric, existing_intervention, replayed=True)
 
-    intervention: Intervention | None = None
-    previous_interventions = None
-    if (
-        result.should_intervene
-        and not is_old
-        and (session_evidence is None or session_evidence.active)
-        and preference is not None
-    ):
-        previous_interventions = await _intervention_count_if_allowed(
-            db, profile.id, preference, now
-        )
-    if previous_interventions is not None and preference is not None:
-        intervention = Intervention(
-            profile_id=profile.id,
-            intention_id=metric.intention_id,
-            usage_metric_id=metric.id,
-            strategy_name=result.strategy_name,
-            strategy_version=result.strategy_version,
-            score=result.score,
-            reason_code=result.reason_code,
-            message=result.message
-            if result.strategy_version == GENERAL_RULES_VERSION
-            else {
-                "reflective": (
-                    "¿Cómo se relaciona lo que estás haciendo con tu intención? "
-                    "Puedes decidir continuar."
-                ),
-                "practical": (
-                    "Puedes volver a tu actividad, hacer una pausa breve "
-                    "o continuar de forma intencional."
-                ),
-            }.get(preference.support_style, result.message),
-            explanation=result.explanation,
-        )
-        if result.strategy_version == GENERAL_RULES_VERSION:
-            intervention.generated_at = now
-        db.add(intervention)
-
-    shadow_captured = False
-    try:
+        intervention: Intervention | None = None
+        previous_interventions = None
         if (
-            intervention is not None
-            and result.evidence is not None
-            and previous_interventions is not None
+            result.should_intervene
+            and not is_old
+            and (session_evidence is None or session_evidence.active)
+            and preference is not None
         ):
-            await db.flush()
-            shadow_captured = await capture_evidence(
-                db, intervention, result.evidence, now, previous_interventions
+            previous_interventions = await _intervention_count_if_allowed(
+                db, profile_id, preference, now
             )
-        await db.commit()
-    except IntegrityError as exc:
-        await db.rollback()
-        existing = await _existing_metric(db, profile.id, payload.client_metric_id)
-        if existing is None:
-            raise
-        existing_metric, existing_intervention = existing
-        if existing_metric.payload_fingerprint != fingerprint:
-            raise ConflictError("client_metric_id was already used with different content") from exc
-        return MetricRecordResult(existing_metric, existing_intervention, replayed=True)
+        shadow_captured = False
+        if previous_interventions is not None and preference is not None:
+            intervention = Intervention(
+                profile_id=profile_id,
+                intention_id=metric.intention_id,
+                usage_metric_id=metric.id,
+                strategy_name=result.strategy_name,
+                strategy_version=result.strategy_version,
+                score=result.score,
+                reason_code=result.reason_code,
+                message=result.message
+                if result.strategy_version == GENERAL_RULES_VERSION
+                else {
+                    "reflective": (
+                        "¿Cómo se relaciona lo que estás haciendo con tu intención? "
+                        "Puedes decidir continuar."
+                    ),
+                    "practical": (
+                        "Puedes volver a tu actividad, hacer una pausa breve "
+                        "o continuar de forma intencional."
+                    ),
+                }.get(preference.support_style, result.message),
+                explanation=result.explanation,
+            )
+            if result.strategy_version == GENERAL_RULES_VERSION:
+                intervention.generated_at = now
+            db.add(intervention)
+            await db.flush()
+            if result.evidence is not None:
+                shadow_captured = await capture_evidence(
+                    db, intervention, result.evidence, now, previous_interventions
+                )
 
-    await db.refresh(metric)
-    if intervention is not None:
-        await db.refresh(intervention)
-    return MetricRecordResult(metric, intervention, replayed=False, shadow_captured=shadow_captured)
+        body = UsageMetricResult(
+            metric=UsageMetricRead.model_validate(metric),
+            intervention=InterventionRead.model_validate(intervention)
+            if intervention is not None
+            else None,
+            replayed=False,
+        )
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        await _authorize_metric_write(db, profile_id, session_id, payload)
+        replay = await _metric_replay(db, profile_id, payload.client_metric_id, fingerprint)
+        if replay is None:
+            raise
+        return MetricRecordResult(replay)
+
+    return MetricRecordResult(body, shadow_captured)

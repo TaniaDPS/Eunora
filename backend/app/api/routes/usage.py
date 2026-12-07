@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response, status
 from sqlalchemy import select
 
-from app.api.dependencies import CurrentProfile, DatabaseSession
+from app.api.dependencies import CurrentAnonymousSession, CurrentProfile, DatabaseSession
 from app.api.pagination import PAGINATION_RESPONSES, Pagination, paginate_collection
 from app.api.rate_limits import profile_limit
 from app.api.responses import error_responses
@@ -42,7 +42,7 @@ router = APIRouter(prefix="/usage-metrics")
 )
 async def record_usage_metric(
     payload: UsageMetricCreate,
-    profile: CurrentProfile,
+    session: CurrentAnonymousSession,
     db: DatabaseSession,
     response: Response,
     background_tasks: BackgroundTasks,
@@ -50,30 +50,28 @@ async def record_usage_metric(
     strategy: Annotated[DetectionStrategy, Depends(get_detection_strategy)],
 ) -> UsageMetricResult:
     started = perf_counter()
-    result = await record_metric_and_detect(db, profile, payload, strategy)
+    profile_id = session.profile_id
+    result = await record_metric_and_detect(db, profile_id, session.id, payload, strategy)
+    body = result.body
     telemetry = getattr(request.app.state, "telemetry", None)
     if telemetry is not None:
         telemetry.metric_processing.labels(settings.detection_backend).observe(
             perf_counter() - started
         )
-        if not result.replayed:
+        if not body.replayed:
             outcome = (
                 "unavailable"
-                if result.metric.detection_reason == "strategy_unavailable"
+                if body.metric.detection_reason == "strategy_unavailable"
                 else "intervene"
-                if result.metric.divergence_detected
+                if body.metric.divergence_detected
                 else "abstain"
             )
             telemetry.detection_results.labels(settings.detection_backend, outcome).inc()
-    if result.replayed:
+    if body.replayed:
         response.status_code = status.HTTP_200_OK
-    if result.shadow_captured and result.intervention is not None:
-        background_tasks.add_task(predict_after_response, profile.id, result.intervention.id)
-    return UsageMetricResult(
-        metric=result.metric,
-        intervention=result.intervention,
-        replayed=result.replayed,
-    )
+    if result.shadow_captured and body.intervention is not None:
+        background_tasks.add_task(predict_after_response, profile_id, body.intervention.id)
+    return body
 
 
 @router.get(

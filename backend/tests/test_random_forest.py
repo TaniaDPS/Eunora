@@ -596,7 +596,16 @@ async def test_random_forest_metric_context_boundaries(
             planned_duration_seconds=10800,
             outcome=FocusOutcome.ACTIVE,
         )
-        h.db.scalar.side_effect = [h.profile.id, h.consent, None, focus, None, None, 0]
+        h.db.scalar.side_effect = [
+            h.profile.id,
+            h.session.id,
+            h.consent,
+            None,
+            focus,
+            None,
+            None,
+            0,
+        ]
         changes = {"focus_session_id": str(focus.id)}
     response = await h.client.post("/api/v1/usage-metrics", json=metric_payload(end, **changes))
     assert response.status_code == 201

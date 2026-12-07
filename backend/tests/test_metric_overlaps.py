@@ -8,6 +8,7 @@ from sqlalchemy.dialects import postgresql
 
 from app.models import (
     AnonymousProfile,
+    AnonymousSession,
     ConsentEvent,
     FocusSession,
     GuidingIntention,
@@ -60,6 +61,8 @@ def overlap_client(metric_client):
                 return h.consent
             if expression is AnonymousProfile.id:
                 return h.profile.id
+            if expression is AnonymousSession.id:
+                return h.session.id
             if expression is UsageMetric:
                 return None
             if expression is Intention:
@@ -191,14 +194,18 @@ async def test_lock_and_overlap_queries_have_the_required_scope_and_order(overla
     assert (await h.client.post("/api/v1/usage-metrics", json=payload)).status_code == 409
     statements = [call.args[0] for call in h.db.scalar.await_args_list]
 
-    assert len(statements) == 5
+    assert len(statements) == 6
     lock = statements[0].compile(dialect=postgresql.dialect())
     assert str(lock).endswith("FOR UPDATE")
     assert lock.params == {"id_1": h.profile.id}
-    assert statements[1].column_descriptions[0]["entity"] is ConsentEvent
-    assert statements[2].column_descriptions[0]["entity"] is UsageMetric
-    assert statements[3].column_descriptions[0]["entity"] is Intention
-    overlap = statements[4].compile(dialect=postgresql.dialect())
+    session_lock = statements[1].compile(dialect=postgresql.dialect())
+    assert str(session_lock).endswith("FOR UPDATE")
+    assert "anonymous_sessions.revoked_at IS NULL" in str(session_lock)
+    assert session_lock.params == {"id_1": h.session.id, "profile_id_1": h.profile.id}
+    assert statements[2].column_descriptions[0]["entity"] is ConsentEvent
+    assert statements[3].column_descriptions[0]["entity"] is UsageMetric
+    assert statements[4].column_descriptions[0]["entity"] is Intention
+    overlap = statements[5].compile(dialect=postgresql.dialect())
     sql = str(overlap)
     assert "usage_metrics.window_start < %(window_start_1)s" in sql
     assert "usage_metrics.window_end > %(window_end_1)s" in sql
@@ -225,7 +232,7 @@ async def test_replay_and_id_conflict_follow_lock_and_consent_but_precede_overla
     created = await h.client.post("/api/v1/usage-metrics", json=payload)
     assert created.status_code == 201
     metric, intervention = [call.args[0] for call in h.db.add.call_args_list]
-    h.db.scalar.side_effect = [h.profile.id, h.consent, metric, intervention]
+    h.db.scalar.side_effect = [h.profile.id, h.session.id, h.consent, metric, intervention]
     h.db.reset_mock()
     h.strategy.reset_mock()
     h.clock.reset_mock()
@@ -243,7 +250,7 @@ async def test_replay_and_id_conflict_follow_lock_and_consent_but_precede_overla
         }
     else:
         assert response.json() == {**created.json(), "replayed": True}
-    assert h.db.scalar.await_count == 4
+    assert h.db.scalar.await_count == (4 if changed_content else 5)
     h.strategy.evaluate.assert_not_called()
     h.clock.now.assert_not_called()
     h.db.add.assert_not_called()
@@ -258,13 +265,13 @@ async def test_missing_or_foreign_context_returns_404_before_overlap(
 ) -> None:
     h = metric_client
     context_id = h.intention.id if foreign else uuid4()
-    h.db.scalar.side_effect = [h.profile.id, h.consent, None, None]
+    h.db.scalar.side_effect = [h.profile.id, h.session.id, h.consent, None, None]
     response = await h.client.post(
         "/api/v1/usage-metrics", json=metric_payload(NOW, **{context_field: str(context_id)})
     )
 
     assert response.status_code == 404
-    assert h.db.scalar.await_count == 4
+    assert h.db.scalar.await_count == 5
     context_query = h.db.scalar.await_args.args[0]
     assert context_query.compile().params == {"id_1": context_id, "profile_id_1": h.profile.id}
     h.strategy.evaluate.assert_not_called()
@@ -272,25 +279,31 @@ async def test_missing_or_foreign_context_returns_404_before_overlap(
     h.db.add.assert_not_called()
 
 
-async def test_missing_profile_returns_404_before_consent_or_overlap(metric_client) -> None:
+@pytest.mark.parametrize(
+    "profile_exists", [False, True], ids=["deleted-profile", "revoked-session"]
+)
+async def test_inactive_session_returns_401_before_consent_or_overlap(
+    metric_client, profile_exists
+) -> None:
     h = metric_client
-    h.db.scalar.side_effect = [None]
+    h.db.scalar.side_effect = [h.profile.id, None] if profile_exists else [None]
     response = await h.client.post("/api/v1/usage-metrics", json=metric_payload(NOW))
 
-    assert response.status_code == 404
-    assert response.json()["error"]["message"] == "Profile was not found"
-    assert h.db.scalar.await_count == 1
+    assert response.status_code == 401
+    assert response.headers["WWW-Authenticate"] == "Bearer"
+    assert response.json()["error"]["code"] == "unauthorized"
+    assert h.db.scalar.await_count == (2 if profile_exists else 1)
     h.strategy.evaluate.assert_not_called()
     h.db.add.assert_not_called()
 
 
 async def test_missing_consent_returns_403_after_lock_before_overlap(metric_client) -> None:
     h = metric_client
-    h.db.scalar.side_effect = [h.profile.id, None]
+    h.db.scalar.side_effect = [h.profile.id, h.session.id, None]
     response = await h.client.post("/api/v1/usage-metrics", json=metric_payload(NOW))
 
     assert response.status_code == 403
-    assert h.db.scalar.await_count == 2
+    assert h.db.scalar.await_count == 3
     lock = h.db.scalar.await_args_list[0].args[0].compile(dialect=postgresql.dialect())
     assert str(lock).endswith("FOR UPDATE")
     assert lock.params == {"id_1": h.profile.id}
@@ -304,7 +317,7 @@ async def test_detector_runs_only_after_lock_context_and_overlap_checks(overlap_
     real_evaluate = h.strategy.evaluate._mock_wraps
 
     def evaluate(features):
-        assert h.db.scalar.await_count == 6
+        assert h.db.scalar.await_count == 7
         assert h.clock.now.call_count == 1
         return real_evaluate(features)
 
