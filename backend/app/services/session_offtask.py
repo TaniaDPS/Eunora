@@ -1,7 +1,6 @@
 """Session-level rules over persisted usage windows."""
 
 from bisect import bisect_right
-from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
@@ -11,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.core.config import settings
-from app.domain.enums import ConsentAction, ConsentType, DetectionContextType
+from app.domain.enums import ConsentAction, ConsentType
 from app.domain.taxonomy import CURRENT_CATEGORY_TAXONOMY, ActivityCategory
 from app.ml.accumulated import FOCUS_RULE, RuleEvidence, RuleRow, Window
 from app.models import ConsentEvent, Intervention, UsageMetric
@@ -19,6 +18,11 @@ from app.schemas.mvp import UsageMetricCreate
 from app.services.consents import usage_metrics_notice_versions
 from app.services.detection import DetectionResult
 from app.services.focus import utc
+from app.services.usage_capture import (
+    focus_metric_series,
+    focus_partition_rows,
+    valid_focus_windows,
+)
 
 SESSION_RULES_VERSION = FOCUS_RULE
 
@@ -47,32 +51,6 @@ class SessionEvidence:
     work_intervals: list[Window]
     intention_start: datetime | None = None
     intention_end: datetime | None = None
-
-
-@dataclass(slots=True)
-class WindowUsage:
-    total: int = 0
-    off_task: int = 0
-
-
-def _accepted_windows(groups: dict[Window, WindowUsage]) -> Iterable[Window]:
-    """Reject whole connected overlap groups, including nested windows."""
-    latest_end: datetime | None = None
-    pending: Window | None = None
-    for window in sorted(groups):
-        start, end = window
-        if latest_end is None or start >= latest_end:
-            if pending is not None:
-                yield pending
-            pending = window
-            latest_end = end
-        else:
-            pending = None
-            latest_end = max(latest_end, end)
-        if groups[window].total > (end - start).total_seconds():
-            pending = None
-    if pending is not None:
-        yield pending
 
 
 async def _consent_floor(db: AsyncSession, profile_id: UUID, start: datetime) -> datetime:
@@ -112,12 +90,8 @@ async def _accumulated_seconds(
     floor = await _consent_floor(
         db, profile_id, max(scope.started_at, scope.intention_start or scope.started_at)
     )
-    series = (
-        UsageMetric.profile_id == profile_id,
-        UsageMetric.focus_session_id == scope.session_id,
-        UsageMetric.context_type == DetectionContextType.FOCUS_SESSION,
-        UsageMetric.category_taxonomy_version == payload.category_taxonomy_version.value,
-    )
+    taxonomy = payload.category_taxonomy_version.value
+    series = focus_metric_series(profile_id, scope.session_id, taxonomy)
     consumed_until = await db.scalar(
         select(func.max(UsageMetric.window_end))
         .join(Intervention, Intervention.usage_metric_id == UsageMetric.id)
@@ -163,9 +137,7 @@ async def _accumulated_seconds(
     if scope.intention_end is not None:
         evidence = evidence.where(UsageMetric.window_end <= scope.intention_end)
 
-    groups = {
-        candidate: WindowUsage(payload.observed_duration_seconds, payload.observed_duration_seconds)
-    }
+    off_task = {candidate: payload.observed_duration_seconds}
     starts = [start for start, _ in scope.work_intervals]
     rows: list[RuleRow] = [
         (
@@ -185,16 +157,22 @@ async def _accumulated_seconds(
         if window[1] > candidate[1]:
             # An older arrival cannot decide while a later window is stored.
             return 0, None
-        group = groups.setdefault(window, WindowUsage())
-        group.total += duration
         if category in distractions:
-            group.off_task += duration
+            off_task[window] = off_task.get(window, 0) + duration
         if settings.ml_shadow_enabled:
             rows.append(
                 (metric_id, *window, category, duration, openings, category in distractions)
             )
-    accepted = set(_accepted_windows(groups))
-    seconds = sum(groups[window].off_task for window in accepted) if candidate in accepted else 0
+    # Historical rows can predate write validation. Even rows ineligible for
+    # scoring occupy time, including windows that cross the evidence floor.
+    partition = await focus_partition_rows(
+        db, profile_id, scope.session_id, taxonomy, (floor, candidate[1])
+    )
+    partition.append(
+        (*candidate, payload.observed_category.value, payload.observed_duration_seconds)
+    )
+    accepted = valid_focus_windows(partition)
+    seconds = sum(off_task.get(window, 0) for window in accepted) if candidate in accepted else 0
     threshold = settings.detection_min_off_task_seconds
     if not settings.ml_shadow_enabled or seconds < threshold:
         return seconds, None

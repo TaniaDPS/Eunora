@@ -1,13 +1,17 @@
-"""Validation for the opt-in, versioned capture contract; no detection policy."""
+"""Capture consent and temporal partition validation."""
 
+from collections.abc import Iterable
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.config import settings
 from app.core.errors import AppError, ConflictError
 from app.domain.enums import ConsentAction, ConsentType, DetectionContextType
+from app.ml.accumulated import Window
 from app.models import ConsentEvent, FocusSession, UsageMetric
 from app.schemas.mvp import UsageMetricCreate
 from app.services.consents import (
@@ -16,6 +20,86 @@ from app.services.consents import (
     usage_metrics_notice_versions,
 )
 from app.services.focus import focus_events, utc, work_intervals
+
+type FocusPartitionRow = tuple[datetime, datetime, str, int]
+
+
+def focus_metric_series(
+    profile_id: UUID, session_id: UUID, taxonomy_version: str
+) -> tuple[ColumnElement[bool], ...]:
+    return (
+        UsageMetric.profile_id == profile_id,
+        UsageMetric.focus_session_id == session_id,
+        UsageMetric.context_type == DetectionContextType.FOCUS_SESSION,
+        UsageMetric.category_taxonomy_version == taxonomy_version,
+    )
+
+
+async def focus_partition_rows(
+    db: AsyncSession, profile_id: UUID, session_id: UUID, taxonomy_version: str, window: Window
+) -> list[FocusPartitionRow]:
+    start, end = window
+    result = await db.execute(
+        select(
+            UsageMetric.window_start,
+            UsageMetric.window_end,
+            UsageMetric.observed_category,
+            UsageMetric.observed_duration_seconds,
+        ).where(
+            *focus_metric_series(profile_id, session_id, taxonomy_version),
+            UsageMetric.window_start < end,
+            UsageMetric.window_end > start,
+        )
+    )
+    return list(result.tuples())
+
+
+def valid_focus_windows(rows: Iterable[FocusPartitionRow]) -> set[Window]:
+    categories: dict[Window, dict[str, int]] = {}
+    invalid: set[Window] = set()
+    for start, end, category, duration in rows:
+        window = (utc(start), utc(end))
+        observed = categories.setdefault(window, {})
+        if category in observed or duration < 0:
+            invalid.add(window)
+        observed[category] = duration
+
+    accepted: set[Window] = set()
+    latest_end: datetime | None = None
+    pending: Window | None = None
+    for window in sorted(categories):
+        start, end = window
+        if latest_end is None or start >= latest_end:
+            if pending is not None:
+                accepted.add(pending)
+            pending = window
+            latest_end = end
+        else:
+            # Reject every window in a connected overlap, including nested ones.
+            pending = None
+            latest_end = max(latest_end, end)
+        if (
+            end <= start
+            or window in invalid
+            or sum(categories[window].values()) > (end - start) // timedelta(seconds=1)
+        ):
+            pending = None
+    if pending is not None:
+        accepted.add(pending)
+    return accepted
+
+
+async def validate_focus_partition(
+    db: AsyncSession, profile_id: UUID, session_id: UUID, payload: UsageMetricCreate
+) -> None:
+    """Check both new and historical rows while the profile is locked."""
+    window = utc(payload.window_start), utc(payload.window_end)
+    rows = await focus_partition_rows(
+        db, profile_id, session_id, payload.category_taxonomy_version.value, window
+    )
+    rows.append((*window, payload.observed_category.value, payload.observed_duration_seconds))
+    if window not in valid_focus_windows(rows):
+        raise ConflictError("Focus usage conflicts with the capture window partition")
 
 
 async def validate_capture_consent(

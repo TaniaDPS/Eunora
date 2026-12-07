@@ -42,6 +42,7 @@ from app.services.session_offtask import SessionEvidence, evaluate_session_offta
 from app.services.shadow_evidence import capture_evidence
 from app.services.usage_capture import (
     validate_capture_consent,
+    validate_focus_partition,
     validate_general_focus_boundary,
     validate_general_partition,
 )
@@ -369,6 +370,8 @@ async def record_metric_and_detect(
     if payload.capture_context == "general_usage_v1":
         await validate_general_focus_boundary(db, profile.id, payload)
         await validate_general_partition(db, profile.id, payload)
+    elif payload.focus_session_id is not None:
+        await validate_focus_partition(db, profile.id, payload.focus_session_id, payload)
 
     guiding_intention_id = await db.scalar(
         select(GuidingIntention.id)
