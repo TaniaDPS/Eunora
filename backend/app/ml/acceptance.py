@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.errors import ConflictError
 from app.domain.enums import InterventionStatus
 from app.domain.taxonomy import CURRENT_CATEGORY_TAXONOMY
+from app.ml import accumulated
 from app.ml.candidate import CandidateDataError
 from app.ml.dataset import (
     FEATURE_VERSION,
@@ -146,3 +147,37 @@ class AcceptanceRow:
             "feature_version": FEATURE_VERSION,
             "category_taxonomy_version": CURRENT_CATEGORY_TAXONOMY.value,
         }
+
+
+@dataclass(frozen=True, slots=True)
+class AccumulatedAcceptanceRow:
+    group_key: str = field(repr=False)
+    evidence_key: str = field(repr=False)
+    features: dict[str, FeatureValue] = field(repr=False)
+    intervention_accepted: BinaryLabel
+
+    def to_dict(self) -> dict[str, FeatureValue]:
+        if (
+            any(
+                not isinstance(key, str) or re.fullmatch(r"[0-9a-f]{64}", key) is None
+                for key in (self.group_key, self.evidence_key)
+            )
+            or type(self.intervention_accepted) is not int
+            or self.intervention_accepted not in (0, 1)
+        ):
+            raise CandidateDataError("Invalid accumulated acceptance row.")
+        accumulated.feature_values(self.features)
+        return {
+            "group_key": self.group_key,
+            "evidence_key": self.evidence_key,
+            **self.features,
+            TARGET_NAME: self.intervention_accepted,
+            "dataset_version": accumulated.DATASET_VERSION,
+            "target_version": TARGET_VERSION,
+            "evidence_version": accumulated.EVIDENCE_VERSION,
+            "feature_version": accumulated.FEATURE_VERSION,
+            "category_taxonomy_version": CURRENT_CATEGORY_TAXONOMY.value,
+        }
+
+
+type AcceptanceSample = AcceptanceRow | AccumulatedAcceptanceRow

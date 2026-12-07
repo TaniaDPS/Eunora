@@ -11,6 +11,7 @@ from app.core.config import settings
 from app.domain.enums import DetectionContextType
 from app.domain.taxonomy import CURRENT_CATEGORY_TAXONOMY, ActivityCategory, CategoryTaxonomyVersion
 from app.ml import dataset
+from app.ml.accumulated import RuleEvidence
 
 logger = logging.getLogger(__name__)
 # Request keeps FastAPI's special dependency injection; None preserves direct calls.
@@ -63,6 +64,7 @@ class DetectionResult:
     explanation: str
     strategy_name: str
     strategy_version: str
+    evidence: RuleEvidence | None = None
 
     def __post_init__(self) -> None:
         if (

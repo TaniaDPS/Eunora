@@ -33,6 +33,7 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler  # type: ignore[
 
 from app.domain.enums import DetectionContextType
 from app.domain.taxonomy import CURRENT_CATEGORY_TAXONOMY, ActivityCategory
+from app.ml import accumulated
 from app.ml.dataset import (
     CATEGORICAL_FEATURES,
     DATASET_NAME,
@@ -384,12 +385,28 @@ def create_grouped_split(
 
 
 def build_model_pipeline(
-    model: ModelName, config: TrainingConfig = DEFAULT_TRAINING_CONFIG
+    model: ModelName,
+    config: TrainingConfig = DEFAULT_TRAINING_CONFIG,
+    *,
+    accumulated_features: bool = False,
 ) -> Pipeline:
     """Return an unfitted pipeline; each fold must receive a fresh instance."""
-    categorical_columns = [FEATURE_NAMES.index(name) for name in CATEGORICAL_FEATURES]
-    indicator_columns = [FEATURE_NAMES.index(name) for name in INDICATOR_FEATURES]
-    numeric_columns = [FEATURE_NAMES.index(name) for name in NUMERIC_FEATURES]
+    features = accumulated.FEATURE_NAMES if accumulated_features else FEATURE_NAMES
+    categorical = accumulated.CATEGORICAL_FEATURES if accumulated_features else CATEGORICAL_FEATURES
+    numeric = accumulated.NUMERIC_FEATURES if accumulated_features else NUMERIC_FEATURES
+    categorical_columns = [features.index(name) for name in categorical]
+    numeric_columns = [features.index(name) for name in numeric]
+    indicators = (
+        []
+        if accumulated_features
+        else [
+            (
+                "indicators",
+                "passthrough",
+                [FEATURE_NAMES.index(name) for name in INDICATOR_FEATURES],
+            )
+        ]
+    )
     if model == "random_forest":
         estimator = RandomForestClassifier(
             n_estimators=config.rf_n_estimators,
@@ -420,7 +437,7 @@ def build_model_pipeline(
                 OneHotEncoder(handle_unknown="ignore", sparse_output=False),
                 categorical_columns,
             ),
-            ("indicators", "passthrough", indicator_columns),
+            *indicators,
             (
                 "numeric",
                 StandardScaler() if model == "logistic_regression" else "passthrough",
@@ -512,18 +529,21 @@ def fit_predict_probabilities(
     ]
 
 
-def _interpret(pipeline: Pipeline, model: ModelName) -> tuple[FeatureImportance, ...]:
+def _interpret(
+    pipeline: Pipeline, model: ModelName, *, accumulated_features: bool = False
+) -> tuple[FeatureImportance, ...]:
     preprocessor = pipeline.named_steps["preprocessor"]
-    names = tuple(str(name) for name in preprocessor.get_feature_names_out(FEATURE_NAMES))
+    features = accumulated.FEATURE_NAMES if accumulated_features else FEATURE_NAMES
+    categorical = accumulated.CATEGORICAL_FEATURES if accumulated_features else CATEGORICAL_FEATURES
+    numeric = accumulated.NUMERIC_FEATURES if accumulated_features else NUMERIC_FEATURES
+    indicators = () if accumulated_features else INDICATOR_FEATURES
+    names = tuple(str(name) for name in preprocessor.get_feature_names_out(features))
     # Validate exact learned one-hot names and passthrough names against BE-S16.
     encoder = preprocessor.named_transformers_["categorical"]
     allowed = (
-        {
-            "categorical__" + str(name)
-            for name in encoder.get_feature_names_out(CATEGORICAL_FEATURES)
-        }
-        | {"indicators__" + name for name in INDICATOR_FEATURES}
-        | {"numeric__" + name for name in NUMERIC_FEATURES}
+        {"categorical__" + str(name) for name in encoder.get_feature_names_out(categorical)}
+        | {"indicators__" + name for name in indicators}
+        | {"numeric__" + name for name in numeric}
     )
     estimator = pipeline.named_steps["classifier"]
     values = estimator.feature_importances_ if model == "random_forest" else estimator.coef_[0]

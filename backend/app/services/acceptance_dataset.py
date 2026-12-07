@@ -10,16 +10,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.enums import ConsentAction, ConsentType, DetectionContextType
 from app.domain.taxonomy import CURRENT_CATEGORY_TAXONOMY
+from app.ml import accumulated
 from app.ml.acceptance import (
     AcceptanceRow,
+    AccumulatedAcceptanceRow,
     DataOrigin,
+    SourceEntry,
     SourceRegistry,
     acceptance_label,
     utc,
 )
 from app.ml.candidate import Pseudonymizer
-from app.ml.dataset import FEATURE_VERSION, ExcludedSample, validate_feature_snapshot
+from app.ml.dataset import FEATURE_VERSION, BinaryLabel, ExcludedSample, validate_feature_snapshot
 from app.models import (
+    AcceptanceShadow,
     AnonymousProfile,
     ConsentEvent,
     FocusSession,
@@ -30,6 +34,7 @@ from app.models import (
 )
 from app.services.consents import current_notice_version
 from app.services.privacy import subject_digest
+from app.services.shadow_evidence import authorized_evidence
 from app.services.training_dataset import ExtractionResult, _consent_exclusion
 
 
@@ -46,6 +51,127 @@ class AcceptanceExclusion(StrEnum):
     ORIGIN = "unverified_or_incompatible_origin"
     REVOKED = "revoked_since_capture"
     DUPLICATE = "duplicate_capture_payload"
+
+
+async def conclusive_response(
+    db: AsyncSession, intervention: Intervention, as_of: datetime
+) -> BinaryLabel | None:
+    # Validate all events, including corrupt cross-owner or future history.
+    responses = list(
+        await db.scalars(
+            select(InterventionResponseEvent).where(
+                InterventionResponseEvent.intervention_id == intervention.id
+            )
+        )
+    )
+    return acceptance_label(intervention, responses, as_of=as_of)
+
+
+async def iter_accumulated_acceptance_rows(
+    db: AsyncSession,
+    pseudonymizer: Pseudonymizer,
+    *,
+    as_of: datetime,
+    registry: SourceRegistry,
+    data_origin: DataOrigin = "verified_real",
+    batch_size: int = 500,
+) -> AsyncIterator[ExtractionResult]:
+    if type(batch_size) is not int or not 1 <= batch_size <= 10_000:
+        raise ValueError("Invalid batch size.")
+    if as_of.tzinfo is None or data_origin not in ("verified_real", "synthetic"):
+        raise ValueError("Invalid extraction policy.")
+    sources = registry.index()
+    last_id: UUID | None = None
+    with db.no_autoflush:
+        while True:
+            statement = (
+                select(AcceptanceShadow, Intervention)
+                .join(Intervention, Intervention.id == AcceptanceShadow.intervention_id)
+                .where(AcceptanceShadow.captured_at <= as_of)
+                .order_by(AcceptanceShadow.intervention_id)
+                .limit(batch_size)
+            )
+            if last_id is not None:
+                statement = statement.where(AcceptanceShadow.intervention_id > last_id)
+            batch = (await db.execute(statement)).all()
+            for shadow, intervention in batch:
+                last_id = shadow.intervention_id
+                evidence = await authorized_evidence(db, shadow, as_of)
+                if evidence is None:
+                    yield ExtractionResult(exclusion=AcceptanceExclusion.REVOKED)
+                    continue
+                expected_rule = (
+                    accumulated.FOCUS_RULE
+                    if evidence.context_type == "focus_session"
+                    else accumulated.GENERAL_RULE
+                )
+                if (
+                    intervention.profile_id != shadow.profile_id
+                    or intervention.strategy_name != "rules"
+                    or intervention.strategy_version != expected_rule
+                    or utc(intervention.generated_at) < utc(shadow.captured_at)
+                ):
+                    yield ExtractionResult(exclusion=AcceptanceExclusion.INTERVENTION)
+                    continue
+                rows = {
+                    row.metric_id or intervention.usage_metric_id: row for row in evidence.windows
+                }
+                if len(rows) != len(evidence.windows) or not await _verified_sources(
+                    db, rows, intervention, evidence.context_type, sources, data_origin
+                ):
+                    yield ExtractionResult(exclusion=AcceptanceExclusion.ORIGIN)
+                    continue
+                label = await conclusive_response(db, intervention, as_of)
+                if label is None:
+                    yield ExtractionResult(exclusion=AcceptanceExclusion.RESPONSE)
+                    continue
+                yield ExtractionResult(
+                    row=AccumulatedAcceptanceRow(
+                        pseudonymizer.group_key(shadow.profile_id),
+                        pseudonymizer.evidence_key(intervention.id),
+                        evidence.predictors(),
+                        label,
+                    ),
+                    subject_digest=subject_digest(shadow.profile_id),
+                )
+            if len(batch) < batch_size:
+                return
+
+
+async def _verified_sources(
+    db: AsyncSession,
+    windows: dict[UUID, accumulated.EvidenceWindow],
+    intervention: Intervention,
+    context: str,
+    sources: dict[UUID, SourceEntry],
+    origin: DataOrigin,
+) -> bool:
+    ids = tuple(windows)
+    for offset in range(0, len(ids), 500):
+        keys = ids[offset : offset + 500]
+        metrics = (await db.scalars(select(UsageMetric).where(UsageMetric.id.in_(keys)))).all()
+        if len(metrics) != len(keys):
+            return False
+        for metric in metrics:
+            window = windows[metric.id]
+            source = sources.get(metric.id)
+            if (
+                source is None
+                or source.origin != origin
+                or source.payload_fingerprint != metric.payload_fingerprint
+                or metric.profile_id != intervention.profile_id
+                or metric.context_type != context
+                or metric.category_taxonomy_version != CURRENT_CATEGORY_TAXONOMY
+                or metric.coverage_complete is not True
+                or utc(metric.created_at) > utc(intervention.generated_at)
+                or utc(metric.window_start) != window.start
+                or utc(metric.window_end) != window.end
+                or metric.observed_category != window.category
+                or metric.observed_duration_seconds != window.observed_seconds
+                or metric.opening_count != window.opening_count
+            ):
+                return False
+    return True
 
 
 async def _eligible_features(
@@ -214,16 +340,7 @@ async def iter_acceptance_rows(
                     yield ExtractionResult(exclusion=consent_reason)
                     continue
                 assert intervention is not None
-                # Load all events, including mismatched owners and future events,
-                # so corrupt history cannot be hidden by a filtering join.
-                responses = list(
-                    await db.scalars(
-                        select(InterventionResponseEvent).where(
-                            InterventionResponseEvent.intervention_id == intervention.id
-                        )
-                    )
-                )
-                label = acceptance_label(intervention, responses, as_of=as_of)
+                label = await conclusive_response(db, intervention, as_of)
                 if label is None:
                     yield ExtractionResult(exclusion=AcceptanceExclusion.RESPONSE)
                     continue

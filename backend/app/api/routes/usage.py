@@ -1,7 +1,7 @@
 from time import perf_counter
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response, status
 from sqlalchemy import select
 
 from app.api.dependencies import CurrentProfile, DatabaseSession
@@ -13,6 +13,7 @@ from app.models import UsageMetric
 from app.schemas.mvp import UsageMetricCreate, UsageMetricRead, UsageMetricResult
 from app.services.detection import DetectionStrategy, get_detection_strategy
 from app.services.metrics import record_metric_and_detect
+from app.services.shadow_prediction import predict_after_response
 
 router = APIRouter(prefix="/usage-metrics")
 
@@ -44,6 +45,7 @@ async def record_usage_metric(
     profile: CurrentProfile,
     db: DatabaseSession,
     response: Response,
+    background_tasks: BackgroundTasks,
     request: Request,
     strategy: Annotated[DetectionStrategy, Depends(get_detection_strategy)],
 ) -> UsageMetricResult:
@@ -65,6 +67,8 @@ async def record_usage_metric(
             telemetry.detection_results.labels(settings.detection_backend, outcome).inc()
     if result.replayed:
         response.status_code = status.HTTP_200_OK
+    if result.shadow_captured and result.intervention is not None:
+        background_tasks.add_task(predict_after_response, profile.id, result.intervention.id)
     return UsageMetricResult(
         metric=result.metric,
         intervention=result.intervention,

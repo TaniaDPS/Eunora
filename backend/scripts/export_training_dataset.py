@@ -22,7 +22,7 @@ from app.ml.candidate import CandidateDataError, Pseudonymizer
 from app.ml.export import CandidateQualityError, export_candidate_bundle
 from app.ml.offline import read_json, verified_bytes
 from app.ml.paths import external_output
-from app.services.acceptance_dataset import iter_acceptance_rows
+from app.services.acceptance_dataset import iter_acceptance_rows, iter_accumulated_acceptance_rows
 from app.services.training_dataset import iter_candidate_rows
 
 
@@ -30,7 +30,9 @@ async def run(args: argparse.Namespace) -> dict[str, object]:
     pseudonymizer = Pseudonymizer(SecretStr(os.environ.get("DATASET_HMAC_SECRET", "")))
     output = external_output(args.output)
     registry = None
-    if getattr(args, "contract", "legacy-v1") == "acceptance-v1":
+    contract = getattr(args, "contract", "legacy-v1")
+    accumulated_features = contract == "acceptance-v2"
+    if contract in ("acceptance-v1", "acceptance-v2"):
         if args.source_registry is None or args.source_registry_sha256 is None:
             raise CandidateDataError("Acceptance export requires a trusted source registry.")
         registry = SourceRegistry.model_validate(
@@ -46,8 +48,11 @@ async def run(args: argparse.Namespace) -> dict[str, object]:
             as_of = await db.scalar(text("SELECT transaction_timestamp()"))
             if not isinstance(as_of, datetime):
                 raise CandidateDataError("Unable to establish database snapshot time.")
+            extract_acceptance = (
+                iter_accumulated_acceptance_rows if accumulated_features else iter_acceptance_rows
+            )
             return await export_candidate_bundle(
-                iter_acceptance_rows(
+                extract_acceptance(
                     db,
                     pseudonymizer,
                     as_of=as_of,
@@ -67,6 +72,7 @@ async def run(args: argparse.Namespace) -> dict[str, object]:
                 source_registry_sha256=args.source_registry_sha256
                 if registry is not None
                 else None,
+                accumulated_features=accumulated_features,
             )
     finally:
         await engine.dispose()
@@ -75,7 +81,9 @@ async def run(args: argparse.Namespace) -> dict[str, object]:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build an offline BE-S19 candidate bundle.")
     parser.add_argument("--output", required=True, type=Path, help="Explicit new output directory")
-    parser.add_argument("--contract", choices=["legacy-v1", "acceptance-v1"], default="legacy-v1")
+    parser.add_argument(
+        "--contract", choices=["legacy-v1", "acceptance-v1", "acceptance-v2"], default="legacy-v1"
+    )
     parser.add_argument("--source-registry", type=Path)
     parser.add_argument("--source-registry-sha256")
     parser.add_argument(

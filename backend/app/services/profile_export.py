@@ -1,5 +1,6 @@
 """A complete, versioned product export from one database snapshot. No credentials."""
 
+from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
@@ -10,6 +11,7 @@ from app import models as m
 from app.core.errors import AppError, NotFoundError
 from app.db.base import utc_now
 from app.schemas.privacy import ProfileExport
+from app.services.consents import shadow_notice_is_current
 
 # Explicit allowlists: never introspect columns into a personal export.
 COLLECTIONS: tuple[tuple[str, type[Any], str], ...] = (
@@ -88,6 +90,13 @@ COLLECTIONS: tuple[tuple[str, type[Any], str], ...] = (
         m.InterventionResponseEvent,
         "id intervention_id client_response_id action responded_at postponed_until",
     ),
+    (
+        "acceptance_shadow",
+        m.AcceptanceShadow,
+        "intervention_id context_type evidence_version feature_version taxonomy_version "
+        "usage_notice_version training_notice_version captured_at evidence "
+        "probability model_version predicted_at",
+    ),
     ("feedback", m.InterventionFeedback, "id intervention_id rating false_positive created_at"),
     (
         "preferences",
@@ -151,6 +160,11 @@ async def export_profile(db: AsyncSession, profile_id: UUID) -> ProfileExport:
             .order_by(*model.__table__.primary_key.columns)
             .limit(50_001)
         )
+        if model is m.AcceptanceShadow:
+            statement = statement.where(
+                shadow_notice_is_current(),
+                m.AcceptanceShadow.oldest_window_end >= utc_now() - timedelta(days=90),
+            )
         rows = (await db.execute(statement)).mappings().all()
         if len(rows) > 50_000:
             raise AppError(413, "export_too_large", "Export exceeds the supported snapshot size")

@@ -418,7 +418,10 @@ class UsageMetric(Base):
 
 class Intervention(Base):
     __tablename__ = "interventions"
-    __table_args__ = (Index("ix_interventions_profile_generated_at", "profile_id", "generated_at"),)
+    __table_args__ = (
+        Index("ix_interventions_profile_generated_at", "profile_id", "generated_at"),
+        UniqueConstraint("id", "profile_id", name="uq_intervention_id_profile"),
+    )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     profile_id: Mapped[UUID] = mapped_column(

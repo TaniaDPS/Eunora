@@ -26,6 +26,7 @@ from sklearn.utils.validation import check_is_fitted  # type: ignore[import-unty
 
 from app.core.config import Settings
 from app.domain.taxonomy import CURRENT_CATEGORY_TAXONOMY
+from app.ml import accumulated
 from app.ml.dataset import DATASET_VERSION, FEATURE_NAMES, FEATURE_VERSION
 from app.ml.training import TrainingConfig, build_model_pipeline
 
@@ -92,7 +93,7 @@ def positive_class_index(pipeline: Pipeline, positive_class: int) -> int:
     return list(classes).index(positive_class)
 
 
-def _validate_pipeline(pipeline: Pipeline) -> None:
+def _validate_pipeline(pipeline: Pipeline, *, accumulated_features: bool = False) -> None:
     if (
         type(pipeline) is not Pipeline
         or [name for name, _ in pipeline.steps] != ["preprocessor", "classifier"]
@@ -117,7 +118,9 @@ def _validate_pipeline(pipeline: Pipeline) -> None:
         rf_class_weight=classifier.class_weight,
         rf_n_jobs=classifier.n_jobs,
     )
-    expected = build_model_pipeline("random_forest", config)
+    expected = build_model_pipeline(
+        "random_forest", config, accumulated_features=accumulated_features
+    )
     if classifier.get_params() != expected.named_steps["classifier"].get_params():
         raise ValueError("Incompatible Random Forest parameters")
     expected_preprocessor = expected.named_steps["preprocessor"]
@@ -165,7 +168,8 @@ def _validate_pipeline(pipeline: Pipeline) -> None:
         ):
             raise ValueError("Incompatible fitted preprocessing")
     if (
-        pipeline.n_features_in_ != len(FEATURE_NAMES)
+        pipeline.n_features_in_
+        != len(accumulated.FEATURE_NAMES if accumulated_features else FEATURE_NAMES)
         or classifier.n_features_in_ != len(preprocessor.get_feature_names_out())
         or len(classifier.estimators_) != classifier.n_estimators
     ):

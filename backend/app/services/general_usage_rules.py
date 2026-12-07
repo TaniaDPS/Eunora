@@ -22,6 +22,7 @@ from app.domain.enums import (
     GuidingIntentionArea,
 )
 from app.domain.taxonomy import CURRENT_CATEGORY_TAXONOMY, ActivityCategory
+from app.ml.accumulated import GENERAL_RULE, RuleEvidence, RuleRow
 from app.models import (
     ConsentEvent,
     FocusSession,
@@ -34,7 +35,7 @@ from app.schemas.mvp import UsageMetricCreate
 from app.services.detection import DetectionResult
 from app.services.focus import focus_events, utc
 
-GENERAL_RULES_VERSION = "rules-general-v1"
+GENERAL_RULES_VERSION = GENERAL_RULE
 RECREATIONAL_REASON = "recreational_daily_limit_reached"
 REST_REASON = "rest_usage_minimum_reached"
 RECREATIONAL_CATEGORIES = frozenset({"social", "video", "entertainment"})
@@ -233,7 +234,12 @@ async def _suppressed(
 
 
 def _result(
-    reason: str, *, seconds: int = 0, threshold: int = 1, style: str = "brief"
+    reason: str,
+    *,
+    seconds: int = 0,
+    threshold: int = 1,
+    style: str = "brief",
+    evidence: RuleEvidence | None = None,
 ) -> DetectionResult:
     decision = reason in {RECREATIONAL_REASON, REST_REASON}
     messages = {
@@ -265,6 +271,7 @@ def _result(
         else "No hay evidencia cotidiana elegible para intervenir.",
         "rules",
         GENERAL_RULES_VERSION,
+        evidence,
     )
 
 
@@ -303,18 +310,59 @@ async def evaluate_general_usage(
     assert preference is not None
     if await _suppressed(db, profile_id, preference, period, now):
         return _result("general_usage_period_suppressed")
-    rows = await db.scalars(
-        select(UsageMetric).where(*_evidence_conditions(profile_id, guiding.id, period, floor, now))
-    )
+    rows = (
+        await db.scalars(
+            select(UsageMetric).where(
+                *_evidence_conditions(profile_id, guiding.id, period, floor, now)
+            )
+        )
+    ).all()
     # BE-8 partition validation under the same lock guarantees nonoverlapping
     # windows, unique category rows and a physical duration budget per window.
     # Candidate has not yet been inserted; every persisted row contributes once.
     seconds = payload.observed_duration_seconds + sum(r.observed_duration_seconds for r in rows)
+    evidence = None
+    if settings.ml_shadow_enabled and seconds >= period.threshold:
+        selected: list[RuleRow] = [
+            (
+                row.id,
+                utc(row.window_start),
+                utc(row.window_end),
+                row.observed_category,
+                row.observed_duration_seconds,
+                row.opening_count,
+                True,
+            )
+            for row in rows
+        ]
+        selected.append(
+            (
+                None,
+                start,
+                end,
+                payload.observed_category.value,
+                payload.observed_duration_seconds,
+                payload.opening_count,
+                True,
+            )
+        )
+        evidence = RuleEvidence(
+            "general_usage_v1",
+            "unknown",
+            "rest" if period.reason == REST_REASON else "social_media",
+            floor,
+            min(now, period.end),
+            period.end,
+            period.threshold,
+            tuple(selected),
+            period_start=period.start,
+        )
     return _result(
         period.reason if seconds >= period.threshold else "general_usage_below_threshold",
         seconds=seconds,
         threshold=period.threshold,
         style=preference.support_style,
+        evidence=evidence,
     )
 
 
