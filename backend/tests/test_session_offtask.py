@@ -53,6 +53,19 @@ async def test_120_90_90_reaches_threshold_in_one_window(h, preference):
     assert stored.feature_snapshot["planned_duration_seconds"] == 1800
 
 
+async def test_custom_limit_above_product_ceiling_cannot_generate_fifth(h, preference):
+    session = await start(h, focus_payload(planned_duration_seconds=3600))
+    # The owner fixture already has one intervention in the shared rolling window.
+    for index in range(4):
+        begin, end = index * 5, (index + 1) * 5
+        h.clock.now.return_value = BASE + timedelta(minutes=end)
+        data = await submit(h, session, begin, end, "social", 300)
+        assert data["metric"]["divergence_detected"] is True
+        assert (data["intervention"] is not None) is (index < 3)
+    h.store.refresh(preference)
+    assert preference.max_per_24_hours == 20  # The cap does not overwrite custom storage.
+
+
 @pytest.mark.parametrize("seconds", [299, 300, 301])
 async def test_single_category_threshold_without_openings_or_minimum_share(h, preference, seconds):
     session = await start(h, focus_payload(planned_duration_seconds=3600))

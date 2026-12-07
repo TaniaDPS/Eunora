@@ -186,7 +186,7 @@ No se altera el texto autorizado de historias, requisitos ni criterios del Anexo
 
 | Contrato BE-S22 | Implementación | Evidencia y límite |
 | --- | --- | --- |
-| POST `/api/v1/guiding-intentions` | Activación, cierre atómico, UUID idempotente por propietario, frecuencia 6/4/1 | `tests/test_guiding_intentions.py`; concurrencia y rollback real en `tests/integration/test_guiding_intentions.py`, a cargo del CI |
+| POST `/api/v1/guiding-intentions` | Activación, cierre atómico, UUID idempotente por propietario, frecuencia 4/2/1 (BE-10) | `tests/test_guiding_intentions.py`; concurrencia y rollback real en `tests/integration/test_guiding_intentions.py`, a cargo del CI |
 | GET `/api/v1/guiding-intentions/current` | Solo fila vigente propia o 404 | Pruebas HTTP locales y prueba HTTP PostgreSQL nueva |
 | GET `/api/v1/guiding-intentions` | Historia propia, orden estable, paginación y cabeceras comunes | Pruebas locales y PostgreSQL nuevas |
 | Asociación de métricas | FK derivada, contención completa, propietario, NULL al cruzar cambio; sin backfill | Pruebas locales temporales y de replay; PostgreSQL prueba SET NULL |

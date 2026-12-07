@@ -19,6 +19,7 @@ from app.domain.enums import (
     FocusOutcome,
     IntentionStatus,
 )
+from app.domain.intervention_frequency import effective_intervention_limit
 from app.domain.taxonomy import ActivityCategory
 from app.ml.dataset import FEATURE_VERSION, ExcludedSample, validate_feature_snapshot
 from app.models import (
@@ -116,7 +117,10 @@ def support_delivery_allowed(preference: InterventionPreference, now: datetime) 
             paused_until = paused_until.replace(tzinfo=UTC)
         if paused_until > now:
             return False
-    if _time_is_quiet(now, preference) or preference.max_per_24_hours == 0:
+    if (
+        _time_is_quiet(now, preference)
+        or effective_intervention_limit(preference.max_per_24_hours) == 0
+    ):
         return False
     return True
 
@@ -138,7 +142,7 @@ async def _interventions_are_allowed(
             Intervention.generated_at >= now - timedelta(hours=24),
         )
     )
-    return (count or 0) < preference.max_per_24_hours
+    return (count or 0) < effective_intervention_limit(preference.max_per_24_hours)
 
 
 def _window_fully_contained(

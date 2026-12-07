@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ConflictError, NotFoundError
 from app.domain.enums import ConsentType, DetectionContextType, FocusOutcome, InterventionStatus
+from app.domain.intervention_frequency import effective_intervention_limit
 from app.domain.personal_messages import TRIGGER_BITS, MessageTrigger
 from app.models import (
     AgendaItem,
@@ -164,7 +165,11 @@ async def context_support(
     preference = await db.get(InterventionPreference, profile_id)
     result = SupportContextRead(
         message_reason="no_matching_message",
-        max_messages_per_24_hours=preference.max_per_24_hours if preference is not None else 0,
+        max_messages_per_24_hours=(
+            effective_intervention_limit(preference.max_per_24_hours)
+            if preference is not None
+            else 0
+        ),
         recommendation=SupportRecommendation(
             reason="No hay evidencia suficiente para sugerir una duración."
         ),

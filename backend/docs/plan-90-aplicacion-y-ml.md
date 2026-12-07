@@ -321,7 +321,7 @@ siguen en P-15 y captura real en P-08/P-09. No certifica C01/C08 sin validación
   como elecciones separadas, ambas distintas del permiso Android.
 - Extender preferencias solo para controles visibles sin contrato: disparadores,
   apoyo preferido y avisos habilitados. Mantener pausa, zona y quiet hours existentes.
-- Establecer precedencia entre frecuencia 6/4/1 y ajustes posteriores de límite diario;
+- Establecer precedencia entre frecuencia 4/2/1 (BE-10) y ajustes posteriores de límite diario;
   una actualización no debe sobrescribir otros controles inadvertidamente.
 
 **Aceptación:** preferencias sobreviven al reinicio y gobiernan generación/entrega;

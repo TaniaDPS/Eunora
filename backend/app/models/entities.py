@@ -37,6 +37,7 @@ from app.domain.enums import (
     InterventionStatus,
     SuggestionFrequency,
 )
+from app.domain.intervention_frequency import DEFAULT_INTERVENTION_LIMIT
 
 if TYPE_CHECKING:
     from app.models.goals import Goal
@@ -544,7 +545,9 @@ class InterventionPreference(Base):
     quiet_start: Mapped[time | None] = mapped_column(Time(timezone=False))
     quiet_end: Mapped[time | None] = mapped_column(Time(timezone=False))
     time_zone: Mapped[str] = mapped_column(String(64), default="UTC", nullable=False)
-    max_per_24_hours: Mapped[int] = mapped_column(Integer, default=4, nullable=False)
+    max_per_24_hours: Mapped[int] = mapped_column(
+        Integer, default=DEFAULT_INTERVENTION_LIMIT, nullable=False
+    )
     suggestions_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     intention_deviation_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     support_style: Mapped[str] = mapped_column(String(20), default="brief", nullable=False)

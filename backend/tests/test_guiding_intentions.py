@@ -67,7 +67,7 @@ async def test_first_activation_current_and_history_are_owned(h):
     assert (await h.client.get(PATH, headers=other.headers)).json() == []
 
 
-@pytest.mark.parametrize("frequency,limit", [("frequent", 6), ("balanced", 4), ("calm", 1)])
+@pytest.mark.parametrize("frequency,limit", [("frequent", 4), ("balanced", 2), ("calm", 1)])
 async def test_replacement_closes_previous_and_preserves_preferences(h, frequency, limit):
     first = (await activate(h)).json()
     pref = h.store.get(InterventionPreference, h.owner.profile_id)

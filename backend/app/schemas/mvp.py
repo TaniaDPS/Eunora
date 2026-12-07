@@ -28,6 +28,10 @@ from app.domain.enums import (
     SuggestionFrequency,
 )
 from app.domain.intention_limits import validate_intention_window
+from app.domain.intervention_frequency import (
+    DEFAULT_INTERVENTION_LIMIT,
+    effective_intervention_limit,
+)
 from app.domain.taxonomy import ActivityCategory, CategoryTaxonomyVersion
 
 
@@ -411,7 +415,16 @@ class InterventionPreferenceUpdate(ApiSchema):
     quiet_start: time | None = None
     quiet_end: time | None = None
     time_zone: str = Field(default="UTC", min_length=1, max_length=64)
-    max_per_24_hours: int = Field(default=4, ge=0, le=20)
+    max_per_24_hours: int = Field(
+        default=DEFAULT_INTERVENTION_LIMIT,
+        ge=0,
+        le=20,
+        description=(
+            "Global maximum in a rolling 24-hour window. Presets: frequent=4, balanced=2, "
+            "calm=1; 0 disables generation. Legacy inputs up to 20 are accepted and capped "
+            "at 4. A submitted 4 means 4, never implicitly balanced."
+        ),
+    )
     suggestions_enabled: bool = Field(default=True, strict=True)
     intention_deviation_enabled: bool = Field(default=True, strict=True)
     support_style: Literal["brief", "reflective", "practical", "disabled"] = "brief"
@@ -420,6 +433,11 @@ class InterventionPreferenceUpdate(ApiSchema):
     rest_start: time | None = None
     rest_end: time | None = None
     rest_minimum_usage_seconds: int | None = Field(default=None, ge=1, le=86400, strict=True)
+
+    @field_validator("max_per_24_hours")
+    @classmethod
+    def cap_frequency(cls, value: int) -> int:
+        return effective_intervention_limit(value)
 
     @field_validator("quiet_start", "quiet_end", "rest_start", "rest_end")
     @classmethod
@@ -481,6 +499,11 @@ class InterventionPreferenceRead(ApiSchema):
         default_factory=GeneralUsageCaptureCapability,
         description="Server support and operational flag only; not consent or device availability.",
     )
+
+    @field_validator("max_per_24_hours")
+    @classmethod
+    def effective_frequency(cls, value: int) -> int:
+        return effective_intervention_limit(value)
 
 
 class ConsentEventCreate(ApiSchema):
