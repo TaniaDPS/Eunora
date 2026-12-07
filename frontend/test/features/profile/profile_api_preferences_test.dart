@@ -310,6 +310,10 @@ void main() {
             .read('reminders', 'settings'))['lead_minutes'],
         30,
       );
+      await tap(tester, find.text('Frecuente'));
+      expect(server.preferences['max_per_24_hours'], 4);
+      await tap(tester, find.text('Equilibrada'));
+      expect(server.preferences['max_per_24_hours'], 2);
       await tap(tester, find.text('Suave'));
       expect(server.preferences['max_per_24_hours'], 1);
       await tester.ensureVisible(find.byType(Switch).first);

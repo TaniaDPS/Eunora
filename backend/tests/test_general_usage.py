@@ -400,6 +400,7 @@ async def test_ana02_controlled_general_usage_reaches_analytics(h):
         )
     other_after = await h.client.get(report_path, headers=other.headers, params=params)
     assert other_after.status_code == 200, other_after.text
-    assert other_after.json()["period"]["usage_seconds"] == (
-        other_before.json()["period"]["usage_seconds"]
+    assert (
+        other_after.json()["period"]["usage_seconds"]
+        == (other_before.json()["period"]["usage_seconds"])
     )
