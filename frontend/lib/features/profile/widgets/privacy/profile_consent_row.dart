@@ -23,6 +23,11 @@ class EunoraProfileConsentRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final type = state['consent_type'] as String;
+    final usage = type == 'usage_metrics_processing';
+    final needsUsageRenewal =
+        usage &&
+        state['is_active'] == true &&
+        !ApiSettings.hasGeneralUsageConsent(state);
     final (title, description, icon, notice) = switch (type) {
       'wellbeing_history' => (
         'Historial de bienestar',
@@ -38,9 +43,9 @@ class EunoraProfileConsentRow extends StatelessWidget {
       ),
       _ => (
         'Estadísticas de uso',
-        'Categorías y tiempos durante el enfoque, nunca el contenido.',
+        'Registra y comparte categorías, tiempos y aperturas durante el día.',
         'features/info',
-        'Autoriza procesar categorías, tiempos y aperturas agregados para detectar diferencias con tu actividad declarada. No incluye contenido de apps, nombres de aplicaciones ni eventos individuales. El permiso Android no autoriza entrenamiento.',
+        'Autoriza a Eunora a observar y compartir categorías, tiempos y aperturas agregados de otras apps durante el día, dentro y fuera de Enfoque, desde que aceptes, para estadísticas e intervenciones. No incluye contenido de apps, nombres de aplicaciones ni eventos individuales. La captura usa un aviso visible de Android y depende de permisos, conexión y disponibilidad; puede haber períodos sin cobertura. El registro se inicia automáticamente mientras esta autorización y los permisos estén vigentes. Puedes desactivar Estadísticas de uso para retirar tu autorización. Revocar detiene nuevos envíos, pero no borra el historial compartido. El entrenamiento requiere una autorización independiente.',
       ),
     };
     final stale =
@@ -56,6 +61,8 @@ class EunoraProfileConsentRow extends StatelessWidget {
           ? 'Aceptación pendiente de guardar.'
           : stale
           ? 'El aviso cambió. Revisa y acepta para renovar.'
+          : needsUsageRenewal && !pending
+          ? 'Solo Enfoque. Toca la información para incluir el uso diario.'
           : description,
       value: value,
       onChanged: onChanged,
@@ -69,7 +76,7 @@ class EunoraProfileConsentRow extends StatelessWidget {
                   ? switch (type) {
                       'wellbeing_history' => 'Si lo eliges, compartes tus registros de ánimo y energía, su fecha y zona horaria para consultar tu historial. Tus notas no se comparten. Los registros compartidos se conservan hasta 90 días. Puedes desactivar esta opción aquí; eso detiene nuevos envíos, pero no borra los registros anteriores.',
                       'model_training' => 'Permite utilizar los registros autorizados para mejorar futuras intervenciones. Es opcional e independiente de las estadísticas de uso. Puedes desactivarlo aquí para retirar tu autorización para usos futuros.',
-                      _ => 'Comparte categorías de uso, tiempos y cantidad de aperturas durante el enfoque para comparar el uso con la actividad que elegiste. No incluye mensajes, contenido ni nombres de aplicaciones. Puedes desactivarlo aquí. Esto no autoriza su uso para mejorar el modelo.',
+                      _ => notice,
                     }
                   : notice,
               style: EunoraTypography.secondaryStyle,
@@ -80,7 +87,7 @@ class EunoraProfileConsentRow extends StatelessWidget {
               onPressed: () => Navigator.pop(c),
               child: const Text('Cerrar'),
             ),
-            if (stale)
+            if (stale || needsUsageRenewal)
               OutlinedButton(
                 key: Key('renew-consent-$type'),
                 onPressed: onChanged == null

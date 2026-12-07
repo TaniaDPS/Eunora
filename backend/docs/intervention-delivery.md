@@ -114,7 +114,7 @@ Se requiere estado pendiente o pospuesta cuyo plazo venció, sugerencias,
 desviación, estilo habilitado, ausencia de pausa/silencio y máximo configurado
 mayor que cero. `android` exige además `notifications_enabled`. Esa preferencia
 **no acredita** POST_NOTIFICATIONS, permiso de uso, canal ni servicio Android.
-El cupo 6/4/1 de generación sigue en métricas; no se vuelve a consumir al consultar.
+El cupo 4/2/1 de generación (BE-10) sigue en métricas; no se vuelve a consumir al consultar.
 
 Para general se conservan flag, consentimiento ampliado continuo, activación de
 intención principal, configuración, evidencia reciente, período actual y ausencia

@@ -9,17 +9,19 @@ import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
 from alembic import command
+from app.api.routes import focus as focus_routes
 from app.api.routes import interventions as intervention_routes
 from app.api.routes import preferences as preference_routes
 from app.core.config import settings
 from app.domain.enums import GuidingIntentionArea
 from app.models import AnonymousProfile, GuidingIntention, Intervention, InterventionPreference
-from app.services import metrics
+from app.services import focus, metrics
 from tests.integration.test_general_usage import contend
 from tests.integration.test_general_usage import general as general
 from tests.integration.test_legacy_category_migration import (
     migration_database as migration_database,
 )
+from tests.test_focus_contract import focus_payload
 from tests.test_general_usage import payload as base_payload
 
 pytestmark = pytest.mark.integration
@@ -38,7 +40,7 @@ async def rules(general, session_factory, monkeypatch):
         pref = await db.get(InterventionPreference, general.owner_id)
         pref.recreational_daily_limit_seconds = 300
         pref.general_rules_valid_from = general.begin - timedelta(minutes=1)
-        pref.max_per_24_hours = 6
+        pref.max_per_24_hours = 4
         await db.commit()
     general.clock = clock
     return general
@@ -51,6 +53,76 @@ async def count_alerts(session_factory, owner_id):
             .select_from(Intervention)
             .where(Intervention.profile_id == owner_id)
         )
+
+
+@pytest.mark.parametrize("area", ["social_media", "rest"])
+async def test_be2_and_be9_share_balanced_quota_in_both_directions(
+    client, rules, session_factory, monkeypatch, area
+):
+    for module in (focus, focus_routes):
+        monkeypatch.setattr(module, "datetime", rules.clock)
+    async with session_factory() as db:
+        guiding = await db.get(GuidingIntention, rules.guiding_id)
+        guiding.area = GuidingIntentionArea(area)
+        pref = await db.get(InterventionPreference, rules.owner_id)
+        pref.rest_start = (rules.begin - timedelta(hours=1)).time()
+        pref.rest_end = (rules.begin + timedelta(hours=2)).time()
+        pref.rest_minimum_usage_seconds = 300
+        await db.commit()
+    assert (
+        await client.patch(PREFERENCES, headers=rules.headers, json={"max_per_24_hours": 2})
+    ).status_code == 200
+
+    async def start_focus(minute):
+        rules.clock.now.return_value = rules.begin + timedelta(minutes=minute)
+        response = await client.post(
+            "/api/v1/focus-sessions", headers=rules.headers, json=focus_payload()
+        )
+        assert response.status_code == 201, response.text
+        return response.json()["id"]
+
+    async def focus_metric(focus_id, minute):
+        rules.clock.now.return_value = rules.begin + timedelta(minutes=minute + 5)
+        body = base_payload(
+            capture_context=None,
+            focus_session_id=focus_id,
+            window_start=(rules.begin + timedelta(minutes=minute)).isoformat(),
+            window_end=rules.clock.now.return_value.isoformat(),
+            observed_duration_seconds=300,
+            coverage_complete=True,
+        )
+        return await rules.post(body)
+
+    first_focus = await start_focus(0)
+    first = await focus_metric(first_focus, 0)
+    assert first.status_code == 201, first.text
+    assert first.json()["intervention"]["strategy_version"] == "rules-session-v1"
+    finished = await client.patch(
+        f"/api/v1/focus-sessions/{first_focus}/finish",
+        headers=rules.headers,
+        json={
+            "client_finish_id": str(uuid4()),
+            "outcome": "abandoned",
+            "ended_at": rules.clock.now.return_value.isoformat(),
+        },
+    )
+    assert finished.status_code == 200, finished.text
+    rules.clock.now.return_value = rules.begin + timedelta(minutes=10)
+    second = await rules.post(
+        base_payload(
+            window_start=(rules.begin + timedelta(minutes=5)).isoformat(),
+            window_end=rules.clock.now.return_value.isoformat(),
+            observed_duration_seconds=300,
+        )
+    )
+    assert second.status_code == 201, second.text
+    assert second.json()["intervention"]["strategy_version"] == "rules-general-v1"
+    next_focus = await start_focus(10)
+    third = await focus_metric(next_focus, 10)
+    assert third.status_code == 201, third.text
+    assert third.json()["metric"]["divergence_detected"] is True
+    assert third.json()["intervention"] is None
+    assert await count_alerts(session_factory, rules.owner_id) == 2
 
 
 async def test_three_concurrent_categories_reach_threshold_once(
@@ -234,7 +306,7 @@ def test_additive_preferences_migration_preserves_existing_values_and_roundtrips
                 )
             ),
         }
-        assert db.scalar(sa.text("SELECT version_num FROM alembic_version")) == "20261206_0027"
+        assert db.scalar(sa.text("SELECT version_num FROM alembic_version")) == "20261207_0030"
     for values in (
         {"recreational_daily_limit_seconds": 0},
         {"rest_start": "22:00:00"},
@@ -246,4 +318,4 @@ def test_additive_preferences_migration_preserves_existing_values_and_roundtrips
     with database.engine.connect() as db:
         assert dict(db.execute(sa.select(prefs)).mappings().one()) == before
     command.upgrade(database.config, "head")
-    assert settings.expected_db_revision == "20261206_0027"
+    assert settings.expected_db_revision == "20261207_0030"

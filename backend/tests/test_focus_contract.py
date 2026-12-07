@@ -272,16 +272,16 @@ async def test_paused_rest_and_boundary_metrics_abstain_and_delayed_pause_cannot
     h.store.commit()
     assert (await send_event(h, session, "pause", 10)).status_code == 201
     assert (await send_event(h, session, "resume", 15)).status_code == 201
-    assert (await send_event(h, session, "start_rest", 20)).status_code == 201
-    assert (await send_event(h, session, "end_rest", 25)).status_code == 201
-    h.clock.now.return_value = BASE + timedelta(minutes=30)
+    assert (await send_event(h, session, "start_rest", 21)).status_code == 201
+    assert (await send_event(h, session, "end_rest", 26)).status_code == 201
+    h.clock.now.return_value = BASE + timedelta(minutes=31)
     for begin, end, category, valid in [
-        (10, 15, "social", False),
         (9, 11, "entertainment", False),
-        (20, 25, "video", False),
+        (11, 14, "social", False),
         (14, 16, "communication", False),
-        (15, 20, "social", True),
-        (25, 30, "video", True),
+        (16, 21, "social", True),
+        (21, 26, "video", False),
+        (26, 31, "video", True),
     ]:
         metric = {
             "client_metric_id": str(uuid4()),
@@ -304,7 +304,7 @@ async def test_paused_rest_and_boundary_metrics_abstain_and_delayed_pause_cannot
             assert data["metric"]["detection_reason"] == "insufficient_context"
             assert data["intervention"] is None
     late = await send_event(
-        h, session, "pause", 30, occurred_at=(BASE + timedelta(minutes=29)).isoformat()
+        h, session, "pause", 31, occurred_at=(BASE + timedelta(minutes=30)).isoformat()
     )
     assert late.status_code == 409
     assert "metric window" in late.text

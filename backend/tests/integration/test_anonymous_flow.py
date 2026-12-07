@@ -403,7 +403,7 @@ async def test_resource_isolation_and_cascade_deletion(
     other_preferences = await client.get(
         "/api/v1/profiles/me/intervention-preferences", headers=other_headers
     )
-    assert other_preferences.json()["max_per_24_hours"] == 4
+    assert other_preferences.json()["max_per_24_hours"] == 2
     owner_summary = await client.get("/api/v1/summaries/weekly", headers=owner_headers)
     other_summary = await client.get("/api/v1/summaries/weekly", headers=other_headers)
     assert owner_summary.json()["observed_usage_seconds"] == 600

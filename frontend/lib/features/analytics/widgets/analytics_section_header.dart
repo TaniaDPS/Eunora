@@ -17,6 +17,7 @@ class EunoraAnalyticsSectionHeader extends StatelessWidget {
     required this.backIconAsset,
     required this.onBack,
     required this.onSelectTab,
+    this.trailing,
   });
 
   final String title;
@@ -27,6 +28,7 @@ class EunoraAnalyticsSectionHeader extends StatelessWidget {
   final String backIconAsset;
   final VoidCallback onBack;
   final ValueChanged<String> onSelectTab;
+  final Widget? trailing;
 
   static const _ink = Color(0xFF102A31);
   static const _muted = Color(0xFF667980);
@@ -107,6 +109,7 @@ class EunoraAnalyticsSectionHeader extends StatelessWidget {
                       ],
                     ),
                   ),
+                  ?trailing,
                 ],
               ),
             ),

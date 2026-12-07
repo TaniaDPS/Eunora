@@ -46,6 +46,10 @@ async def update_preferences(
     profile: CurrentProfile,
     db: DatabaseSession,
 ) -> InterventionPreference:
+    # Frequency-only PUTs must not clear pause, quiet hours or time zone. Full
+    # historical PUTs retain their original replacement semantics below.
+    if payload.model_fields_set == {"max_per_24_hours"}:
+        return await _save_preferences(payload.model_dump(exclude_unset=True), profile, db)
     # Legacy PUT replaces its original five fields; omitted additive fields survive.
     values = payload.model_dump()
     for field in (

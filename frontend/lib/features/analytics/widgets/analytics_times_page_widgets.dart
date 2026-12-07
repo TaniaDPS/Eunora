@@ -3,6 +3,7 @@ part of '../pages/analytics_times_page.dart';
 extension _AnalyticsTimesPageWidgets on _EunoraAnalyticsTimesPageState {
   Widget _content() => widget.historyRepository != null
       ? RealAnalyticsPanel(
+          key: _reportKey,
           repository: widget.historyRepository!,
           usageCapture: widget.usageCapture,
         )
@@ -10,16 +11,12 @@ extension _AnalyticsTimesPageWidgets on _EunoraAnalyticsTimesPageState {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _periods(),
-            const SizedBox(height: 14),
             _filter(),
+            const SizedBox(height: 8),
+            _periods(),
             const SizedBox(height: 11),
             if (_showWeeklyDemo) ...[
               _chartCard(),
-              const SizedBox(height: 12),
-              _banner(),
-              const SizedBox(height: 10),
-              _insights(),
               const SizedBox(height: 10),
               Text(
                 'Tiempo por categoría',
@@ -32,50 +29,10 @@ extension _AnalyticsTimesPageWidgets on _EunoraAnalyticsTimesPageState {
           ],
         );
 
-  Widget _periods() => ClipRRect(
-    borderRadius: BorderRadius.circular(16),
-    child: Row(
-      children: [
-        for (var i = 0; i < 4; i++)
-          Expanded(
-            child: Material(
-              color: _period == i
-                  ? const Color(0xFF317C78)
-                  : const Color(0xFFBFEDDD),
-              child: InkWell(
-                key: ValueKey('times_period_$i'),
-                onTap: () => _selectPeriod(i),
-                child: SizedBox(
-                  height: 46,
-                  child: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 3),
-                      child: Text(
-                        const [
-                          'Hoy',
-                          'Esta\nsemana',
-                          'Este\nmes',
-                          'Personalizar',
-                        ][i],
-                        maxLines: 2,
-                        textAlign: TextAlign.center,
-                        overflow: TextOverflow.ellipsis,
-                        style: _style(
-                          9.4,
-                          weight: FontWeight.w500,
-                          color: _period == i
-                              ? Colors.white
-                              : _EunoraAnalyticsTimesPageState._teal,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
-    ),
+  Widget _periods() => AnalyticsPeriodSelector(
+    selectedIndex: _period,
+    keyPrefix: 'times_period',
+    onSelect: _selectPeriod,
   );
 
   Widget _filter() => Container(
@@ -168,44 +125,63 @@ extension _AnalyticsTimesPageWidgets on _EunoraAnalyticsTimesPageState {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          'Pantalla recreativa vs. enfoque',
-          style: _style(13, weight: FontWeight.w600),
+        Center(
+          child: Text(
+            'Pantalla recreativa vs. enfoque',
+            textAlign: TextAlign.center,
+            style: _style(13, weight: FontWeight.w600),
+          ),
         ),
-        const SizedBox(height: 7),
-        Wrap(
-          spacing: 13,
-          runSpacing: 3,
+        Center(
+          child: Text(
+            'Semana de ejemplo',
+            style: _style(9, color: _EunoraAnalyticsTimesPageState._teal),
+          ),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(height: 110, child: _bars()),
+        const SizedBox(height: 8),
+        Row(
           children: [
-            _legend(
-              _EunoraAnalyticsTimesPageState._blue,
-              'Recreativo',
+            _demoMetric(
+              'Tiempo recreativo',
               '14h 20m',
+              _EunoraAnalyticsTimesPageState._blue,
             ),
-            _legend(_EunoraAnalyticsTimesPageState._focus, 'Enfoque', '6h 20m'),
+            const SizedBox(width: 8),
+            _demoMetric(
+              'Tiempo de enfoque',
+              '6h 20m',
+              _EunoraAnalyticsTimesPageState._focus,
+            ),
           ],
         ),
-        const SizedBox(height: 7),
-        SizedBox(height: 110, child: _bars()),
       ],
     ),
   );
 
-  Widget _legend(Color color, String label, String total) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      CircleAvatar(radius: 4, backgroundColor: color),
-      const SizedBox(width: 5),
-      Text(
-        label,
-        style: _style(9, color: _EunoraAnalyticsTimesPageState._secondary),
+  Widget _demoMetric(String label, String value, Color color) => Expanded(
+    child: Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        border: Border.all(color: _EunoraAnalyticsTimesPageState._border),
+        borderRadius: BorderRadius.circular(14),
       ),
-      const SizedBox(width: 4),
-      Text(
-        total,
-        style: _style(9, color: _EunoraAnalyticsTimesPageState._secondary),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(radius: 5, backgroundColor: color),
+              const SizedBox(width: 6),
+              Expanded(child: Text(label, style: _style(10))),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(value, style: _style(13, weight: FontWeight.w600)),
+        ],
       ),
-    ],
+    ),
   );
 
   Widget _bars() {
@@ -276,125 +252,6 @@ extension _AnalyticsTimesPageWidgets on _EunoraAnalyticsTimesPageState {
     decoration: BoxDecoration(
       color: color,
       borderRadius: BorderRadius.circular(5),
-    ),
-  );
-
-  Widget _banner() => ClipRRect(
-    borderRadius: BorderRadius.circular(10),
-    child: SizedBox(
-      height: 49,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Image.asset(
-            'assets/images/banners/Banner menta con hoja.png',
-            fit: BoxFit.cover,
-            errorBuilder: (_, _, _) =>
-                const ColoredBox(color: Color(0xFFDDF4EC)),
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(
-                'Pequeños cambios, grandes resultados.',
-                style: _style(11, color: const Color(0xFF0D4547)),
-              ),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-
-  Widget _insights() => Row(
-    children: [
-      _insight(
-        'subida',
-        const Color(0xFFD1F2E7),
-        _EunoraAnalyticsTimesPageState._teal,
-        'Más tiempo de enfoque',
-        '+40% esta semana',
-      ),
-      const SizedBox(width: 9),
-      _insight(
-        'bajada',
-        const Color(0xFFE1EEFF),
-        const Color(0xFF3478B3),
-        'Menos tiempo en redes',
-        '-35% esta semana',
-      ),
-      const SizedBox(width: 9),
-      _insight(
-        'equilibrio',
-        const Color(0xFFEFE6FF),
-        const Color(0xFF8B7ED8),
-        'Uso más equilibrado',
-        'Mejor distribución',
-      ),
-    ],
-  );
-
-  Widget _insight(
-    String iconType,
-    Color bg,
-    Color fg,
-    String title,
-    String subtitle,
-  ) => Expanded(
-    child: Container(
-      constraints: const BoxConstraints(minHeight: 115),
-      padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: _EunoraAnalyticsTimesPageState._border),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          CircleAvatar(
-            radius: 14,
-            backgroundColor: bg,
-            // Iconos oficiales: una flecha para subida/bajada y hojas
-            // para equilibrio. Conservamos los colores de cada indicador.
-            child: Transform.flip(
-              flipY: iconType == 'bajada',
-              child: Image.asset(
-                iconType == 'equilibrio'
-                    ? 'assets/icons/decorative/leaves.png'
-                    : 'assets/icons/actions/arrow.png',
-                width: 17,
-                height: 17,
-                fit: BoxFit.contain,
-                color: fg,
-                colorBlendMode: BlendMode.srcIn,
-                errorBuilder: (_, _, _) => Icon(
-                  iconType == 'equilibrio'
-                      ? Icons.spa_outlined
-                      : Icons.arrow_upward,
-                  size: 17,
-                  color: fg,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: _style(10),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          Text(
-            subtitle,
-            textAlign: TextAlign.center,
-            style: _style(8, color: _EunoraAnalyticsTimesPageState._secondary),
-            maxLines: 2,
-          ),
-        ],
-      ),
     ),
   );
 

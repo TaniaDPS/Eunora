@@ -92,7 +92,7 @@ Se respetan `suggestions_enabled`, `intention_deviation_enabled`, `support_style
 `paused_until`, silencio y máximo global. Para estas reglas, el interruptor de
 desviación veta el aviso por superar un límite/horario expresamente elegido.
 Los estilos brief/reflective/practical mantienen mensajes propios de recreación
-o descanso; `disabled` veta la generación. Las frecuencias siguen siendo **6, 4 y 1**
+o descanso; `disabled` veta la generación. BE-10 alinea las frecuencias a **4, 2 y 1**
 intervenciones por 24 horas. El cupo incluye estrategias anteriores y todos los
 estados; no se vuelve a descontar al leer una intervención ya generada.
 

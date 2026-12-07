@@ -2,9 +2,10 @@ from datetime import timedelta
 from uuid import UUID
 
 import pytest
+from sqlalchemy import select
 
 from app.domain.enums import FocusOutcome
-from app.models import FocusSession, Intention
+from app.models import FocusSession, Intention, UsageMetric
 from tests.integration.test_old_metrics import (
     authorization,
     metric_payload,
@@ -111,8 +112,6 @@ async def test_metric_requires_full_context_containment(
 async def test_duration_tolerance_never_persists_false_rule_intervention(
     client, session_factory, owned_context, context_kind
 ):
-    from app.models import UsageMetric
-
     h = owned_context
     payload = metric_payload(
         h.now,
@@ -122,6 +121,17 @@ async def test_duration_tolerance_never_persists_false_rule_intervention(
     created = await client.post(
         "/api/v1/usage-metrics", headers=authorization(h.token), json=payload
     )
+    if context_kind == "focus_session":
+        assert created.status_code == 409
+        async with session_factory() as db:
+            assert (
+                await db.scalar(
+                    select(UsageMetric.id).where(UsageMetric.profile_id == h.profile_id)
+                )
+                is None
+            )
+        return
+
     assert created.status_code == 201
     body = created.json()
     assert body["intervention"] is None

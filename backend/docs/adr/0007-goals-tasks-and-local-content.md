@@ -2,6 +2,9 @@
 
 Estado: aceptada para BE-S24. Fecha: 30 de octubre de 2026.
 
+BE-5 amplía el contrato para los títulos de objetivos y hábitos de cuentas
+registradas. [Contrato vigente y condiciones de habilitación](../be5-synced-titles.md).
+
 ## Contexto
 
 BE-S23 está fusionado por PR #28; base `59531a1546e787586760c3a586f82adb50aa9b11`.

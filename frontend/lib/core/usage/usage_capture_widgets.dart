@@ -180,14 +180,22 @@ class UsageCapturePanel extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(switch (state['state']) {
-                'capturing' => 'Captura activa durante el foco',
+                'capturing' =>
+                  state['capture_context'] == 'general_usage_v1'
+                      ? 'Captura cotidiana activa'
+                      : 'Captura activa durante el foco',
                 'starting' => 'Iniciando captura…',
-                'paused' => 'Captura pausada en este dispositivo',
+                'paused' =>
+                  'Registro detenido por una comprobación de privacidad',
                 'consent_required' => 'Falta consentimiento de procesamiento',
                 'session_required' =>
                   'Conecta tu sesión para habilitar la captura',
                 'no_active_focus' =>
-                  'Captura disponible durante un foco confirmado',
+                  state['general_authorized'] == true
+                      ? 'Uso cotidiano no disponible por ahora'
+                      : 'Captura disponible durante un foco confirmado',
+                'notification_required' =>
+                  'Permite las notificaciones para el aviso de uso cotidiano',
                 'unsupported' => 'La captura requiere Android',
                 'denied' => 'Falta acceso de uso de Android',
                 'locked' => 'Desbloquea el dispositivo después del reinicio',
@@ -206,7 +214,7 @@ class UsageCapturePanel extends StatelessWidget {
               }, key: const Key('usage-capture-state')),
               const SizedBox(height: 8),
               const Text(
-                'Durante un foco activo se guardan categorías, tiempos y aperturas en este dispositivo. La captura en segundo plano usa un aviso de Android. Fuera del foco no se monitoriza.',
+                'Se guardan categorías, tiempos y aperturas. Con autorización ampliada también se observa fuera de Enfoque. La captura en segundo plano usa un aviso de Android y puede tener interrupciones.',
               ),
               if (windows.isEmpty)
                 const Text('Aún no hay ventanas observadas.')
@@ -291,7 +299,8 @@ class UsageCapturePanel extends StatelessWidget {
                     'Se requiere consentimiento vigente para enviar.',
                   'permission_required' =>
                     'El envío espera el permiso de uso de Android.',
-                  'paused' => 'Envío pausado con la captura.',
+                  'paused' =>
+                    'Envío detenido por una comprobación de privacidad.',
                   'focus_pending' =>
                     'Sincroniza la sesión de foco antes de enviar.',
                   'session_required' =>
@@ -315,20 +324,6 @@ class UsageCapturePanel extends StatelessWidget {
                     key: const Key('usage-capture-refresh'),
                     onPressed: () => _act(context, controller.refresh),
                     child: const Text('Comprobar captura'),
-                  ),
-                  TextButton(
-                    key: const Key('usage-capture-pause'),
-                    onPressed: () => _act(
-                      context,
-                      state['paused'] == true
-                          ? controller.resume
-                          : controller.pause,
-                    ),
-                    child: Text(
-                      state['paused'] == true
-                          ? 'Reanudar captura'
-                          : 'Pausar captura',
-                    ),
                   ),
                 ],
               ),

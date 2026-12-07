@@ -310,6 +310,10 @@ void main() {
             .read('reminders', 'settings'))['lead_minutes'],
         30,
       );
+      await tap(tester, find.text('Frecuente'));
+      expect(server.preferences['max_per_24_hours'], 4);
+      await tap(tester, find.text('Equilibrada'));
+      expect(server.preferences['max_per_24_hours'], 2);
       await tap(tester, find.text('Suave'));
       expect(server.preferences['max_per_24_hours'], 1);
       await tester.ensureVisible(find.byType(Switch).first);
@@ -322,6 +326,36 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.widget<Switch>(find.byType(Switch).first).value, isFalse);
       expect(find.text('30 minutos antes'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'BE9 edits the recreational reference without changing other preferences',
+    (tester) async {
+      final server = SettingsServer();
+      server.preferences['general_usage_capture'] = {
+        'supported': true,
+        'enabled': true,
+      };
+      server.intention = {
+        'area': 'social_media',
+        'statement_key': 'eunora.social_media.mindful_use.v1',
+      };
+      await server.api.sessions.connect();
+      await open(
+        tester,
+        EunoraInterventionsPage(settings: server.settings),
+        width: 320,
+      );
+      await tap(tester, find.text('Editar'));
+      expect(find.text('Límite recreativo'), findsWidgets);
+      await tester.enterText(find.byType(TextFormField), '45');
+      await tester.pump();
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+      expect(server.writes.single, {'recreational_daily_limit_seconds': 2700});
+      expect(server.preferences['max_per_24_hours'], 2);
       expect(tester.takeException(), isNull);
     },
   );
@@ -351,7 +385,7 @@ void main() {
       expect(server.preferences['intention_deviation_enabled'], isTrue);
       expect(server.preferences['support_style'], 'brief');
       await tap(tester, find.text('Más frecuente'));
-      expect(server.preferences['max_per_24_hours'], 6);
+      expect(server.preferences['max_per_24_hours'], 4);
       await tap(tester, find.text('Más tranquila'));
       expect(server.preferences['max_per_24_hours'], 1);
       await tap(tester, find.text('Ver mis intervenciones'));

@@ -2,7 +2,7 @@ from datetime import date
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy import select
 
 from app.api.dependencies import CurrentProfile, DatabaseSession
@@ -24,6 +24,7 @@ from app.services import habits
 
 router = APIRouter(dependencies=[Depends(require_unchanged)], prefix="/habits", tags=["habits"])
 WRITE_ERRORS = error_responses(401, 404, 409, 422, 429, 503)
+TITLE_WRITE_ERRORS = {**WRITE_ERRORS, **error_responses(403)}
 
 
 @router.post(
@@ -33,7 +34,7 @@ WRITE_ERRORS = error_responses(401, 404, 409, 422, 429, 503)
     dependencies=[profile_limit("habit-write", 120)],
     responses={
         200: {"model": HabitRead, "description": "Identical creation replay"},
-        **WRITE_ERRORS,
+        **TITLE_WRITE_ERRORS,
     },
 )
 async def create(
@@ -82,12 +83,18 @@ async def get_habit(habit_id: UUID, profile: CurrentProfile, db: DatabaseSession
     "/{habit_id}",
     response_model=HabitRead,
     dependencies=[profile_limit("habit-write", 120)],
-    responses=WRITE_ERRORS,
+    responses=TITLE_WRITE_ERRORS,
 )
 async def patch_habit(
-    habit_id: UUID, payload: HabitPatch, profile: CurrentProfile, db: DatabaseSession
+    habit_id: UUID,
+    payload: HabitPatch,
+    profile: CurrentProfile,
+    db: DatabaseSession,
+    request: Request,
 ) -> Habit:
-    return await habits.update_habit(db, profile.id, habit_id, payload)
+    return await habits.update_habit(
+        db, profile.id, habit_id, payload, has_if_match="if-match" in request.headers
+    )
 
 
 @router.delete(

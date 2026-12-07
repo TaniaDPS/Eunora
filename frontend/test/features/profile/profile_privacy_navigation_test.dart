@@ -314,14 +314,46 @@ void main() {
     );
     expect(
       tester
-          .widget<FilledButton>(
-            find.widgetWithText(FilledButton, 'Pausar captura'),
-          )
+          .widget<FilledButton>(find.byKey(const Key('profile-capture-toggle')))
           .onPressed,
       isNull,
     );
+    expect(find.text('Reanudar captura'), findsNothing);
     expect(server.writes, isEmpty);
   });
+
+  testWidgets(
+    'profile pause and resume use the current consent without writing it again',
+    (tester) async {
+      final server = SettingsServer();
+      server.consent['usage_metrics_processing'] = true;
+      await server.settings.consents();
+      final native = UsagePlatform();
+      final capture = captureFor(server, native);
+      addTearDown(capture.dispose);
+      final h = Harness((_) async => http.Response('{}', 500));
+      await open(
+        tester,
+        EunoraProfileDataPage(
+          privacy: h.privacy,
+          usageCapture: capture,
+          section: ProfileDataSection.pause,
+        ),
+      );
+      await tap(tester, 'Pausar captura');
+      expect(native.paused, isTrue);
+      expect(native.running, isFalse);
+      expect(find.text('Captura pausada'), findsOneWidget);
+      await capture.refresh();
+      await tester.pumpAndSettle();
+      expect(native.paused, isTrue);
+      await tap(tester, 'Reanudar captura');
+      expect(native.paused, isFalse);
+      expect(find.text('Pausar captura'), findsOneWidget);
+      expect(server.writes, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('pause distinguishes failed verification from missing consent', (
     tester,

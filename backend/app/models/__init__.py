@@ -1,3 +1,4 @@
+from app.models.acceptance_shadow import AcceptanceShadow
 from app.models.accounts import Account, AccountVerificationCode
 from app.models.agenda import AgendaItem
 from app.models.agenda_planning import AgendaReplanApplication
@@ -25,6 +26,7 @@ from app.models.progress_events import ProgressEvent
 from app.models.wellbeing import WellbeingCheckIn
 
 __all__ = [
+    "AcceptanceShadow",
     "Account",
     "AccountVerificationCode",
     "MessageCreationReceipt",

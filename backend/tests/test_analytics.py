@@ -156,3 +156,19 @@ def test_usage_comparison_requires_complete_comparable_coverage():
         render(data, profile, start.date(), start.date(), ZoneInfo("UTC"), end).usage_change_percent
         is None
     )
+
+
+def test_ana02_controlled_usage_categories_and_replay():
+    """Three synthetic category aggregates, no physical Android data."""
+    start = datetime(2026, 12, 6, 15, tzinfo=UTC)
+    end = start + timedelta(minutes=5)
+    data = empty()
+    social = metric(start, end, 120, "social")
+    data.usage = usage_windows(
+        [social, metric(start, end, 60, "video"), metric(start, end, 90, "study"), social]
+    )
+    result = bucket(data, start, end, "controlled")
+    assert result.usage_seconds == 270
+    assert result.usage_by_category == {"social": 120, "video": 60, "study": 90}
+    assert result.usage_windows == 1
+    assert bucket(data, end, end + timedelta(minutes=5), "empty").usage_seconds is None

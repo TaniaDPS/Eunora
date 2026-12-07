@@ -188,6 +188,44 @@ void main() {
   );
 
   testWidgets(
+    'current daily-use consent never asks to accept the notice again',
+    (tester) async {
+      var changes = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: EunoraProfileConsentRow(
+              state: const {
+                'consent_type': 'usage_metrics_processing',
+                'is_active': true,
+                'is_current': true,
+                'notice_version': ApiSettings.generalUsageNoticeVersion,
+                'last_action': 'granted',
+                'occurred_at': '2026-01-01T00:00:00Z',
+              },
+              value: true,
+              onChanged: (_) => changes++,
+            ),
+          ),
+        ),
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('consent-usage_metrics_processing')),
+          matching: find.byType(IconButton),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('renew-consent-usage_metrics_processing')),
+        findsNothing,
+      );
+      expect(changes, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'obsolete consent is explicitly reviewed and renewed through the designed card',
     (tester) async {
       compact(tester);

@@ -25,6 +25,7 @@ class UsagePlatform extends AndroidUsageCapture {
   String permission = 'granted';
   String? owner;
   bool paused = false;
+  bool revocationGuard = false;
   int pauseVersion = 0;
   bool running = false;
   bool serviceAlive = false;
@@ -50,6 +51,7 @@ class UsagePlatform extends AndroidUsageCapture {
       final value = arguments!['paused'] as bool;
       if (value || arguments['expected_pause_version'] == pauseVersion) {
         paused = value;
+        revocationGuard = value;
         pauseVersion++;
       }
       if (paused) {
@@ -62,11 +64,21 @@ class UsagePlatform extends AndroidUsageCapture {
       if (owner != arguments!['owner']) {
         owner = arguments['owner'] as String;
         paused = false;
+        revocationGuard = false;
         pauseVersion = 0;
+      }
+      if (arguments['general_usage'] == true &&
+          arguments['allowed'] == true &&
+          permission == 'granted' &&
+          paused &&
+          !revocationGuard) {
+        paused = false;
+        pauseVersion++;
       }
       final ready =
           arguments['allowed'] == true &&
-          arguments['focus_id'] != null &&
+          (arguments['focus_id'] != null ||
+              arguments['general_usage'] == true) &&
           permission == 'granted' &&
           !paused;
       running = ready && (serviceAlive || arguments['foreground'] == true);
@@ -77,16 +89,21 @@ class UsagePlatform extends AndroidUsageCapture {
           ? 'consent_required'
           : permission != 'granted'
           ? 'denied'
-          : arguments['focus_id'] == null
+          : arguments['focus_id'] == null && arguments['general_usage'] != true
           ? 'no_active_focus'
           : running
           ? 'capturing'
           : 'waiting_foreground';
     }
+    final policy = lastPolicy;
+    final captureContext = !running
+        ? null
+        : (policy?['focus_id'] != null ? 'focus_work_v1' : 'general_usage_v1');
     return {
       'permission': permission,
       'state': state,
       'running': running,
+      'capture_context': captureContext,
       'paused': paused,
       'pause_version': pauseVersion,
       'windows': [],
@@ -100,6 +117,10 @@ class CaptureSettings extends ApiSettings {
   bool granted = true;
   bool current = true;
   bool training = false;
+  bool general = false;
+  bool generalEnabled = false;
+  @override
+  Future<bool> generalUsageAvailable() async => generalEnabled;
   bool offline = false;
   Completer<List<Json>>? waitForConsent;
   @override
@@ -111,6 +132,9 @@ class CaptureSettings extends ApiSettings {
         'consent_type': 'usage_metrics_processing',
         'is_active': granted,
         'is_current': current,
+        if (general) 'notice_version': ApiSettings.generalUsageNoticeVersion,
+        if (general) 'last_action': 'granted',
+        if (general) 'occurred_at': '2026-01-01T00:00:00Z',
       },
       {'consent_type': 'model_training', 'is_active': training},
     ];
@@ -133,6 +157,68 @@ class DeferredFocusServer extends FocusServer {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test(
+    'daily capture needs both confirmed expanded consent and server flag',
+    () async {
+      final h = FocusHarness(FocusServer());
+      await h.api.sessions.connect();
+      final settings = CaptureSettings(h.api);
+      final native = UsagePlatform();
+      final capture = UsageCaptureController(
+        settings: settings,
+        focus: h.sessions,
+        platform: native,
+      );
+      addTearDown(capture.dispose);
+      await capture.refresh();
+      expect(native.lastPolicy?['general_usage'], isNull);
+      settings.generalEnabled = true;
+      await capture.refresh();
+      expect(native.lastPolicy?['general_usage'], isNull);
+      settings.general = true;
+      await capture.refresh();
+      expect(native.lastPolicy?['general_usage'], isTrue);
+      expect(native.running, isTrue);
+      expect(native.lastPolicy?['focus_id'], isNull);
+      settings.generalEnabled = false;
+      await capture.refresh();
+      expect(native.lastPolicy?['general_usage'], isNull);
+      expect(native.running, isFalse);
+    },
+  );
+
+  test('daily capture recovers a legacy pause without granting consent again', () async {
+    final h = FocusHarness(FocusServer());
+    await h.api.sessions.connect();
+    final settings = CaptureSettings(h.api)
+      ..general = true
+      ..generalEnabled = true;
+    final native = UsagePlatform();
+    final capture = UsageCaptureController(
+      settings: settings,
+      focus: h.sessions,
+      platform: native,
+    );
+    addTearDown(capture.dispose);
+    await capture.refresh();
+    native.paused = true;
+    native.running = false;
+    native.serviceAlive = false;
+    await capture.refresh();
+    expect(native.paused, isFalse);
+    expect(native.running, isTrue);
+    // A deliberate pause in the current build survives repeated confirmations.
+    await capture.pause();
+    await capture.refresh();
+    await capture.refreshForAnalytics();
+    expect(native.paused, isTrue);
+    expect(native.running, isFalse);
+    await capture.resume();
+    expect(native.paused, isFalse);
+    expect(native.running, isTrue);
+    expect(settings.granted, isTrue);
+  });
 
   test('native confirmation channel invokes and detaches the existing controller callback', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
@@ -364,7 +450,7 @@ void main() {
   );
 
   test(
-    'a newer notification stop cannot be undone by an in-flight resume',
+    'a newer revocation guard cannot be undone by an in-flight grant',
     () async {
       final (_, settings, platform, controller) = await setup();
       await controller.refresh();
@@ -399,6 +485,37 @@ void main() {
       controller.foreground = false;
       await controller.refresh();
       expect(platform.running, isTrue);
+    },
+  );
+
+  test(
+    'idle focus reconciliation preserves authorized daily capture',
+    () async {
+      final (h, settings, platform, controller) = await setup(start: false);
+      settings.general = true;
+      settings.generalEnabled = true;
+      controller.attach();
+      await controller.refresh();
+      expect(platform.running, isTrue);
+      controller.lifecycle(false);
+      platform.calls.clear();
+
+      // Home performs this read when the user returns from another app.
+      await h.sessions.restore();
+      await controller.refresh();
+      expect(platform.running, isTrue);
+      expect(platform.calls.where((call) => call['method'] == 'stop'), isEmpty);
+
+      // An actual focus write must still close the daily partition.
+      controller.lifecycle(true);
+      platform.calls.clear();
+      await h.sessions.start(focusPlan());
+      await controller.refresh();
+      expect(
+        platform.calls.where((call) => call['method'] == 'stop'),
+        isNotEmpty,
+      );
+      expect(platform.lastPolicy?['focus_id'], sessionId);
     },
   );
 

@@ -12,6 +12,8 @@ class UsageWindowStore(context: Context, name: String = "eunora_usage_v1") {
         private set
     var paused: Boolean = prefs.getBoolean("paused", false)
         private set
+    // Old versions used a manual pause; new pauses are only a revocation guard.
+    private var revocationGuard = prefs.getBoolean("revocation_guard", false)
     var dropped = prefs.getInt("dropped", 0)
         private set
     var pauseVersion = prefs.getLong("pause_version", 0)
@@ -24,6 +26,7 @@ class UsageWindowStore(context: Context, name: String = "eunora_usage_v1") {
     private fun persist() {
         check(healthy) { "Unavailable aggregate storage" }
         check(prefs.edit().putString("owner", owner).putBoolean("paused", paused)
+            .putBoolean("revocation_guard", revocationGuard)
             .putInt("dropped", dropped).putLong("pause_version", pauseVersion).putString("windows", rows.toString()).commit()) {
             "Could not persist usage aggregates"
         }
@@ -34,12 +37,23 @@ class UsageWindowStore(context: Context, name: String = "eunora_usage_v1") {
         owner = profile
         rows = JSONArray()
         paused = false
+        revocationGuard = false
         dropped = 0
         pauseVersion = 0
         persist()
     }
 
-    fun setPaused(value: Boolean) { paused = value; pauseVersion++; persist() }
+    // Internal privacy guard: set before sending an explicit revocation.
+    fun setPaused(value: Boolean) {
+        paused = value; revocationGuard = value; pauseVersion++; persist()
+    }
+
+    /** Called only after a fresh, eligible daily-use policy was confirmed. */
+    fun recoverLegacyPause() {
+        if (paused && !revocationGuard) {
+            paused = false; pauseVersion++; persist()
+        }
+    }
 
     fun forget(profile: String) {
         if (owner != profile) return
@@ -47,6 +61,7 @@ class UsageWindowStore(context: Context, name: String = "eunora_usage_v1") {
         owner = ""
         rows = JSONArray()
         paused = true
+        revocationGuard = true
         dropped = 0
         pauseVersion = 0
         healthy = true
@@ -69,6 +84,7 @@ class UsageWindowStore(context: Context, name: String = "eunora_usage_v1") {
             .put("window_start_ms", window.start).put("window_end_ms", window.end)
             .put("focus_session_id", window.focusId ?: JSONObject.NULL)
             .put("context_known", window.contextKnown)
+            .put("capture_context", window.captureContext ?: JSONObject.NULL)
             .put("category_taxonomy_version", USAGE_TAXONOMY).put("mapping_version", USAGE_MAPPING)
             .put("categories", categoryRows).put("unobserved_ms", window.unobserved)
             .put("idle_ms", window.idle).put("excluded_ms", window.excluded))
@@ -83,6 +99,7 @@ class UsageWindowStore(context: Context, name: String = "eunora_usage_v1") {
             val row = rows.getJSONObject(i)
             if (row.getLong("window_end_ms") > boundary) {
                 row.put("focus_session_id", JSONObject.NULL).put("context_known", false)
+                if (row.optString("capture_context") == "general_usage_v1") row.put("capture_context", "invalid_general")
             }
         }
         persist()

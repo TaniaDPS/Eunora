@@ -2,7 +2,10 @@
 
 BE-9 añade `rules-general-v1`: sus decisiones acumuladas se excluyen explícitamente
 como `accumulated_evidence_unavailable`. No amplía el contrato de features,
-contextos, entrenamiento ni carga operativa. Véase [motor general](general-usage-rules.md).
+contextos, entrenamiento ni carga operativa del contrato v1. Véase [motor general](general-usage-rules.md).
+
+BE-7 incorpora el contrato v2 para las nuevas decisiones acumuladas de foco y
+uso general. [Modo sombra BE-7](be7-ml-shadow-mode.md)
 
 ## Diagnóstico e inspección
 

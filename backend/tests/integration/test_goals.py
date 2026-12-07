@@ -24,7 +24,7 @@ from tests.test_habits import habit_payload
 pytestmark = pytest.mark.integration
 PATH = "/api/v1/goals"
 OLD_HEAD = "20261029_0009"
-HEAD = "20261206_0027"
+HEAD = "20261207_0030"
 
 
 async def new_goal(client, token, **changes):
@@ -294,6 +294,8 @@ def previous_snapshot(engine, tables):
                 columns.append(sa.null().label("display_name"))
             if name == "accounts" and "google_sub" not in table.c:
                 columns.append(sa.null().label("google_sub"))
+            if name == "habits" and "title" not in table.c:
+                columns.append(sa.null().label("title"))
             data[name] = sorted(repr(tuple(row)) for row in db.execute(sa.select(*columns)))
     return data
 
@@ -335,7 +337,7 @@ def test_upgrade_0009_preserves_all_prior_data_habit_fingerprint_and_downgrade(m
     body = habit_payload()
     canonical = json.dumps(
         HabitCreate.model_validate(body).model_dump(
-            mode="json", exclude={"client_habit_id", "goal_id"}
+            mode="json", exclude={"client_habit_id", "goal_id", "title"}
         ),
         sort_keys=True,
         separators=(",", ":"),

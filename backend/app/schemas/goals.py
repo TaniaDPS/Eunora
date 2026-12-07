@@ -8,27 +8,34 @@ from pydantic.json_schema import SkipJsonSchema
 from app.domain.habits import HabitLabelKind
 from app.schemas.local_labels import LabelKey, LocalLabelConfig
 from app.schemas.mvp import ApiSchema
+from app.schemas.synced_titles import SyncedTitle, TitlePatch
 
 type TaskPosition = Annotated[int, Field(strict=True, ge=0, le=2_147_483_647)]
 
 
 class GoalCreate(LocalLabelConfig):
     client_goal_id: UUID
+    title: SyncedTitle | None = None
 
 
 class GoalConfig(LocalLabelConfig):
     is_completed: StrictBool = False
 
 
-class GoalPatch(ApiSchema):
+class GoalLabelPatch(ApiSchema):
     label_kind: HabitLabelKind | SkipJsonSchema[None] = None
     label_key: LabelKey | None = None
     is_completed: StrictBool | SkipJsonSchema[None] = None
 
 
+class GoalPatch(GoalLabelPatch, TitlePatch):
+    pass
+
+
 class GoalRead(LocalLabelConfig):
     id: UUID = Field(json_schema_extra={"readOnly": True})
     client_goal_id: UUID
+    title: SyncedTitle | None = None
     completed_at: datetime | None = Field(json_schema_extra={"readOnly": True})
     archived_at: datetime | None = Field(json_schema_extra={"readOnly": True})
     created_at: datetime = Field(json_schema_extra={"readOnly": True})
@@ -50,7 +57,7 @@ class TaskUpdateConfig(TaskConfig):
     is_completed: StrictBool = False
 
 
-class TaskPatch(GoalPatch):
+class TaskPatch(GoalLabelPatch):
     position: TaskPosition | SkipJsonSchema[None] = None
 
 

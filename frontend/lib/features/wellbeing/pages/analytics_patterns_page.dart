@@ -275,7 +275,7 @@ class _EunoraAnalyticsPatternsPageState
             ),
             child: Text(
               _allPatterns.isEmpty
-                  ? 'Aún no hay patrones identificados con tus registros.'
+                  ? 'Aún no hay registros suficientes para identificar patrones.'
                   : 'No hay patrones disponibles en esta categoría.',
               textAlign: TextAlign.center,
               style: _style(11, color: _muted),

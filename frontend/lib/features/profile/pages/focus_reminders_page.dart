@@ -88,8 +88,8 @@ class _EunoraFocusRemindersPageState extends State<EunoraFocusRemindersPage>
         _limit = preferences['max_per_24_hours'] as int;
         frequency = switch (preferences['max_per_24_hours']) {
           1 => 'Suave',
-          4 => 'Equilibrada',
-          6 => 'Frecuente',
+          2 => 'Equilibrada',
+          4 => 'Frecuente',
           _ => '',
         };
       });
@@ -231,8 +231,8 @@ class _EunoraFocusRemindersPageState extends State<EunoraFocusRemindersPage>
         await widget.settings!.updatePreferences({
           'max_per_24_hours': {
             'Suave': 1,
-            'Equilibrada': 4,
-            'Frecuente': 6,
+            'Equilibrada': 2,
+            'Frecuente': 4,
           }[value],
         });
         await widget.reminders?.refresh();

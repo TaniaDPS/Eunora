@@ -1,6 +1,7 @@
 import re
 from functools import lru_cache
 from ipaddress import ip_address, ip_network
+from pathlib import Path
 from typing import Literal, Self
 
 from pydantic import AwareDatetime, Field, HttpUrl, SecretStr, model_validator
@@ -50,7 +51,7 @@ class Settings(BaseSettings):
     database_port: int = Field(default=5432, ge=1, le=65_535)
     db_echo: bool = False
     db_sslmode: Literal["disable", "verify-full"] = "disable"
-    expected_db_revision: str = "20261206_0027"
+    expected_db_revision: str = "20261207_0030"
 
     google_client_id: str = ""
     email_auth_enabled: bool = False
@@ -89,6 +90,9 @@ class Settings(BaseSettings):
         default="usage-general-v1", min_length=1, max_length=30
     )
     general_usage_capture_enabled: bool = False
+    ml_shadow_enabled: bool = False
+    ml_shadow_model_dir: Path | None = None
+    ml_shadow_release_sha256: str | None = None
     model_training_notice_version: str = Field(default="consent-v1", min_length=1, max_length=30)
     wellbeing_notice_version: str = Field(default="wellbeing-v2", min_length=1, max_length=30)
     metric_max_clock_skew_seconds: int = Field(default=300, ge=0, le=3_600)

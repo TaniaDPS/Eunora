@@ -6,6 +6,8 @@ import '../../../core/theme/eunora_typography.dart';
 import '../domain/analytics_report.dart';
 import '../../../core/usage/usage_capture_controller.dart';
 import '../widgets/real_analytics_panel.dart';
+import '../widgets/analytics_period_selector.dart';
+import '../widgets/analytics_capture_help.dart';
 
 import '../../../shared/widgets/eunora_bottom_nav.dart';
 import '../widgets/analytics_section_header.dart';
@@ -53,6 +55,8 @@ class _EunoraAnalyticsTimesPageState extends State<EunoraAnalyticsTimesPage> {
   static const _border = Color(0xFFD7E4E0);
   static const _blue = Color(0xFF87B8FF);
   static const _focus = Color(0xFF55B9A6);
+
+  final _reportKey = GlobalKey<RealAnalyticsPanelState>();
 
   int _period = 1; // Figma comienza en «Esta semana».
   bool _excludeProductive = true;
@@ -122,6 +126,40 @@ class _EunoraAnalyticsTimesPageState extends State<EunoraAnalyticsTimesPage> {
 
   bool get _showWeeklyDemo => widget.isDemo && _period == 1;
 
+  Future<void> _refreshTimes() async {
+    await _reportKey.currentState?.refresh();
+  }
+
+  Widget _scrollContent() {
+    final real = widget.historyRepository != null;
+    final scroll = SingleChildScrollView(
+      key: const ValueKey('times_scroll'),
+      physics: real
+          ? const AlwaysScrollableScrollPhysics(parent: ClampingScrollPhysics())
+          : const ClampingScrollPhysics(),
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            child: _content(),
+          ),
+        ),
+      ),
+    );
+    if (!real) return scroll;
+    // Same pull-to-refresh pattern, colors and accessibility label as Perfil.
+    return RefreshIndicator(
+      key: const ValueKey('times_pull_to_refresh'),
+      onRefresh: _refreshTimes,
+      color: EunoraTokens.brandTeal,
+      backgroundColor: EunoraTokens.surface,
+      semanticsLabel: 'Actualizar',
+      child: scroll,
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: const Color(0xFFF7FAF9),
@@ -174,6 +212,26 @@ class _EunoraAnalyticsTimesPageState extends State<EunoraAnalyticsTimesPage> {
                       title: 'Tiempo y enfoque',
                       subtitle: 'Mira qué tiempo te ayuda a avanzar.',
                       selectedTab: 'Tiempos',
+                      trailing: SizedBox(
+                        width: 44,
+                        height: 44,
+                        child: IconButton(
+                          key: const ValueKey('times_capture_help'),
+                          tooltip: '¿Cómo se observan estos tiempos?',
+                          onPressed: () => showAnalyticsCaptureHelp(
+                            context,
+                            widget.usageCapture,
+                            isDemo:
+                                widget.isDemo &&
+                                widget.historyRepository == null,
+                            canRefresh: widget.historyRepository != null,
+                          ),
+                          icon: const Icon(
+                            Icons.help_outline_rounded,
+                            color: _teal,
+                          ),
+                        ),
+                      ),
                       keyPrefix: 'times_tab',
                       backKey: const ValueKey('times_back'),
                       backIconAsset: 'assets/icons/actions/back.png',
@@ -230,22 +288,7 @@ class _EunoraAnalyticsTimesPageState extends State<EunoraAnalyticsTimesPage> {
                       },
                     ),
 
-                    Expanded(
-                      child: SingleChildScrollView(
-                        key: const ValueKey('times_scroll'),
-                        physics: const ClampingScrollPhysics(),
-                        child: Align(
-                          alignment: Alignment.topCenter,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 440),
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                              child: _content(),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+                    Expanded(child: _scrollContent()),
                   ],
                 ),
               ),

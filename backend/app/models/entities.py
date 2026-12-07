@@ -37,6 +37,7 @@ from app.domain.enums import (
     InterventionStatus,
     SuggestionFrequency,
 )
+from app.domain.intervention_frequency import DEFAULT_INTERVENTION_LIMIT
 
 if TYPE_CHECKING:
     from app.models.goals import Goal
@@ -417,7 +418,10 @@ class UsageMetric(Base):
 
 class Intervention(Base):
     __tablename__ = "interventions"
-    __table_args__ = (Index("ix_interventions_profile_generated_at", "profile_id", "generated_at"),)
+    __table_args__ = (
+        Index("ix_interventions_profile_generated_at", "profile_id", "generated_at"),
+        UniqueConstraint("id", "profile_id", name="uq_intervention_id_profile"),
+    )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     profile_id: Mapped[UUID] = mapped_column(
@@ -544,7 +548,9 @@ class InterventionPreference(Base):
     quiet_start: Mapped[time | None] = mapped_column(Time(timezone=False))
     quiet_end: Mapped[time | None] = mapped_column(Time(timezone=False))
     time_zone: Mapped[str] = mapped_column(String(64), default="UTC", nullable=False)
-    max_per_24_hours: Mapped[int] = mapped_column(Integer, default=4, nullable=False)
+    max_per_24_hours: Mapped[int] = mapped_column(
+        Integer, default=DEFAULT_INTERVENTION_LIMIT, nullable=False
+    )
     suggestions_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     intention_deviation_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     support_style: Mapped[str] = mapped_column(String(20), default="brief", nullable=False)

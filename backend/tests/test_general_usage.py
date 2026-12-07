@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -362,3 +363,44 @@ def test_general_context_cannot_expand_be6_snapshot_contract():
     snapshot = features.to_dict()
     snapshot["context_type"] = "general_usage_v1"
     assert isinstance(validate_feature_snapshot(snapshot), ExcludedSample)
+
+
+async def test_ana02_controlled_general_usage_reaches_analytics(h):
+    """Synthetic aggregates exercise HTTP, persistence, report and owner isolation.
+
+    This does not validate Android's physical capture; the fixture uses SQLite
+    in memory and no real profile or training data is modified.
+    """
+    zone = ZoneInfo("America/Santiago")
+    params = {
+        "time_zone": zone.key,
+        "start_date": (NOW - timedelta(hours=1)).astimezone(zone).date().isoformat(),
+        "end_date": NOW.astimezone(zone).date().isoformat(),
+    }
+    report_path = "/api/v1/analytics/report"
+    before = await h.client.get(report_path, headers=h.owner.headers, params=params)
+    assert before.status_code == 200, before.text
+    other = h.owners[1]
+    other_before = await h.client.get(report_path, headers=other.headers, params=params)
+    assert other_before.status_code == 200, other_before.text
+    for category, seconds in [("social", 120), ("video", 60), ("study", 90)]:
+        response = await submit(
+            h, payload(observed_category=category, observed_duration_seconds=seconds)
+        )
+        assert response.status_code == 201, response.text
+        assert response.json()["metric"]["observed_duration_seconds"] == seconds
+    after = await h.client.get(report_path, headers=h.owner.headers, params=params)
+    assert after.status_code == 200, after.text
+    baseline = before.json()["period"]
+    result = after.json()["period"]
+    assert result["usage_seconds"] == (baseline["usage_seconds"] or 0) + 270
+    for category, seconds in [("social", 120), ("video", 60), ("study", 90)]:
+        assert result["usage_by_category"][category] == (
+            baseline["usage_by_category"].get(category, 0) + seconds
+        )
+    other_after = await h.client.get(report_path, headers=other.headers, params=params)
+    assert other_after.status_code == 200, other_after.text
+    assert (
+        other_after.json()["period"]["usage_seconds"]
+        == (other_before.json()["period"]["usage_seconds"])
+    )

@@ -26,6 +26,46 @@ import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class UsageCaptureAndroidTest {
+    @Test fun generalWindowKeepsExplicitContextWithoutFocusId() {
+        val store = UsageWindowStore(context, "be8-general-window-test")
+        store.forget(owner)
+        store.bind(owner)
+        val end = System.currentTimeMillis()
+        store.append(UsageWindow(end - 60_000L, end, null,
+            mapOf("social" to CategoryUsage(20_000L, 1)), 0L, 0L, 40_000L,
+            captureContext = "general_usage_v1"), end)
+        val windows = store.snapshot(owner, end)["windows"] as List<*>
+        val row = windows.single() as Map<*, *>
+        assertEquals("general_usage_v1", row["capture_context"])
+        assertNull(row["focus_session_id"])
+        store.invalidateContextAfter(end - 1L)
+        val invalid = (store.snapshot(owner, end)["windows"] as List<*>).single() as Map<*, *>
+        assertEquals("invalid_general", invalid["capture_context"])
+        store.forget(owner)
+    }
+
+    @Test fun legacyManualPauseRecoversButRevocationGuardSurvivesRestart() {
+        val name = "usage-pause-migration-test"
+        val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+        assertTrue(prefs.edit().clear().putString("owner", owner)
+            .putBoolean("paused", true).putLong("pause_version", 3L).commit())
+        val legacy = UsageWindowStore(context, name)
+        assertTrue(legacy.paused)
+        legacy.recoverLegacyPause()
+        assertFalse(legacy.paused)
+        assertEquals(4L, legacy.pauseVersion)
+        val restored = UsageWindowStore(context, name)
+        assertFalse(restored.paused)
+        restored.setPaused(true)
+        val guarded = UsageWindowStore(context, name)
+        guarded.recoverLegacyPause()
+        assertTrue(guarded.paused)
+        assertEquals(5L, guarded.pauseVersion)
+        guarded.setPaused(false)
+        assertFalse(UsageWindowStore(context, name).paused)
+        guarded.forget(owner)
+    }
+
     @Test fun deletedOwnerForgetsPrivateUsageAndAutomaticBackupIsDisabled() {
         val store = UsageWindowStore(context, "p17-test-usage")
         store.bind(owner)
@@ -71,11 +111,16 @@ class UsageCaptureAndroidTest {
         assertEquals("granted", AndroidUsageReader(context).access())
     }
 
-    private fun start(): Map<String, Any?> {
+    private fun start(general: Boolean = false): Map<String, Any?> {
         allow(); launch()
         val state = call { runtime.status(owner) }
         call { runtime.pause(owner, false, (state["pause_version"] as? Number)?.toLong() ?: 0) }
-        call { runtime.configure(owner, "00000000-0000-4000-8000-000000000001", System.currentTimeMillis() + 300_000, true, true) }
+        call {
+            runtime.configure(owner,
+                if (general) null else "00000000-0000-4000-8000-000000000001",
+                if (general) null else System.currentTimeMillis() + 300_000,
+                true, true, generalUsage = general)
+        }
         val limit = SystemClock.elapsedRealtime() + 10_000
         while (SystemClock.elapsedRealtime() < limit) {
             val current = call { runtime.status(owner) }
@@ -91,7 +136,7 @@ class UsageCaptureAndroidTest {
         shell("appops set ${context.packageName} GET_USAGE_STATS ignore")
     }
 
-    @Test fun captureAndFocusShareOneNoticeAndCaptureCanBePausedIndependently() {
+    @Test fun captureAndFocusShareOneNoticeWithoutCapturePauseAction() {
         if (Build.VERSION.SDK_INT >= 33) shell("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS")
         shell("appops set ${context.packageName} POST_NOTIFICATION allow")
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -104,6 +149,7 @@ class UsageCaptureAndroidTest {
         try {
             start()
             await { notice()?.extras?.getString(Notification.EXTRA_TITLE) == "Foco de Eunora" }
+            assertTrue(notice()?.actions.orEmpty().none { it.title.toString() == "Pausar captura" })
             val intent = Intent(context, FocusOngoingService::class.java)
                 .putExtra("owner", owner)
                 .putExtra("session", "00000000-0000-4000-8000-000000000001")
@@ -115,22 +161,50 @@ class UsageCaptureAndroidTest {
                 if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
             }
             await { notice()?.extras?.getString(Notification.EXTRA_TITLE) == "Sesión de enfoque" &&
-                notice()?.actions?.any { it.title.toString() == "Pausar captura" } == true }
+                notice()?.actions.orEmpty().none { it.title.toString() == "Pausar captura" } }
             assertFalse(manager.activeNotifications.any { it.id == 84 })
             if (Build.VERSION.SDK_INT >= 24) {
                 assertNotNull(notice()?.bigContentView)
                 assertEquals(0, notice()?.extras?.getInt(Notification.EXTRA_PROGRESS_MAX, 0))
             }
-            requireNotNull(notice()?.actions?.firstOrNull { it.title.toString() == "Pausar captura" }).actionIntent.send()
+            // Revocation still stops capture without ending the timer.
+            call { runtime.pause(owner, true) }
             await { call { runtime.status(owner) }["running"] == false &&
                 notice()?.extras?.getString(Notification.EXTRA_TITLE) == "Sesión de enfoque" &&
-                notice()?.actions?.none { it.title.toString() == "Pausar captura" } == true }
+                notice()?.actions.orEmpty().none { it.title.toString() == "Pausar captura" } }
             assertFalse(manager.activeNotifications.any { it.id == 84 })
         } finally {
             instrumentation.runOnMainSync { FocusOngoingService.stop(context) }
             call { runtime.stop("test_finished", System.currentTimeMillis()) }
             await { notice() == null }
         }
+    }
+
+    @Test fun generalCaptureRefreshDoesNotRepostUnchangedNotice() {
+        if (Build.VERSION.SDK_INT >= 33) shell("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS")
+        shell("appops set ${context.packageName} POST_NOTIFICATION allow")
+        val manager = context.getSystemService(NotificationManager::class.java)
+        fun notice() = manager.activeNotifications.firstOrNull {
+            it.id == FocusOngoingService.NOTIFICATION_ID && it.tag == null
+        }
+        start(general = true)
+        val deadline = SystemClock.elapsedRealtime() + 15_000
+        while (notice()?.notification?.extras?.getString(Notification.EXTRA_TITLE) != "Uso de apps · Eunora" &&
+            SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(100)
+        val first = checkNotNull(notice())
+        assertEquals("Uso de apps · Eunora", first.notification.extras.getString(Notification.EXTRA_TITLE))
+        assertFalse(first.notification.extras.getBoolean(Notification.EXTRA_SHOW_WHEN, true))
+        SystemClock.sleep(200)
+        // The same configuration is renewed on app resume and consent checks.
+        repeat(3) {
+            call { runtime.configure(owner, null, null, true, true, generalUsage = true) }
+            instrumentation.waitForIdleSync()
+        }
+        SystemClock.sleep(300)
+        val after = checkNotNull(notice())
+        assertEquals(first.postTime, after.postTime)
+        assertEquals(first.notification.`when`, after.notification.`when`)
+        assertEquals(true, call { runtime.status(owner) }["running"])
     }
 
     @Test fun deniedPermissionDoesNotReturnEmptyUsageAsIfItWereZero() {
@@ -288,7 +362,7 @@ class UsageCaptureAndroidTest {
         assertEquals(false, retry["running"])
         assertEquals("paused", retry["state"])
         val version = (retry["pause_version"] as Number).toLong()
-        // An old grant response must not override a newer stop from the notification.
+        // An old grant response must not override a newer revocation guard.
         call { runtime.pause(owner, true) }
         assertEquals(true, call { runtime.pause(owner, false, version) }["paused"])
         val latest = call { runtime.status(owner) }

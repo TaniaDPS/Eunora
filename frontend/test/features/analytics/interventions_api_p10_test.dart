@@ -143,25 +143,26 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      for (final (filter, suffix) in [(1, '0'), (4, '1'), (3, '2'), (5, '3')]) {
-        await tap(tester, 'interventions_filter_$filter');
+      await tap(tester, 'interventions_filter_1');
+      expect(find.text('Aún no tienes pausas registradas.'), findsOneWidget);
+      await tap(tester, 'interventions_filter_2');
+      for (final suffix in ['0', '1', '2', '3']) {
         expect(
           find.byKey(
             Key('intervention_card_00000000-0000-4000-8000-00000000083$suffix'),
           ),
           findsOneWidget,
         );
-        expect(
-          find
-              .byType(InkWell)
-              .evaluate()
-              .where(
-                (e) => e.widget.key.toString().contains('intervention_card_'),
-              ),
-          hasLength(1),
-        );
       }
-      expect(find.textContaining('realizadas'), findsNothing);
+      for (final label in [
+        'Aceptada, sin pausa registrada',
+        'Descartada',
+        'Rechazada',
+        'Uso intencional',
+      ]) {
+        expect(find.text(label), findsOneWidget);
+      }
+      expect(find.byKey(const Key('interventions_filter_3')), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

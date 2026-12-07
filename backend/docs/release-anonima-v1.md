@@ -116,8 +116,8 @@ versiones futuras. Sus resultados y límites están en el plan.
 8. **Hábitos:** resumen con configuración actual, como el contrato vigente. No se
    ofrece serie de programación histórica hasta incorporar vigencias; sí se conservan
    los cumplimientos reales por fecha. No se inventa duración de hábito para replanificar.
-9. **Frecuencia:** activar una intención aplica frequent=6, balanced=4, calm=1 como
-   máximos de generación móvil de 24 h, tal como hoy. Un ajuste manual posterior
+9. **Frecuencia:** activar una intención aplica frequent=4, balanced=2, calm=1 como
+   máximos de generación móvil de 24 h ([BE-10](intervention-preferences.md)). Un ajuste manual posterior
    cambia el máximo efectivo hasta una nueva activación, que vuelve a aplicar el elegido.
    Replays históricos no alteran preferencias. Ninguno de esos cambios reinicia el
    contador de intervenciones ya generadas ni modifica pausa/zona/quiet hours.

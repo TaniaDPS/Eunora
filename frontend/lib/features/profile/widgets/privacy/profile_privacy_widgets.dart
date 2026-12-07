@@ -27,7 +27,7 @@ class _PermissionsCard extends StatelessWidget {
       const SizedBox(height: 8),
       _PermissionItem(
         title: 'Uso de apps',
-        subtitle: 'Observa el uso de otras apps durante el enfoque.',
+        subtitle: 'Permite observar el uso de otras apps durante el día.',
         iconPath: _analyticIcon,
         background: const Color(0xFFF3F7FD),
         border: const Color(0xFFA9C8F2),

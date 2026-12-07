@@ -281,7 +281,7 @@ El desempate por ID hace determinista el orden para datos sin cambios; LIMIT/OFF
 
 La activación usa el lock de perfil compartido con métricas y consentimientos; comprueba replay antes de mutar, cierra la fila vigente, hace flush y crea la siguiente. El índice único parcial impide dos vigentes por perfil. El cierre y la frecuencia se confirman en una transacción; se conserva historial, no texto libre.
 
-`frequent`, `balanced` y `calm` asignan máximos de 6, 4 y 1 intervenciones por 24 horas; conservan pausa, horarios y zona. Un replay no altera preferencias posteriores. No cambian score, decisión, snapshots, versión de características ni dataset de BE-S19.
+`frequent`, `balanced` y `calm` asignan máximos de 4, 2 y 1 intervenciones por 24 horas (BE-10); conservan pausa, horarios y zona. Un replay no altera preferencias posteriores. No cambian score, decisión, snapshots, versión de características ni dataset de BE-S19. Ver [transición y compatibilidad](intervention-preferences.md).
 
 Las métricas nuevas derivan `guiding_intention_id` por propietario y contención completa; cruzar un cambio produce NULL. Las existentes conservan NULL. Head al entregar BE-S22: `20261029_0008`, desde `20261025_0007`; BE-S23 agrega `20261029_0009`. BE-S20 y BE-S21 siguen pendientes.
 

@@ -13,7 +13,8 @@ from sklearn.exceptions import ConvergenceWarning  # type: ignore[import-untyped
 from sklearn.metrics import average_precision_score  # type: ignore[import-untyped]
 from sklearn.pipeline import Pipeline  # type: ignore[import-untyped]
 
-from app.ml.acceptance import AcceptanceRow
+from app.ml import accumulated
+from app.ml.acceptance import AcceptanceSample, AccumulatedAcceptanceRow
 from app.ml.dataset import FEATURE_NAMES
 from app.ml.training import (
     DEFAULT_TRAINING_CONFIG,
@@ -54,20 +55,29 @@ def _partition_summary(
 
 
 def prepare_acceptance(
-    rows: Sequence[AcceptanceRow], config: TrainingConfig = DEFAULT_TRAINING_CONFIG
+    rows: Sequence[AcceptanceSample], config: TrainingConfig = DEFAULT_TRAINING_CONFIG
 ) -> tuple[TrainingMatrix, tuple[int, ...], SplitPlan]:
     if not rows:
         raise TrainingDataError("Training requires nonempty eligible samples.")
     seen: set[str] = set()
     codes: dict[str, int] = {}
+    features = (
+        accumulated.FEATURE_NAMES
+        if isinstance(rows[0], AccumulatedAcceptanceRow)
+        else FEATURE_NAMES
+    )
+    values = []
     for row in rows:
-        row.to_dict()
+        if type(row) is not type(rows[0]):
+            raise TrainingDataError("Acceptance feature contracts cannot be mixed.")
+        record = row.to_dict()
+        values.append(tuple(record[name] for name in features))
         if row.evidence_key in seen:
             raise TrainingDataError("Duplicate evidence in acceptance dataset.")
         seen.add(row.evidence_key)
     matrix = TrainingMatrix(
-        FEATURE_NAMES,
-        tuple(tuple(row.features.to_dict()[name] for name in FEATURE_NAMES) for row in rows),
+        features,
+        tuple(values),
         tuple(row.intervention_accepted for row in rows),
     )
     if set(matrix.labels) != {0, 1}:
@@ -78,7 +88,7 @@ def prepare_acceptance(
 
 
 def train_acceptance(
-    rows: Sequence[AcceptanceRow], config: TrainingConfig = DEFAULT_TRAINING_CONFIG
+    rows: Sequence[AcceptanceSample], config: TrainingConfig = DEFAULT_TRAINING_CONFIG
 ) -> AcceptanceTrainingResult:
     """Technical evaluation only; authorization is enforced by the bundle loader.
 
@@ -86,6 +96,7 @@ def train_acceptance(
     permission to publish or activate a fitted estimator.
     """
     matrix, groups, plan = prepare_acceptance(rows, config)
+    accumulated_features = matrix.feature_names == accumulated.FEATURE_NAMES
     evaluations: dict[str, Any] = {}
     official = None
     try:
@@ -93,7 +104,9 @@ def train_acceptance(
             name: ModelName = model
             fold_reports = []
             for fold in (*plan.folds, GroupFold(plan.train_indices, plan.holdout_indices)):
-                pipeline = build_model_pipeline(name, config)
+                pipeline = build_model_pipeline(
+                    name, config, accumulated_features=accumulated_features
+                )
                 with catch_warnings():
                     simplefilter("error", ConvergenceWarning)
                     probabilities = fit_predict_probabilities(
@@ -129,7 +142,12 @@ def train_acceptance(
                 "parameters": pipeline.named_steps["classifier"].get_params(),
                 "interpretation": []
                 if name == "majority_class"
-                else [asdict(item) for item in _interpret(pipeline, name)],
+                else [
+                    asdict(item)
+                    for item in _interpret(
+                        pipeline, name, accumulated_features=accumulated_features
+                    )
+                ],
             }
             if name == "random_forest":
                 official = pipeline
@@ -158,8 +176,8 @@ def train_acceptance(
                 "response selection bias applies.",
                 "No causal estimate of intervention need, utility or effectiveness.",
                 "Owner-disjoint evaluation does not enforce temporal ordering: "
-                "v1 minimized rows contain no capture timestamps. "
-                "A prospective temporal cohort is a BE-7 dependency.",
+                "minimized rows omit capture timestamps. "
+                "Assess future performance using prospectively recorded shadow predictions.",
                 "Random Forest is the fixed candidate; superiority is not assumed.",
             ],
             "production_approved": False,

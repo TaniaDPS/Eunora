@@ -97,7 +97,7 @@ jobs:
       DATABASE_HOST: 127.0.0.1
 
       TEST_POSTGRES_DB: bienestar_test
-      EXPECTED_DB_REVISION: "20261206_0027"
+      EXPECTED_DB_REVISION: "20261207_0030"
       PYTHONUNBUFFERED: "1"
 
     steps:

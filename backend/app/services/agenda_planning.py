@@ -46,7 +46,10 @@ class PlanningContext:
     def snapshot(self) -> dict[str, object]:
         return {
             "items": [item_read(item).model_dump() for item in self.items],
-            "habits": [HabitRead.model_validate(h).model_dump() for h in self.habits],
+            # Preserve the signature format and keep private titles out of planning state.
+            "habits": [
+                HabitRead.model_validate(h).model_dump(exclude={"title"}) for h in self.habits
+            ],
             "completed_habits": self.completed_habits,
         }
 

@@ -33,8 +33,8 @@ class _EunoraInterventionsPageState extends State<EunoraInterventionsPage> {
   };
 
   static const _frequencies = [
-    ('Más frecuente', 6, 'frequent'),
-    ('Equilibrada', 4, 'balanced'),
+    ('Más frecuente', 4, 'frequent'),
+    ('Equilibrada', 2, 'balanced'),
     ('Más tranquila', 1, 'calm'),
   ];
 
@@ -46,6 +46,7 @@ class _EunoraInterventionsPageState extends State<EunoraInterventionsPage> {
   String? _owner;
   String? _error;
   Json? _intention;
+  Json _generalPreferences = {};
 
   bool get _editable => _ready && !_busy && widget.settings != null;
 
@@ -78,6 +79,7 @@ class _EunoraInterventionsPageState extends State<EunoraInterventionsPage> {
       _enabled = false;
       _limit = null;
       _intention = null;
+      _generalPreferences = {};
     });
     _load();
   }
@@ -118,6 +120,7 @@ class _EunoraInterventionsPageState extends State<EunoraInterventionsPage> {
       setState(() {
         _owner = owner;
         _intention = intention;
+        _generalPreferences = preferences;
         _enabled = preferences['suggestions_enabled'] == true;
         _limit = preferences['max_per_24_hours'] as int;
         _ready = true;
@@ -215,6 +218,191 @@ class _EunoraInterventionsPageState extends State<EunoraInterventionsPage> {
         setState(() => _busy = false);
       }
     }
+  }
+
+  bool get _generalRulesSupported =>
+      (_generalPreferences['general_usage_capture'] as Map?)?['supported'] ==
+      true;
+
+  TimeOfDay? _readRuleTime(Object? raw) {
+    if (raw is! String) return null;
+    final parts = raw.split(':');
+    if (parts.length < 2) return null;
+    final hour = int.tryParse(parts[0]);
+    final minute = int.tryParse(parts[1]);
+    if (hour == null ||
+        minute == null ||
+        hour < 0 ||
+        hour > 23 ||
+        minute < 0 ||
+        minute > 59) {
+      return null;
+    }
+    return TimeOfDay(hour: hour, minute: minute);
+  }
+
+  String _ruleClock(TimeOfDay time) =>
+      '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}:00';
+
+  Future<void> _editGeneralRule() async {
+    if (!_editable || !_generalRulesSupported) return;
+    final owner = _owner;
+    final sleep = _category == 'descanso';
+    final key = sleep
+        ? 'rest_minimum_usage_seconds'
+        : 'recreational_daily_limit_seconds';
+    final seconds = _generalPreferences[key] as int?;
+    var start = _readRuleTime(_generalPreferences['rest_start']);
+    var end = _readRuleTime(_generalPreferences['rest_end']);
+    var minutes = seconds == null ? '' : (seconds / 60).ceil().toString();
+    final selected = await showDialog<Json>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, update) {
+          final count = int.tryParse(minutes);
+          final valid =
+              count != null &&
+              count >= 1 &&
+              count <= 1440 &&
+              (!sleep || (start != null && end != null && start != end));
+          return AlertDialog(
+            title: Text(sleep ? 'Horario de descanso' : 'Límite recreativo'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    sleep
+                        ? 'Elige tu horario y el mínimo de uso observado para sugerir una pausa.'
+                        : 'Elige los minutos de uso recreativo observado al día que deseas tomar como referencia. No bloquea aplicaciones.',
+                  ),
+                  if (sleep) ...[
+                    Text(
+                      'Zona: ${_generalPreferences['time_zone'] ?? 'Sin confirmar'}',
+                    ),
+                    TextButton(
+                      onPressed: () async {
+                        final result = await showTimePicker(
+                          context: context,
+                          initialTime:
+                              start ?? const TimeOfDay(hour: 22, minute: 0),
+                        );
+                        if (result != null && context.mounted) {
+                          update(() => start = result);
+                        }
+                      },
+                      child: Text(
+                        'Inicio: ${start?.format(context) ?? 'Elegir'}',
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () async {
+                        final result = await showTimePicker(
+                          context: context,
+                          initialTime:
+                              end ?? const TimeOfDay(hour: 8, minute: 0),
+                        );
+                        if (result != null && context.mounted) {
+                          update(() => end = result);
+                        }
+                      },
+                      child: Text(
+                        'Término: ${end?.format(context) ?? 'Elegir'}',
+                      ),
+                    ),
+                  ],
+                  TextFormField(
+                    initialValue: minutes,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: sleep
+                          ? 'Mínimo de uso (minutos)'
+                          : 'Límite diario (minutos)',
+                    ),
+                    onChanged: (value) => update(() => minutes = value),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Las sugerencias respetan tus consentimientos, frecuencia y preferencias. No se activan por configurar este valor.',
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Cancelar'),
+              ),
+              if (seconds != null)
+                TextButton(
+                  onPressed: () =>
+                      Navigator.pop(dialogContext, <String, dynamic>{
+                        key: null,
+                        if (sleep) ...{'rest_start': null, 'rest_end': null},
+                      }),
+                  child: const Text('Quitar'),
+                ),
+              FilledButton(
+                onPressed: !valid
+                    ? null
+                    : () => Navigator.pop(dialogContext, <String, dynamic>{
+                        key: int.parse(minutes) * 60,
+                        if (sleep) ...{
+                          'rest_start': _ruleClock(start!),
+                          'rest_end': _ruleClock(end!),
+                        },
+                      }),
+                child: const Text('Guardar'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (!mounted || selected == null || owner != _owner) return;
+    await _run((_) async {
+      await widget.settings!.updatePreferences(selected);
+    });
+  }
+
+  Widget _generalRuleCard() {
+    final sleep = _category == 'descanso';
+    final seconds =
+        _generalPreferences[sleep
+                ? 'rest_minimum_usage_seconds'
+                : 'recreational_daily_limit_seconds']
+            as int?;
+    final start = _readRuleTime(_generalPreferences['rest_start']);
+    final end = _readRuleTime(_generalPreferences['rest_end']);
+    final subtitle =
+        seconds == null || (sleep && (start == null || end == null))
+        ? 'Sin configurar'
+        : sleep
+        ? '${start!.format(context)} – ${end!.format(context)} · ${(seconds / 60).ceil()} min'
+        : '${(seconds / 60).ceil()} min al día';
+    return EunoraProfileCard(
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  sleep ? 'Horario de descanso' : 'Límite recreativo',
+                  style: EunoraTypography.cardTitleStyle,
+                ),
+                Text(subtitle, style: EunoraTypography.secondaryStyle),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: _editable ? _editGeneralRule : null,
+            child: const Text('Editar'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _changeIntention() async {
@@ -471,6 +659,12 @@ class _EunoraInterventionsPageState extends State<EunoraInterventionsPage> {
             ],
           ),
         ),
+        if (_ready &&
+            _generalRulesSupported &&
+            (_category == 'redes' || _category == 'descanso')) ...[
+          const SizedBox(height: 12),
+          _generalRuleCard(),
+        ],
         _heading('Frecuencia de sugerencias'),
         EunoraProfileCard(
           child: Column(

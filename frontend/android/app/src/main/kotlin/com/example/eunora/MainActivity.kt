@@ -146,7 +146,7 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "status" -> runtime.status(args["owner"] as? String)
                     "configure" -> runtime.configure(args["owner"] as String, args["focus_id"] as? String,
-                        (args["work_end_ms"] as? Number)?.toLong(), args["allowed"] == true, foreground, ownExclusive)
+                        (args["work_end_ms"] as? Number)?.toLong(), args["allowed"] == true, foreground, ownExclusive, args["general_usage"] == true)
                     "pause" -> runtime.pause(args["owner"] as String, args["paused"] == true, (args["expected_pause_version"] as? Number)?.toLong())
                     "stop" -> runtime.stop("checking", (args["at_ms"] as? Number)?.toLong() ?: System.currentTimeMillis())
                     "waitForConsent" -> runtime.waitForConsent()

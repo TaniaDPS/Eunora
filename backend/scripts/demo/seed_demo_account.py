@@ -131,7 +131,6 @@ async def seed_demo_account(
             profile_id=profile.id,
             support_style="reflective",
             time_zone=DEMO_ZONE.key,
-            max_per_24_hours=4,
             suggestions_enabled=True,
             intention_deviation_enabled=True,
             notifications_enabled=False,

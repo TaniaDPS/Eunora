@@ -110,12 +110,14 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text('$expectedThisWeek sugerencias esta semana'),
-        findsOneWidget,
+        tester
+            .widget<Text>(find.byKey(const ValueKey('history_count_suggested')))
+            .data,
+        '$expectedThisWeek',
       );
-      expect(find.text('Hoy, 09:15'), findsOneWidget);
-      expect(find.text('Ayer, 10:30'), findsOneWidget);
-      expect(find.text('$olderLabel, 14:45'), findsOneWidget);
+      expect(find.text('Hoy · 09:15'), findsOneWidget);
+      expect(find.text('Ayer · 10:30'), findsOneWidget);
+      expect(find.text('$olderLabel · 14:45'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

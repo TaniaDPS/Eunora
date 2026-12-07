@@ -118,7 +118,11 @@ class _EunoraApiSettingsPageState extends State<EunoraApiSettingsPage> {
         await widget.settings.setConsent(
           entry.key,
           entry.value,
-          noticeVersion: state['required_notice_version'] as String,
+          noticeVersion: entry.key == 'usage_metrics_processing' && entry.value
+              ? ApiSettings.generalUsageNoticeVersion
+              : state['required_notice_version'] as String,
+          presentedGeneralUsage:
+              entry.key == 'usage_metrics_processing' && entry.value,
         );
         if (captureFailure != null) {
           await widget.usageCapture?.refresh();
@@ -128,7 +132,11 @@ class _EunoraApiSettingsPageState extends State<EunoraApiSettingsPage> {
           );
         }
         if (entry.key == 'usage_metrics_processing' && entry.value) {
-          await widget.usageCapture?.resume();
+          if (state['is_active'] == true) {
+            await widget.usageCapture?.refresh();
+          } else {
+            await widget.usageCapture?.resume();
+          }
         }
       }
       if (_changes.isNotEmpty) {
@@ -323,7 +331,7 @@ class _EunoraApiSettingsPageState extends State<EunoraApiSettingsPage> {
                 ),
                 IconButton(
                   key: const Key('limit-increase'),
-                  onPressed: _busy || (_value('max_per_24_hours') as int) >= 20
+                  onPressed: _busy || (_value('max_per_24_hours') as int) >= 4
                       ? null
                       : () => setState(
                           () => _changes['max_per_24_hours'] =
