@@ -24,7 +24,7 @@ class SettingsServer {
     'intention_deviation_enabled': true,
     'support_style': 'brief',
     'notifications_enabled': false,
-    'max_per_24_hours': 4,
+    'max_per_24_hours': 2,
     'paused_until': null,
     'quiet_start': '22:00:00',
     'quiet_end': '08:00:00',
@@ -192,6 +192,29 @@ void main() {
     expect(await server.settings.pendingOnboarding(), isNull);
     expect(server.consent['usage_metrics_processing'], isTrue);
     expect(server.consent['model_training'], isFalse);
+    final usage = server.writes.singleWhere(
+      (row) => row['consent_type'] == 'usage_metrics_processing',
+    );
+    expect(usage['notice_version'], ApiSettings.generalUsageNoticeVersion);
+    expect(
+      usage['presented_notice_version'],
+      ApiSettings.generalUsageNoticeVersion,
+    );
+  });
+
+  test('a historical draft cannot silently authorize daily usage', () async {
+    final server = SettingsServer();
+    await server.api.sessions.connect();
+    final draft = dataDraft(owner: 'profile');
+    final choice =
+        (draft['consent_choices'] as Json)['usage_metrics_processing'] as Json;
+    choice['notice_version'] = ApiSettings.focusUsageNoticeVersion;
+    await server.settings.prepareOnboarding(draft);
+    await expectLater(
+      server.settings.finishPreparedOnboarding(draft),
+      throwsA(isA<OnboardingNoticeChanged>()),
+    );
+    expect(server.writes, isEmpty);
   });
 
   test(
@@ -501,6 +524,33 @@ void main() {
     },
   );
 
+  test('expanded usage grant needs the explicit bundled notice', () async {
+    final server = SettingsServer();
+    server.consent['usage_metrics_processing'] = true;
+    await expectLater(
+      server.settings.setConsent(
+        'usage_metrics_processing',
+        true,
+        noticeVersion: ApiSettings.generalUsageNoticeVersion,
+      ),
+      throwsA(isA<ApiException>()),
+    );
+    expect(server.writes, isEmpty);
+    await server.settings.setConsent(
+      'usage_metrics_processing',
+      true,
+      noticeVersion: ApiSettings.generalUsageNoticeVersion,
+      presentedGeneralUsage: true,
+    );
+    expect(server.writes.single['notice_version'], 'usage-general-v1');
+    expect(
+      server.writes.single['presented_notice_version'],
+      'usage-general-v1',
+    );
+    expect(server.writes.single['consent_type'], 'usage_metrics_processing');
+    expect(server.consent['model_training'], isFalse);
+  });
+
   test('a changed notice requires another explicit choice', () async {
     final server = SettingsServer()..version = 'consent-v2';
     await expectLater(
@@ -625,7 +675,7 @@ void main() {
   });
 
   test('intention activation preserves the current chosen frequency', () async {
-    for (final entry in {6: 'frequent', 4: 'balanced', 1: 'calm'}.entries) {
+    for (final entry in {4: 'frequent', 2: 'balanced', 1: 'calm'}.entries) {
       final server = SettingsServer()
         ..intention = {'suggestion_frequency': 'frequent'};
       server.preferences['max_per_24_hours'] = entry.key;
@@ -801,6 +851,14 @@ void main() {
         'usage_metrics_processing': true,
         'model_training': false,
       });
+      final grant = server.writes.singleWhere(
+        (row) => row['consent_type'] == 'usage_metrics_processing',
+      );
+      expect(grant['notice_version'], ApiSettings.generalUsageNoticeVersion);
+      expect(
+        grant['presented_notice_version'],
+        ApiSettings.generalUsageNoticeVersion,
+      );
       expect(tester.takeException(), isNull);
     },
   );

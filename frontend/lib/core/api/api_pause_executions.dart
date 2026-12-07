@@ -335,6 +335,27 @@ class ApiPauseExecutions {
     return value.cast<Json>();
   }
 
+  /// Read every page, keeping the same profile for the entire history.
+  Future<List<Json>> fullHistory() async {
+    final profile = await _profile();
+    final rows = <Json>[];
+    const limit = 100;
+    var offset = 0;
+    while (true) {
+      final page = (await api.request(
+        'GET',
+        'exercise-executions?limit=$limit&offset=$offset',
+        expectedProfileId: profile,
+      ) as List<dynamic>).cast<Json>();
+      if (await _profile() != profile) {
+        throw const SessionRecoveryException('El perfil cambió.');
+      }
+      rows.addAll(page);
+      if (page.length < limit) return rows;
+      offset += page.length;
+    }
+  }
+
   Future<List<Json>> catalog() async {
     final profile = await _profile();
     final rows = await api.request(

@@ -9,6 +9,7 @@ const val USAGE_LOOKBACK_MS = 5 * 60_000L
 /** Only the settled prefix reaches aggregation; overlapping SDK reads cannot double count. */
 class UsageCaptureCursor(
     private val aggregation: UsageAggregation,
+    private val noPreAuthorizationLookback: Boolean = false,
     private val read: (Long, Long) -> List<UsageSignal>?,
 ) {
     private val authorizedStart = aggregation.cursor
@@ -23,7 +24,7 @@ class UsageCaptureCursor(
         val start = aggregation.cursor
         val end = minOf(now - USAGE_QUERY_MARGIN_MS, workEnd)
         if (end <= start) return true
-        val events = try { read(maxOf(0, start - USAGE_LOOKBACK_MS), end) }
+        val events = try { read(maxOf(if (noPreAuthorizationLookback) authorizedStart else 0L, start - USAGE_LOOKBACK_MS), end) }
             catch (_: RuntimeException) { readFailed = true; return false }
         if (events == null) { readFailed = true; return false }
         readFailed = false

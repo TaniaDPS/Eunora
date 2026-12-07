@@ -253,8 +253,16 @@ extension _AnalyticsWellbeingPageWidgets on _WellbeingState {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Registros de hoy', style: _style(14, weight: FontWeight.w600)),
-          const SizedBox(height: 5),
+          Text(
+            'Registros de hoy',
+            textAlign: TextAlign.center,
+            style: _style(14, weight: FontWeight.w600),
+          ),
+          AnalyticsPeriodCaption(
+            key: const ValueKey('wellbeing_period_caption'),
+            label: _periodCaption,
+          ),
+          const SizedBox(height: 8),
           Text(
             'Cada registro conserva la hora, el ánimo y la energía.',
             style: _style(10, color: _WellbeingState._muted),
@@ -291,50 +299,11 @@ extension _AnalyticsWellbeingPageWidgets on _WellbeingState {
     );
   }
 
-  Widget _periodTabs() {
-    const labels = ['Hoy', 'Esta\nsemana', 'Este\nmes', 'Personalizar'];
-
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
-      child: Row(
-        children: [
-          for (var index = 0; index < labels.length; index++)
-            Expanded(
-              child: Material(
-                color: _period.index == index
-                    ? const Color(0xFF317C78)
-                    : const Color(0xFFBFEDDD),
-                child: InkWell(
-                  key: ValueKey('wellbeing_period_$index'),
-                  onTap: () => _choosePeriod(index),
-                  child: SizedBox(
-                    height: 46,
-                    child: Center(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 3),
-                        child: Text(
-                          labels[index],
-                          maxLines: 2,
-                          textAlign: TextAlign.center,
-                          overflow: TextOverflow.ellipsis,
-                          style: _style(
-                            9.4,
-                            weight: FontWeight.w500,
-                            color: _period.index == index
-                                ? Colors.white
-                                : _WellbeingState._teal,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
+  Widget _periodTabs() => AnalyticsPeriodSelector(
+    selectedIndex: _period.index,
+    keyPrefix: 'wellbeing_period',
+    onSelect: _choosePeriod,
+  );
 
   Widget _chart(List<WellbeingRecord> records) {
     final buckets = _chartBuckets(records);
@@ -366,9 +335,17 @@ extension _AnalyticsWellbeingPageWidgets on _WellbeingState {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            '$metricLabel $periodLabel',
-            style: _style(13, weight: FontWeight.w600),
+          Center(
+            child: Text(
+              '$metricLabel $periodLabel',
+              textAlign: TextAlign.center,
+              style: _style(13, weight: FontWeight.w600),
+            ),
+          ),
+          const SizedBox(height: 6),
+          AnalyticsPeriodCaption(
+            key: const ValueKey('wellbeing_period_caption'),
+            label: _periodCaption,
           ),
           const SizedBox(height: 8),
           Row(
@@ -428,20 +405,36 @@ extension _AnalyticsWellbeingPageWidgets on _WellbeingState {
                     ),
                     const SizedBox(height: 4),
                     SizedBox(
-                      height: 24,
+                      height: _period == WellbeingPeriod.month ? 34 : 24,
                       child: Row(
                         children: [
                           for (var i = 0; i < labels.length; i++)
                             Expanded(
-                              child: Text(
-                                _period == WellbeingPeriod.today && i % 4 != 0
-                                    ? ''
-                                    : labels[i],
-                                textAlign: TextAlign.center,
-                                maxLines: 1,
-                                overflow: TextOverflow.clip,
-                                style: _style(9, color: _WellbeingState._muted),
-                              ),
+                              child: _period == WellbeingPeriod.month
+                                  ? FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        labels[i],
+                                        textAlign: TextAlign.center,
+                                        style: _style(
+                                          9,
+                                          color: _WellbeingState._muted,
+                                        ),
+                                      ),
+                                    )
+                                  : Text(
+                                      _period == WellbeingPeriod.today &&
+                                              i % 4 != 0
+                                          ? ''
+                                          : labels[i],
+                                      textAlign: TextAlign.center,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.clip,
+                                      style: _style(
+                                        9,
+                                        color: _WellbeingState._muted,
+                                      ),
+                                    ),
                             ),
                         ],
                       ),
@@ -479,7 +472,7 @@ extension _AnalyticsWellbeingPageWidgets on _WellbeingState {
 
           return _WellbeingChartBucket(
             label: hour.toString().padLeft(2, '0'),
-            value: _average(values),
+            value: _chartValue(_average(values)),
           );
         });
 
@@ -495,21 +488,19 @@ extension _AnalyticsWellbeingPageWidgets on _WellbeingState {
           final date = DateTime(monday.year, monday.month, monday.day + index);
           return _WellbeingChartBucket(
             label: labels[index],
-            value: _dailyValue(date, records),
+            value: _chartValue(_dailyValue(date, records)),
           );
         });
 
       case WellbeingPeriod.month:
-        final firstDay = DateTime(today.year, today.month, 1);
         final daysInMonth = DateTime(today.year, today.month + 1, 0).day;
-        final weekdayOffset = firstDay.weekday - DateTime.monday;
-        final weekCount = (weekdayOffset + daysInMonth + 6) ~/ 7;
+        final weekCount = (daysInMonth + 6) ~/ 7;
 
         return List.generate(weekCount, (weekIndex) {
           final values = <double>[];
 
           for (var day = 1; day <= daysInMonth; day++) {
-            final index = (weekdayOffset + day - 1) ~/ 7;
+            final index = (day - 1) ~/ 7;
             if (index != weekIndex) continue;
 
             final value = _dailyValue(
@@ -520,10 +511,10 @@ extension _AnalyticsWellbeingPageWidgets on _WellbeingState {
           }
 
           return _WellbeingChartBucket(
-            label: 'S${weekIndex + 1}',
+            label: 'Semana\n${weekIndex + 1}',
             value: values.isEmpty
                 ? null
-                : values.reduce((a, b) => a + b) / values.length,
+                : _chartValue(values.reduce((a, b) => a + b) / values.length),
           );
         });
 
@@ -551,7 +542,7 @@ extension _AnalyticsWellbeingPageWidgets on _WellbeingState {
             final date = DateTime(start.year, start.month, start.day + index);
             return _WellbeingChartBucket(
               label: date.day.toString(),
-              value: _dailyValue(date, records),
+              value: _chartValue(_dailyValue(date, records)),
             );
           });
         }
@@ -578,7 +569,7 @@ extension _AnalyticsWellbeingPageWidgets on _WellbeingState {
             label: 'S${weekIndex + 1}',
             value: values.isEmpty
                 ? null
-                : values.reduce((a, b) => a + b) / values.length,
+                : _chartValue(values.reduce((a, b) => a + b) / values.length),
           );
         });
     }
@@ -627,6 +618,11 @@ extension _AnalyticsWellbeingPageWidgets on _WellbeingState {
   double? _average(List<int> values) {
     if (values.isEmpty) return null;
     return values.reduce((a, b) => a + b) / values.length;
+  }
+
+  double? _chartValue(double? value) {
+    if (value == null) return null;
+    return value.clamp(1.0, 5.0).roundToDouble();
   }
 
   bool _sameDay(DateTime a, DateTime b) =>

@@ -121,6 +121,7 @@ class FocusOngoingService : Service() {
         fun refreshCaptureNotice() {
             val service = active?.takeIf { !it.ended && it.owner.isNotEmpty() && !it.explicitStop } ?: return
             service.manager.notify(NOTIFICATION_ID, service.buildNotice())
+            UsageCaptureService.focusNoticePublished()
         }
         private fun prefs(context: Context) = context.getSharedPreferences("focus_clock_v2", Context.MODE_PRIVATE)
         private fun saved(context: Context) = runCatching { JSONObject(prefs(context).getString("clock", "{}")!!) }.getOrDefault(JSONObject())
@@ -190,6 +191,9 @@ class FocusOngoingService : Service() {
     private fun snapshot(running: Boolean) = snapshotOf(state, running)
     private fun persist() { if (session.isNotEmpty()) check(prefs(this).edit().putString("clock", state.toString()).commit()) }
     private fun record(action: String, at: Long) {
+        if (phase == "work" && action == "resume") {
+            UsageCaptureRuntime.focusWorkStartedIfActive(owner, at)
+        }
         if (phase == "work" && !paused && action in setOf("pause", "start_rest", "completed", "abandoned")) {
             UsageCaptureRuntime.focusBoundaryIfActive(owner, session, at)
         }
@@ -415,7 +419,6 @@ class FocusOngoingService : Service() {
             else b.addAction(Notification.Action.Builder(null, "Pausar", control("pause")).build())
                 .addAction(Notification.Action.Builder(null, "Abrir", openIntent()).build())
         }
-        if (capture) b.addAction(Notification.Action.Builder(null, "Pausar captura", UsageCaptureService.stopIntent(this)).build())
         return b.build()
     }
     private fun showNotice() {
@@ -423,6 +426,7 @@ class FocusOngoingService : Service() {
         val notice = buildNotice()
         if (Build.VERSION.SDK_INT >= 34) startForeground(NOTIFICATION_ID, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         else startForeground(NOTIFICATION_ID, notice)
+        UsageCaptureService.focusNoticePublished()
         handler.removeCallbacks(tick)
         if (pending || paused) { handler.removeCallbacks(testAlarm); releaseWakeLock() }
         else {

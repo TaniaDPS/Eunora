@@ -13,7 +13,6 @@ import '../../wellbeing/pages/analytics_advice_page.dart';
 import '../../messages_interventions/pages/analytics_messages_page.dart';
 import '../../messages_interventions/pages/analytics_interventions_page.dart';
 import '../../messages_interventions/domain/messages_interventions.dart';
-import '../data/demo/demo_progress_repository.dart';
 import '../data/goals_backed_progress_repository.dart';
 import '../../analytics/widgets/analytics_section_header.dart';
 import '../../../core/theme/eunora_tokens.dart';
@@ -271,6 +270,35 @@ class _EunoraAnalyticsProgressPageState
     );
   }
 
+  Future<void> _refreshProgress() => _load();
+
+  Widget _scrollContent() {
+    final scroll = SingleChildScrollView(
+      key: const ValueKey('progress_scroll'),
+      physics: const AlwaysScrollableScrollPhysics(
+        parent: ClampingScrollPhysics(),
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 18),
+            child: _body(),
+          ),
+        ),
+      ),
+    );
+
+    return RefreshIndicator(
+      key: const ValueKey('progress_pull_to_refresh'),
+      onRefresh: _refreshProgress,
+      color: EunoraTokens.brandTeal,
+      backgroundColor: EunoraTokens.surface,
+      semanticsLabel: 'Actualizar',
+      child: scroll,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     const bg = Color(0xFFF7FAF9);
@@ -332,26 +360,7 @@ class _EunoraAnalyticsProgressPageState
                         onSelectTab: _openTab,
                       ),
 
-                      Expanded(
-                        child: SingleChildScrollView(
-                          key: const ValueKey('progress_scroll'),
-                          physics: const ClampingScrollPhysics(),
-                          child: Center(
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 440),
-                              child: Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  14,
-                                  0,
-                                  14,
-                                  18,
-                                ),
-                                child: _body(),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                      Expanded(child: _scrollContent()),
                     ],
                   ),
                 ),

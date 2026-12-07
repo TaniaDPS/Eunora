@@ -44,6 +44,54 @@ void main() {
     },
   );
 
+  test(
+    'ANA04 confirmed hours require four different days and a unique maximum',
+    () {
+      final records = [
+        for (var day = 1; day <= 4; day++)
+          WellbeingRecord(
+            day: DateTime(2026, 12, day),
+            focusSecondsByHour: const {9: 90, 15: 30},
+          ),
+      ];
+      expect(FocusHoursInsight.fromRecords(records.take(3).toList()), isNull);
+      expect(
+        FocusHoursInsight.fromRecords(List.filled(4, records.first)),
+        isNull,
+      );
+      final insight = FocusHoursInsight.fromRecords(records)!;
+      expect(insight.bestHour, 9);
+      expect(insight.minutesForHour(9), 6);
+      expect(insight.minutesForHour(15), 2);
+      expect(insight.daysWithFocus, 4);
+      expect(
+        WellbeingAnalysis(records).patterns(records).single.id,
+        'best-focus-hours',
+      );
+      final ties = [
+        for (var day = 1; day <= 4; day++)
+          WellbeingRecord(
+            day: DateTime(2026, 12, day),
+            focusSecondsByHour: const {9: 90, 15: 90},
+          ),
+      ];
+      expect(FocusHoursInsight.fromRecords(ties), isNull);
+      expect(WellbeingAnalysis(ties).patterns(ties), isEmpty);
+    },
+  );
+
+  test('ANA04 identical social usage cannot form a lower usage group', () {
+    final records = [
+      for (var day = 1; day <= 6; day++)
+        WellbeingRecord(
+          day: DateTime(2026, 12, day),
+          socialMinutes: 30,
+          mood: day <= 3 ? 5 : 1,
+        ),
+    ];
+    expect(WellbeingAnalysis(records).patterns(records), isEmpty);
+  });
+
   for (final size in [
     const Size(320, 640),
     const Size(360, 800),

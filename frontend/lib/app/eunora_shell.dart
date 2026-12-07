@@ -364,6 +364,7 @@ class _EunoraShellState extends State<EunoraShell> with WidgetsBindingObserver {
   );
 
   Widget _analyticsSummary() => EunoraAnalyticsPage(
+    pauseExecutions: widget.dependencies.pauseExecutions,
     usageCapture: widget.dependencies.usageCapture,
     repository: widget.dependencies.analyticsRepository,
     goalsRepository: widget.dependencies.goalsRepository,

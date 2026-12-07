@@ -17,6 +17,9 @@ import '../../habits/domain/habit_repository.dart';
 import '../../messages_interventions/domain/messages_interventions.dart';
 import '../../wellbeing/wellbeing.dart';
 import '../widgets/analytics_section_header.dart';
+import '../../../core/api/api_pause_executions.dart';
+import '../../goals/pages/analytics_goals_page.dart';
+import '../../messages_interventions/pages/analytics_interventions_page.dart';
 import '../../../core/theme/eunora_tokens.dart';
 
 part '../widgets/analytics_page_widgets.dart';
@@ -37,6 +40,7 @@ class EunoraAnalyticsPage extends StatefulWidget {
     this.wellbeingRepository,
     this.moodEnergyStore,
     this.usageCapture,
+    this.pauseExecutions,
     this.onSelectSection,
   });
 
@@ -51,6 +55,7 @@ class EunoraAnalyticsPage extends StatefulWidget {
   final WellbeingRepository? wellbeingRepository;
   final MoodEnergyStore? moodEnergyStore;
   final UsageCaptureController? usageCapture;
+  final ApiPauseExecutions? pauseExecutions;
 
   @override
   State<EunoraAnalyticsPage> createState() => _EunoraAnalyticsPageState();
@@ -100,6 +105,49 @@ class _EunoraAnalyticsPageState extends State<EunoraAnalyticsPage> {
         _loading = false;
       });
     }
+  }
+
+  Future<void> _openGoals() async {
+    final repository = widget.goalsRepository;
+    if (repository == null) {
+      _openProgress();
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => EunoraAnalyticsGoalsPage(
+          repository: repository,
+          homeRepository: widget.homeRepository,
+          messagesRepository: widget.messagesInterventionsRepository,
+          onTabSelected: _selectFromDetail,
+        ),
+      ),
+    );
+    if (mounted) await _load();
+  }
+
+  void _selectFromDetail(int index) {
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    widget.onTabSelected(index);
+  }
+
+  Future<void> _openHistory(int initialFilter) async {
+    final repository = widget.messagesInterventionsRepository;
+    if (repository == null) {
+      _openProgress();
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => EunoraAnalyticsInterventionsPage(
+          repository: repository,
+          pauseExecutions: widget.pauseExecutions,
+          initialFilter: initialFilter,
+          onTabSelected: _selectFromDetail,
+        ),
+      ),
+    );
+    if (mounted) await _load();
   }
 
   void _openTimes() {
@@ -154,6 +202,7 @@ class _EunoraAnalyticsPageState extends State<EunoraAnalyticsPage> {
       MaterialPageRoute<void>(
         builder: (_) => EunoraAnalyticsProgressPage(
           repository: _progressRepository,
+          pauseExecutions: widget.pauseExecutions,
           goalsRepository: widget.goalsRepository,
           homeRepository: widget.homeRepository,
           habitRepository: widget.habitRepository,

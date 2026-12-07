@@ -8,7 +8,7 @@ import '../domain/wellbeing_data.dart';
 
 /// Figma 03.5 · Detalle de patrón: Horario de mayor foco.
 ///
-/// El gráfico representa MINUTOS registrados por hora de inicio y muestra
+/// El gráfico representa MINUTOS registrados por hora local y muestra
 /// proporciones respecto a la hora con más minutos, nunca porcentajes de
 /// sesiones completadas (información aún ausente del modelo).
 class EunoraAnalyticsFocusPatternPage extends StatelessWidget {
@@ -138,7 +138,7 @@ class EunoraAnalyticsFocusPatternPage extends StatelessWidget {
                                             ),
                                             title: 'Qué puede ayudarte',
                                             description:
-                                                'Reserva ahí las tareas que necesitan '
+                                                'Si te resulta cómodo, prueba reservar ahí tareas que necesitan '
                                                 'más concentración.',
                                             image: 'assets/icons/decorative/leaves.png',
                                             imageWidth: 26,
@@ -298,12 +298,12 @@ class EunoraAnalyticsFocusPatternPage extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Concentración por horario',
+            'Tiempo de enfoque por horario',
             style: _style(12, weight: FontWeight.w500),
           ),
           const SizedBox(height: 4),
           Text(
-            'Minutos de enfoque registrados según hora de inicio',
+            'Minutos de enfoque registrados por hora',
             style: _style(10, color: _muted),
           ),
           const SizedBox(height: 14),
@@ -567,48 +567,21 @@ class FocusHoursInsight {
   });
 
   final int bestHour;
-  final int bestHourMinutes;
-  final Map<int, int> minutesByHour;
+  final double bestHourMinutes;
+  final Map<int, double> minutesByHour;
   final int daysWithFocus;
 
   static FocusHoursInsight? fromRecords(List<WellbeingRecord> records) {
-    final daily = records.where((record) => record.recordedAt == null).toList();
-    final source = daily.isNotEmpty ? daily : records;
-    final valid = source.where((record) {
-      final hour = record.focusStartHour;
-      return hour != null &&
-          hour >= 0 &&
-          hour <= 23 &&
-          (record.focusMinutes ?? 0) > 0;
-    }).toList();
-    if (valid.length < 4) return null;
-
-    final minutes = <int, int>{};
-    for (final record in valid) {
-      final hour = record.focusStartHour!;
-      minutes.update(
-        hour,
-        (total) => total + record.focusMinutes!,
-        ifAbsent: () => record.focusMinutes!,
-      );
-    }
-    final ranking = minutes.entries.toList()
-      ..sort((a, b) {
-        final byMinutes = b.value.compareTo(a.value);
-        return byMinutes == 0 ? a.key.compareTo(b.key) : byMinutes;
-      });
-    final days = valid
-        .map(
-          (record) =>
-              DateTime(record.day.year, record.day.month, record.day.day),
-        )
-        .toSet()
-        .length;
+    final evidence = FocusHourEvidence.fromRecords(records);
+    if (evidence == null) return null;
     return FocusHoursInsight._(
-      bestHour: ranking.first.key,
-      bestHourMinutes: ranking.first.value,
-      minutesByHour: Map.unmodifiable(minutes),
-      daysWithFocus: days,
+      bestHour: evidence.bestHour,
+      bestHourMinutes: evidence.secondsByHour[evidence.bestHour]! / 60,
+      minutesByHour: Map.unmodifiable({
+        for (final entry in evidence.secondsByHour.entries)
+          entry.key: entry.value / 60,
+      }),
+      daysWithFocus: evidence.daysWithFocus,
     );
   }
 
@@ -617,7 +590,7 @@ class FocusHoursInsight {
     return List.generate(5, (index) => start + index);
   }
 
-  int minutesForHour(int hour) => minutesByHour[hour] ?? 0;
+  double minutesForHour(int hour) => minutesByHour[hour] ?? 0;
 }
 
 class _FocusGridPainter extends CustomPainter {

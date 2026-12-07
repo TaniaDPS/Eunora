@@ -38,10 +38,20 @@ class UsageCaptureController extends ChangeNotifier {
   Future<void>? _refreshing;
   int? _refreshRevision;
 
+  // Debug-only, no identifiers, credentials, app names or usage events.
+  void _trace(String message) {
+    if (kDebugMode) debugPrint('[EunoraUsage] $message');
+  }
+
+  String _failureLabel(Object failure) => failure is ApiException
+      ? 'ApiException HTTP ${failure.status ?? "sin respuesta"}'
+      : failure.runtimeType.toString();
+
   void attach() {
     if (_disposed) return;
     if (_attached) return;
     _attached = true;
+    _trace("Controlador conectado; foreground=$foreground");
     platform.onConfirmationNeeded(refresh);
     uploader?.addListener(_uploadChanged);
     uploader?.attach();
@@ -74,6 +84,18 @@ class UsageCaptureController extends ChangeNotifier {
     if (focus.busy) {
       _revision++;
       if (!focus.suspendsUsageCapture && focus.usageCaptureWorkEnd != null) {
+        return;
+      }
+      // Home refreshes the focus journal on every return to the app. A read
+      // of an idle/finished journal must not cut an authorized daily window.
+      // Actual writes, pending transitions and discovered work still stop it.
+      if (!focus.suspendsUsageCapture &&
+          !focus.pending &&
+          !focus.blocked &&
+          focus.ended &&
+          snapshot['capture_context'] == 'general_usage_v1' &&
+          snapshot['general_authorized'] == true &&
+          snapshot['general_available'] == true) {
         return;
       }
       uploader?.invalidate();
@@ -124,12 +146,22 @@ class UsageCaptureController extends ChangeNotifier {
     return operation;
   }
 
+  /// Recheck capture, then wait for the eligible upload attempt before a report.
+  /// The uploader still enforces consent, ownership, retry and rate limits.
+  Future<void> refreshForAnalytics() async {
+    await refresh();
+    if (_disposed) return;
+    await uploader?.refresh();
+  }
+
   Future<void> _refresh(int revision) async {
+    String? checkedPermission;
     try {
       final api = settings.api;
       final profile = await api.sessions.localProfileId();
       if (revision != _revision) return;
       if (profile == null) {
+        _trace("Sin sesión local; captura detenida");
         _owner = null;
         snapshot = {
           'state': 'session_required',
@@ -143,7 +175,9 @@ class UsageCaptureController extends ChangeNotifier {
       final owner = '${api.transport.baseUrl}#$profile';
       final access = await platform.status();
       if (revision != _revision) return;
+      checkedPermission = access['permission'] as String?;
       if (access['state'] == 'unsupported') {
+        _trace('Canal nativo no disponible');
         snapshot = access;
         error = null;
         notifyListeners();
@@ -159,24 +193,79 @@ class UsageCaptureController extends ChangeNotifier {
           .firstOrNull;
       final allowed =
           state?['is_active'] == true && state?['is_current'] == true;
+      final expanded = ApiSettings.hasGeneralUsageConsent(state);
+      _trace(
+        'Consentimiento: active=${state?['is_active']} '
+        'current=${state?['is_current']} expanded=$expanded '
+        'permission=$checkedPermission',
+      );
+      // Server capability is independent of consent. Fail closed on an unknown flag.
+      var generalAvailable = false;
+      if (expanded) {
+        try {
+          generalAvailable = await settings.generalUsageAvailable();
+          _trace('Servidor permite uso cotidiano=$generalAvailable');
+        } catch (failure) {
+          _trace('Consulta de disponibilidad falló: ${_failureLabel(failure)}');
+        }
+      }
+      if (revision != _revision ||
+          profile != await api.sessions.localProfileId()) {
+        return;
+      }
+      final revocationPending =
+          await api.operations?.consentRevocationPending(
+            'usage_metrics_processing',
+          ) ??
+          false;
+      if (revision != _revision ||
+          profile != await api.sessions.localProfileId()) {
+        return;
+      }
       final workEnd = focus.usageCaptureOwner == profile
           ? focus.usageCaptureWorkEnd
           : null;
+      final general =
+          allowed &&
+          !revocationPending &&
+          generalAvailable &&
+          workEnd == null &&
+          !focus.pending &&
+          !focus.blocked &&
+          !focus.suspendsUsageCapture &&
+          focus.phase != 'work';
+      _trace(
+        'Decisión: general=$general allowed=$allowed '
+        'revocationPending=$revocationPending workActive=${workEnd != null} '
+        'focusPending=${focus.pending} focusBlocked=${focus.blocked} '
+        'focusSuspends=${focus.suspendsUsageCapture} phase=${focus.phase} '
+        'foreground=$foreground',
+      );
       _owner = owner;
       final captured = await platform.configure(
         owner: owner,
-        allowed: allowed,
+        allowed: allowed && !revocationPending,
+        generalUsage: general,
         foreground: foreground,
         focusId: workEnd == null ? null : focus.usageCaptureSessionId,
         workEnd: workEnd,
       );
       if (revision != _revision) return;
-      snapshot = captured;
+      _trace(
+        'Android configure: state=${captured['state']} '
+        'running=${captured['running']} permission=${captured['permission']}',
+      );
+      snapshot = {
+        ...captured,
+        'general_authorized': expanded,
+        'general_available': generalAvailable,
+      };
       error = null;
       notifyListeners();
       _upload();
     } catch (failure) {
       if (revision != _revision) return;
+      _trace("Confirmación falló: ${_failureLabel(failure)}");
       if (failure is ApiException &&
           (failure.status == null ||
               failure.status == 429 ||
@@ -185,8 +274,10 @@ class UsageCaptureController extends ChangeNotifier {
       } else {
         await platform.stop(now()).catchError((Object _) {});
       }
+      if (revision != _revision || _disposed) return;
       snapshot = {
         ...snapshot,
+        'permission': checkedPermission ?? 'unknown',
         'running': false,
         'state': 'confirmation_required',
       };
@@ -201,7 +292,13 @@ class UsageCaptureController extends ChangeNotifier {
     try {
       final value = await platform.status(_owner);
       if (revision != _revision) return;
-      snapshot = value;
+      _trace(
+        'Android status: state=${value['state']} '
+        'running=${value['running']} permission=${value['permission']} '
+        'leaseValid=${value['lease_valid']} '
+        'windows=${(value['windows'] as List?)?.length ?? 0}',
+      );
+      snapshot = {...snapshot, ...value};
       notifyListeners();
       _upload();
     } catch (_) {
@@ -247,11 +344,18 @@ class UsageCaptureController extends ChangeNotifier {
     final consent = (await settings.consents())
         .where((value) => value['consent_type'] == 'usage_metrics_processing')
         .firstOrNull;
+    final revocationPending =
+        await settings.api.operations?.consentRevocationPending(
+          'usage_metrics_processing',
+        ) ??
+        false;
     final currentProfile = await settings.api.sessions.localProfileId();
     if (revision != _revision || profile != currentProfile) {
       return;
     }
-    if (consent?['is_active'] != true || consent?['is_current'] != true) {
+    if (revocationPending ||
+        consent?['is_active'] != true ||
+        consent?['is_current'] != true) {
       await refresh();
       return;
     }

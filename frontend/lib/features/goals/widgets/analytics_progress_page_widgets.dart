@@ -21,12 +21,27 @@ extension _AnalyticsProgressPageWidgets on _EunoraAnalyticsProgressPageState {
       );
     }
     if (progress == null || !progress.hasData) {
-      return _messageState(
-        'Aún no hay registros de objetivos, hábitos o intervenciones.',
-        action: widget.goalsRepository == null
-            ? null
-            : 'Crear mi primer objetivo',
-        onPressed: widget.goalsRepository == null ? null : () => _openGoals(),
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _messageState(
+            'Aún no hay registros de objetivos, hábitos o intervenciones.',
+            action: widget.goalsRepository == null
+                ? null
+                : 'Crear mi primer objetivo',
+            onPressed: widget.goalsRepository == null
+                ? null
+                : () => _openGoals(),
+          ),
+          if (widget.messagesInterventionsRepository != null) ...[
+            const SizedBox(height: 12),
+            _sectionHeading('Pausas e intervenciones'),
+            const SizedBox(height: 5),
+            _interventions(progress ?? ProgressOverview.empty),
+          ],
+          const SizedBox(height: 12),
+          _generalAdvice(),
+        ],
       );
     }
 
@@ -63,9 +78,9 @@ extension _AnalyticsProgressPageWidgets on _EunoraAnalyticsProgressPageState {
               Expanded(
                 child: _kpi(
                   key: const ValueKey('progress_breaks_kpi'),
-                  title: 'Vuelta a ti mismo',
-                  value: progress.breaksAndInterventions?.toString() ?? '—',
-                  detail: 'Aceptaciones y pausas completadas',
+                  title: 'Pausas completadas',
+                  value: progress.pausesTaken?.toString() ?? '—',
+                  detail: 'esta semana',
                   background: const Color(0xFFF7F5FF),
                   border: const Color(0xFFC8BFFF),
                   foreground: const Color(0xFF574B96),
@@ -105,9 +120,16 @@ extension _AnalyticsProgressPageWidgets on _EunoraAnalyticsProgressPageState {
             const SizedBox(height: 8),
           ],
         const SizedBox(height: 10),
+        _sectionHeading(
+          'Mis hábitos',
+          'Ver todos',
+          const ValueKey('progress_all_habits'),
+          () => _openHabits(progress),
+        ),
+        const SizedBox(height: 5),
         _habits(progress),
         const SizedBox(height: 12),
-        _sectionHeading('Intervenciones'),
+        _sectionHeading('Pausas e intervenciones'),
         const SizedBox(height: 5),
         _interventions(progress),
         const SizedBox(height: 10),
@@ -123,33 +145,7 @@ extension _AnalyticsProgressPageWidgets on _EunoraAnalyticsProgressPageState {
         else
           _message(progress.messages.first),
         const SizedBox(height: 7),
-        _sectionHeading(
-          'Eunora te sugiere',
-          'Más consejos',
-          const ValueKey('progress_more_tips'),
-          () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => EunoraAnalyticsAdvicePage(
-                advices:
-                    (widget.repository is DemoProgressRepository ||
-                        (widget.repository is GoalsBackedProgressRepository &&
-                            (widget.repository as GoalsBackedProgressRepository)
-                                .isDemo))
-                    ? eunoraDemoAdvices
-                    : const <EunoraAdvice>[],
-                onTabSelected: (index) {
-                  Navigator.of(context).popUntil((route) => route.isFirst);
-                  widget.onTabSelected(index);
-                },
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 5),
-        if (progress.suggestions.isEmpty)
-          _emptyText('Aún no hay sugerencias disponibles.')
-        else
-          _suggestion(progress.suggestions.first),
+        _generalAdvice(),
       ],
     );
   }
@@ -246,31 +242,10 @@ extension _AnalyticsProgressPageWidgets on _EunoraAnalyticsProgressPageState {
             ),
             const SizedBox(width: 9),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'Mis hábitos',
-                    style: _style(
-                      9,
-                      weight: FontWeight.w600,
-                      color: _EunoraAnalyticsProgressPageState._teal,
-                    ),
-                  ),
-                  Text(
-                    '${_fraction(progress.habitsCompletedToday, progress.habitsPlannedToday)} completados hoy',
-                    style: _style(
-                      9,
-                      color: _EunoraAnalyticsProgressPageState._muted,
-                    ),
-                  ),
-                ],
+              child: Text(
+                '${_fraction(progress.habitsCompletedToday, progress.habitsPlannedToday)} completados hoy',
+                style: _style(11, weight: FontWeight.w500),
               ),
-            ),
-            Text(
-              'Ver todos',
-              style: _style(10, color: _EunoraAnalyticsProgressPageState._teal),
             ),
             const SizedBox(width: 8),
             const Icon(
@@ -486,7 +461,7 @@ extension _AnalyticsProgressPageWidgets on _EunoraAnalyticsProgressPageState {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${progress.interventionsTaken?.toString() ?? '—'} intervenciones · ${progress.pausesTaken?.toString() ?? '—'} pausa${progress.pausesTaken == 1 ? '' : 's'}',
+                    '${progress.interventionsTaken?.toString() ?? '—'} sugerencias aceptadas · ${progress.pausesTaken?.toString() ?? '—'} pausas completadas',
                     style: _style(
                       11,
                       weight: FontWeight.w600,
@@ -494,7 +469,7 @@ extension _AnalyticsProgressPageWidgets on _EunoraAnalyticsProgressPageState {
                     ),
                   ),
                   Text(
-                    'Consideraste ${progress.helpfulInterventions?.toString() ?? '—'} útiles',
+                    'Ver historial de pausas y sugerencias',
                     style: _style(
                       9,
                       color: _EunoraAnalyticsProgressPageState._muted,
@@ -553,6 +528,31 @@ extension _AnalyticsProgressPageWidgets on _EunoraAnalyticsProgressPageState {
         ),
       ],
     ),
+  );
+
+  Widget _generalAdvice() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _sectionHeading(
+        'Eunora te sugiere',
+        'Más consejos',
+        const ValueKey('progress_more_tips'),
+        () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => EunoraAnalyticsAdvicePage(
+              onTabSelected: (index) {
+                Navigator.of(context).popUntil((route) => route.isFirst);
+                widget.onTabSelected(index);
+              },
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(height: 5),
+      _suggestion(
+        'Consejo general · ${eunoraGeneralAdvices.first.description}',
+      ),
+    ],
   );
 
   Widget _suggestion(String suggestion) => Container(

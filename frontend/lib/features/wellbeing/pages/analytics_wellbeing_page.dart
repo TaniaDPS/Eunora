@@ -16,7 +16,9 @@ import 'analytics_focus_pattern_page.dart';
 import '../domain/wellbeing_data.dart';
 import '../data/mood_energy_store.dart';
 import '../widgets/wellbeing_entry_card.dart';
+import '../../analytics/domain/analytics_calendar.dart';
 import '../../analytics/widgets/analytics_section_header.dart';
+import '../../analytics/widgets/analytics_period_selector.dart';
 import '../../../core/theme/eunora_tokens.dart';
 
 part '../widgets/analytics_wellbeing_page_widgets.dart';
@@ -113,6 +115,23 @@ class _WellbeingState extends State<EunoraAnalyticsWellbeingPage> {
         oldWidget.moodEnergyStore != widget.moodEnergyStore) {
       _load();
     }
+  }
+
+  String get _periodCaption {
+    final today = AnalyticsCalendar.date(_calendarNow);
+    if (_period == WellbeingPeriod.custom && _custom != null) {
+      return AnalyticsCalendar.periodLabel(
+        'custom',
+        _custom!.start,
+        _custom!.end,
+      );
+    }
+    final first = switch (_period) {
+      WellbeingPeriod.week => AnalyticsCalendar.monday(today),
+      WellbeingPeriod.month => AnalyticsCalendar.monthStart(today),
+      _ => today,
+    };
+    return AnalyticsCalendar.periodLabel(_period.name, first, today);
   }
 
   List<WellbeingRecord> get _records {
@@ -236,6 +255,35 @@ class _WellbeingState extends State<EunoraAnalyticsWellbeingPage> {
   void _selectMetric(WellbeingMetric metric) =>
       setState(() => _metric = metric);
 
+  Future<void> _refreshWellbeing() => _load();
+
+  Widget _scrollContent() {
+    final scroll = SingleChildScrollView(
+      key: const ValueKey('wellbeing_scroll'),
+      physics: const AlwaysScrollableScrollPhysics(
+        parent: ClampingScrollPhysics(),
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: _body(),
+          ),
+        ),
+      ),
+    );
+
+    return RefreshIndicator(
+      key: const ValueKey('wellbeing_pull_to_refresh'),
+      onRefresh: _refreshWellbeing,
+      color: EunoraTokens.brandTeal,
+      backgroundColor: EunoraTokens.surface,
+      semanticsLabel: 'Actualizar',
+      child: scroll,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     const bg = Color(0xFFF7FAF9);
@@ -299,26 +347,7 @@ class _WellbeingState extends State<EunoraAnalyticsWellbeingPage> {
                         onSelectTab: _openTab,
                       ),
 
-                      Expanded(
-                        child: SingleChildScrollView(
-                          key: const ValueKey('wellbeing_scroll'),
-                          physics: const ClampingScrollPhysics(),
-                          child: Center(
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 440),
-                              child: Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  16,
-                                  0,
-                                  16,
-                                  12,
-                                ),
-                                child: _body(),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                      Expanded(child: _scrollContent()),
                     ],
                   ),
                 ),

@@ -101,6 +101,26 @@ class ApiWellbeingRepository implements WellbeingRepository {
     final report = await analytics.loadReport(period: 'last_31_days');
     await store.useCalendarZone(report.zone);
     await store.refreshHistory();
+    final focusByDay = <String, Map<int, int>>{};
+    for (final hour in report.hourly) {
+      final seconds = hour['focus_effective_seconds'] as int?;
+      if (seconds == null ||
+          seconds <= 0 ||
+          (hour['focus_unknown_sessions'] as int? ?? 0) > 0) {
+        continue;
+      }
+      final local = CalendarZone.at(
+        DateTime.parse(hour['start'] as String),
+        report.zone,
+      );
+      final date = localDate(local);
+      final totals = focusByDay.putIfAbsent(date, () => <int, int>{});
+      totals.update(
+        local.hour,
+        (value) => value + seconds,
+        ifAbsent: () => seconds,
+      );
+    }
     return [
       for (final day in report.daily)
         WellbeingRecord(
@@ -110,6 +130,9 @@ class ApiWellbeingRepository implements WellbeingRepository {
                   day['focus_effective_seconds'] != null
               ? (day['focus_effective_seconds'] as int) ~/ 60
               : null,
+          focusSecondsByHour: day['focus_unknown_sessions'] == 0
+              ? focusByDay[day['label']] ?? const <int, int>{}
+              : const <int, int>{},
           socialMinutes:
               day['usage_boundary_windows'] == 0 &&
                   day['usage_excluded_windows'] == 0 &&

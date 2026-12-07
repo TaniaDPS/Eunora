@@ -39,7 +39,7 @@
             android:stopWithTask="true"
             android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="User-started focus session: local, consented aggregation of app usage; no app content or raw events leave the device."/>
+                android:value="User-authorized focus or daily app usage: visible local aggregation, no app content or raw events leave the device."/>
         </service>
         <activity
             android:name=".MainActivity"

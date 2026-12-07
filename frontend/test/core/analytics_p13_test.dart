@@ -382,6 +382,26 @@ void main() {
   });
 
   test(
+    'ANA04 API uses actual local hourly focus and excludes unknown days',
+    () async {
+      final h = AnalyticsHarness();
+      await h.api.sessions.connect();
+      final records = await ApiWellbeingRepository(
+        h.analytics,
+        h.store,
+      ).loadRecords();
+      expect(records.single.focusSecondsByHour, {1: 1200});
+      expect(FocusHourEvidence.fromRecords(records), isNull);
+      (h.fixture['daily'] as List).first['focus_unknown_sessions'] = 1;
+      final incomplete = await ApiWellbeingRepository(
+        h.analytics,
+        h.store,
+      ).loadRecords();
+      expect(incomplete.single.focusSecondsByHour, isEmpty);
+    },
+  );
+
+  test(
     'complete coverage uses the actual social category from Android',
     () async {
       final h = AnalyticsHarness();
@@ -456,13 +476,22 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('America/New_York'), findsOneWidget);
-      expect(find.text('Foco efectivo'), findsOneWidget);
+      // The zone is used for bucketing, not shown as technical text.
+      expect(find.textContaining('America/New_York'), findsNothing);
+      expect(find.text('Uso observado'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('analytics_metric_usage')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
       expect(find.textContaining('14h 20m'), findsNothing);
       await tester.tap(find.byKey(const ValueKey('real_period_today')));
       await tester.pumpAndSettle();
       expect(repository.periods.last, 'today');
+      expect(
+        find.byTooltip('entre 00:00 y 04:00 · Enfoque: 20 min 0 s'),
+        findsOneWidget,
+      );
       await tester.tap(find.byKey(const ValueKey('real_period_month')));
       await tester.pumpAndSettle();
       expect(repository.periods.last, 'month');
@@ -489,7 +518,11 @@ void main() {
       repository.failure = false;
       await tester.tap(find.textContaining('Reintentar'));
       await tester.pumpAndSettle();
-      expect(find.text('Foco efectivo'), findsOneWidget);
+      expect(find.text('Uso observado'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('analytics_metric_usage')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );

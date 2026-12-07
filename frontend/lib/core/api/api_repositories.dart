@@ -520,8 +520,8 @@ class ApiIntentionRepository implements IntentionRepository {
     ) as Json;
 
     frequency = switch (preferences['max_per_24_hours']) {
-      6 => 'frequent',
-      4 => 'balanced',
+      4 => 'frequent',
+      2 => 'balanced',
       1 => 'calm',
       _ => frequency,
     };

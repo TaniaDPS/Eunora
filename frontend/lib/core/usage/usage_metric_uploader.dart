@@ -53,6 +53,7 @@ class UsageMetricUploader extends ChangeNotifier {
     'expired': 0,
   };
   String? error;
+  int _bufferedWindows = 0;
   String? _key;
   Json? _saved;
   Future<void>? _running;
@@ -118,6 +119,7 @@ class UsageMetricUploader extends ChangeNotifier {
     snapshot = {
       'state': state,
       'pending': (_saved?['pending'] as List?)?.length ?? 0,
+      'buffered_windows': _bufferedWindows,
       'confirmed': _saved?['confirmed'] ?? 0,
       'expired': _saved?['expired'] ?? 0,
       'next_attempt_ms': _saved?['next_at'],
@@ -176,6 +178,7 @@ class UsageMetricUploader extends ChangeNotifier {
   bool _validBody(Json body) {
     const allowed = {
       'client_metric_id',
+      'capture_context',
       'focus_session_id',
       'observed_category',
       'category_taxonomy_version',
@@ -188,6 +191,9 @@ class UsageMetricUploader extends ChangeNotifier {
     final start = DateTime.tryParse(body['window_start'] as String? ?? '');
     final end = DateTime.tryParse(body['window_end'] as String? ?? '');
     return body.keys.toSet().difference(allowed).isEmpty &&
+        (body['capture_context'] == null ||
+            (body['capture_context'] == 'general_usage_v1' &&
+                body['focus_session_id'] == null)) &&
         _uuid.hasMatch(body['client_metric_id'] as String? ?? '') &&
         categories.contains(body['observed_category']) &&
         body['category_taxonomy_version'] == 'categories-provisional-v1' &&
@@ -245,6 +251,7 @@ class UsageMetricUploader extends ChangeNotifier {
   }
 
   Future<void> _run() async {
+    _bufferedWindows = 0;
     final revision = _revision;
     try {
       final profile = await api.sessions.localProfileId();
@@ -300,12 +307,34 @@ class UsageMetricUploader extends ChangeNotifier {
         _publish('paused');
         return;
       }
-      if (focus.usageCaptureOwner != profile ||
+      if ((focus.usageCaptureOwner != null &&
+              focus.usageCaptureOwner != profile) ||
           focus.pending ||
           focus.blocked ||
           focus.suspendsUsageCapture) {
         await _save();
         _publish('focus_pending');
+        return;
+      }
+      final expanded = ApiSettings.hasGeneralUsageConsent(consent);
+      var generalAvailable = false;
+      if (expanded) {
+        try {
+          generalAvailable = await settings.generalUsageAvailable();
+        } catch (_) {
+          await _save();
+          error = 'No pudimos confirmar la disponibilidad del uso cotidiano.';
+          _publish('waiting');
+          _schedule();
+          return;
+        }
+      }
+      if (!await _current(revision, profile)) return;
+      if (await api.operations?.consentRevocationPending(
+            'usage_metrics_processing',
+          ) ==
+          true) {
+        _publish('consent_required');
         return;
       }
       final grant = DateTime.tryParse(consent?['occurred_at'] as String? ?? '');
@@ -323,8 +352,17 @@ class UsageMetricUploader extends ChangeNotifier {
                     .isBefore(DateTime.fromMillisecondsSinceEpoch(lowerBound)),
           )
           .toList();
+      // Scope loss or disabled operational flag discards incompatible general bodies.
+      if (!generalAvailable) {
+        _saved!['pending'] = _pending
+            .where(
+              (op) =>
+                  (op['body'] as Json)['capture_context'] != 'general_usage_v1',
+            )
+            .toList();
+      }
       if (oldHead != _pending.firstOrNull) _saved!['blocked'] = null;
-      _stage(access, lowerBound);
+      _stage(access, lowerBound, generalAvailable: generalAvailable);
       await _save(); // IDs and exact bodies are durable before any POST.
       if (!await _current(revision, profile)) return;
       if (_saved!['blocked'] != null) {
@@ -365,6 +403,10 @@ class UsageMetricUploader extends ChangeNotifier {
         );
       }
       final metric = response['metric'] as Json;
+      if (body['capture_context'] == 'general_usage_v1' &&
+          metric['context_type'] != 'general_usage_v1') {
+        throw const ApiException(502, 'El servidor confirmó otro contexto.');
+      }
       for (final field in ['window_start', 'window_end']) {
         if (DateTime.tryParse(metric[field] as String? ?? '') !=
             DateTime.parse(body[field] as String)) {
@@ -436,7 +478,11 @@ class UsageMetricUploader extends ChangeNotifier {
     }
   }
 
-  void _stage(UsageJson snapshot, int lowerBound) {
+  void _stage(
+    UsageJson snapshot,
+    int lowerBound, {
+    required bool generalAvailable,
+  }) {
     final windows = <Json>[];
     final sources = snapshot['windows'] as List? ?? [];
     if (sources.length > maxPending) {
@@ -468,6 +514,19 @@ class UsageMetricUploader extends ChangeNotifier {
           (row['focus_session_id'] != null &&
               !_uuid.hasMatch(row['focus_session_id'] as String))) {
         throw const FormatException('Invalid capture interval');
+      }
+      final context = row['capture_context'];
+      if (context != null) {
+        if (context != 'general_usage_v1' ||
+            !generalAvailable ||
+            row['focus_session_id'] != null ||
+            row['context_known'] != true ||
+            focus.usageWorkBoundaries.any((at) => start < at && at < end)) {
+          _seen[row['id'] as String] = end;
+          continue;
+        }
+      } else if (focus.usageCaptureOwner == null) {
+        continue;
       }
       var total = 0;
       final unique = <String>{};
@@ -515,6 +574,7 @@ class UsageMetricUploader extends ChangeNotifier {
       if (group.isNotEmpty &&
           (group.last['window_end_ms'] != row['window_start_ms'] ||
               group.first['focus_session_id'] != row['focus_session_id'] ||
+              group.first['capture_context'] != row['capture_context'] ||
               group.first['context_known'] != row['context_known'] ||
               (group.first['unobserved_ms'] == 0) !=
                   (row['unobserved_ms'] == 0) ||
@@ -552,11 +612,22 @@ class UsageMetricUploader extends ChangeNotifier {
       }
     }
     if (group.isNotEmpty &&
-        (group.first['focus_session_id'] != focus.usageCaptureSessionId ||
+        (group.first['capture_context'] == 'general_usage_v1' ||
+            group.first['focus_session_id'] != focus.usageCaptureSessionId ||
             focus.usageCaptureWorkEnd == null ||
             focus.usageWorkBoundaries.contains(group.last['window_end_ms']))) {
       _freeze(group);
     }
+    // Valid observations can still be waiting for a complete upload group.
+    // Count only unqueued windows with observed activity, never idle time.
+    _bufferedWindows = windows.where((row) {
+      if (_seen.containsKey(row['id'])) return false;
+      return (row['categories'] as List).any((raw) {
+        final cat = raw as Map;
+        return (cat['duration_ms'] as int) > 0 ||
+            (cat['opening_count'] as int) > 0;
+      });
+    }).length;
   }
 
   void _freeze(List<Json> windows) {
@@ -577,6 +648,8 @@ class UsageMetricUploader extends ChangeNotifier {
       if (sum[0] == 0 && sum[1] == 0) continue;
       final body = <String, dynamic>{
         'client_metric_id': newClientId(),
+        if (windows.first['capture_context'] == 'general_usage_v1')
+          'capture_context': 'general_usage_v1',
         'focus_session_id': windows.first['context_known'] == true
             ? windows.first['focus_session_id']
             : null,

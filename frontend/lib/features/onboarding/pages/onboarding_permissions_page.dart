@@ -313,7 +313,7 @@ class _EunoraOnboardingPermissionsPageState
       border: usage ? const Color(0xFFA9C8F2) : const Color(0xFFEBC879),
       title: details.title,
       description: usage
-          ? 'Observa el uso de otras apps durante el enfoque.'
+          ? 'Permite observar el uso de otras apps durante el día.'
           : 'Recibe recordatorios y sugerencias.',
       status: _statuses[type]!,
       iconBackground: details.iconBackground,
@@ -533,7 +533,7 @@ class _EunoraOnboardingPermissionsPageState
                               background: const Color(0xFFF3F7FD),
                               border: const Color(0xFFA9C8F2),
                               title: 'Uso de apps',
-                              description: 'Observa el uso de otras apps durante el enfoque.',
+                              description: 'Permite observar el uso de otras apps durante el día.',
                               status: _statuses[EunoraPermissionType.appUsage]!,
                               iconBackground: const Color(0xFFE7F0FC),
                               iconColor: EunoraTokens.blue600,
@@ -665,7 +665,7 @@ _PermissionDetails _permissionDetails(EunoraPermissionType permission) {
   return switch (permission) {
     EunoraPermissionType.appUsage => const _PermissionDetails(
       title: 'Uso de apps',
-      prompt: '¿Quieres permitir que Eunora compare tu tiempo en pantalla con tus momentos de foco?',
+      prompt: '¿Quieres permitir que Eunora observe el tiempo de uso de otras apps durante el día?',
       iconBackground: Color(0xFFE7F0FC),
       iconPath: 'assets/icons/navigation/graph.png',
       iconColor: EunoraTokens.blue600,

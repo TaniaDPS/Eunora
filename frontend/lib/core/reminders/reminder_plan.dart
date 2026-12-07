@@ -227,6 +227,13 @@ Json reminderPlan({
         preferences['support_style'] != 'disabled' &&
         (preferences['max_per_24_hours'] as int) > 0) {
       for (final row in interventions) {
+        // General rules require BE-3 immediate revalidation. History is never
+        // authority for these notifications; keep the existing focus reminders.
+        if (row['strategy_version'] == 'rules-general-v1' ||
+            row['reason_code'] == 'recreational_daily_limit_reached' ||
+            row['reason_code'] == 'rest_usage_minimum_reached') {
+          continue;
+        }
         final generated = DateTime.parse(row['generated_at'] as String);
         // A renewed grant must not revive a previous authorization's queue.
         if (generated.isBefore(grant)) continue;

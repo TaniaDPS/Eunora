@@ -42,6 +42,7 @@ data class UsageWindow(
     val idle: Long,
     val excluded: Long,
     val contextKnown: Boolean = true,
+    val captureContext: String? = null,
 )
 
 /** Half-open windows, disjoint durations, no raw event persistence. */
@@ -50,7 +51,7 @@ class UsageAggregation(
     private val ownPackage: String,
     // SDK capability only; actual own fullscreen evidence arrives separately.
     private val multiResume: Boolean,
-    private val focusId: String,
+    private val focusId: String?,
     private val emit: (UsageWindow) -> Unit,
 ) {
     var cursor = start
