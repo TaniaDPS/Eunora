@@ -73,7 +73,7 @@ def test_accounts_migration_preserves_existing_profiles_and_is_reversible(migrat
         assert (
             db.scalar(sa.text("SELECT version_num FROM alembic_version"))
             == settings.expected_db_revision
-            == "20261207_0029"
+            == "20261207_0030"
         )
         assert (
             db.execute(sa.text("SELECT id, created_at FROM anonymous_profiles ORDER BY id")).all()

@@ -13,7 +13,6 @@ from sqlalchemy.orm import Session
 
 from alembic import command
 from app.core.config import settings
-from app.db.base import Base
 from app.db.session import get_db
 from app.main import app
 from app.models import (
@@ -32,7 +31,7 @@ from tests.integration.test_old_metrics import owned_context as owned_context
 
 pytestmark = pytest.mark.integration
 PATH = "/api/v1/profiles/me/intervention-preferences"
-HEAD = "20261207_0029"
+HEAD = "20261207_0030"
 PREVIOUS = "20261206_0027"
 
 
@@ -84,12 +83,15 @@ def test_historical_transition_preserves_data_and_documents_lossy_roundtrip(migr
             )
         db.commit()
 
+    historical_schema = sa.MetaData()
+    historical_schema.reflect(bind=database.engine)
+
     def snapshot():
         with database.engine.connect() as db:
             return {
                 table.name: [dict(row) for row in db.execute(sa.select(table)).mappings()]
-                for table in Base.metadata.sorted_tables
-                if table.name != "acceptance_shadow"
+                for table in historical_schema.sorted_tables
+                if table.name != "alembic_version"
             }
 
     before = snapshot()

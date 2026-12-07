@@ -51,9 +51,9 @@ Este inventario no acredita integración Android ni porcentaje de la aplicación
 | POST | `/api/v1/focus-sessions/{focus_session_id}/events` | Requerida | 200, 201, 401, 404, 409, 422, 429, 503 | `add_focus_event_api_v1_focus_sessions__focus_session_id__events_post` |
 | PATCH | `/api/v1/focus-sessions/{focus_session_id}/finish` | Requerida | 200, 401, 404, 409, 422 | `finish_focus_session_api_v1_focus_sessions__focus_session_id__finish_patch` |
 | GET | `/api/v1/goals` | Requerida | 200, 401, 422 | `list_goals_api_v1_goals_get` |
-| POST | `/api/v1/goals` | Requerida | 200, 201, 401, 404, 409, 422, 429, 503 | `create_api_v1_goals_post` |
+| POST | `/api/v1/goals` | Requerida | 200, 201, 401, 403, 404, 409, 422, 429, 503 | `create_api_v1_goals_post` |
 | GET | `/api/v1/goals/{goal_id}` | Requerida | 200, 401, 404, 422 | `get_goal_api_v1_goals__goal_id__get` |
-| PATCH | `/api/v1/goals/{goal_id}` | Requerida | 200, 401, 404, 409, 422, 429, 503 | `patch_goal_api_v1_goals__goal_id__patch` |
+| PATCH | `/api/v1/goals/{goal_id}` | Requerida | 200, 401, 403, 404, 409, 422, 429, 503 | `patch_goal_api_v1_goals__goal_id__patch` |
 | DELETE | `/api/v1/goals/{goal_id}` | Requerida | 204, 401, 404, 409, 422, 429, 503 | `archive_api_v1_goals__goal_id__delete` |
 | GET | `/api/v1/goals/{goal_id}/tasks` | Requerida | 200, 401, 404, 422 | `list_tasks_api_v1_goals__goal_id__tasks_get` |
 | POST | `/api/v1/goals/{goal_id}/tasks` | Requerida | 200, 201, 401, 404, 409, 422, 429, 503 | `create_task_api_v1_goals__goal_id__tasks_post` |
@@ -64,10 +64,10 @@ Este inventario no acredita integración Android ni porcentaje de la aplicación
 | POST | `/api/v1/guiding-intentions` | Requerida | 200, 201, 401, 404, 409, 422, 429, 503 | `activate_api_v1_guiding_intentions_post` |
 | GET | `/api/v1/guiding-intentions/current` | Requerida | 200, 401, 404 | `get_current_api_v1_guiding_intentions_current_get` |
 | GET | `/api/v1/habits` | Requerida | 200, 401, 422 | `list_habits_api_v1_habits_get` |
-| POST | `/api/v1/habits` | Requerida | 200, 201, 401, 404, 409, 422, 429, 503 | `create_api_v1_habits_post` |
+| POST | `/api/v1/habits` | Requerida | 200, 201, 401, 403, 404, 409, 422, 429, 503 | `create_api_v1_habits_post` |
 | GET | `/api/v1/habits/daily-summary` | Requerida | 200, 401, 422 | `get_daily_summary_api_v1_habits_daily_summary_get` |
 | GET | `/api/v1/habits/{habit_id}` | Requerida | 200, 401, 404, 422 | `get_habit_api_v1_habits__habit_id__get` |
-| PATCH | `/api/v1/habits/{habit_id}` | Requerida | 200, 401, 404, 409, 422, 429, 503 | `patch_habit_api_v1_habits__habit_id__patch` |
+| PATCH | `/api/v1/habits/{habit_id}` | Requerida | 200, 401, 403, 404, 409, 422, 429, 503 | `patch_habit_api_v1_habits__habit_id__patch` |
 | DELETE | `/api/v1/habits/{habit_id}` | Requerida | 204, 401, 404, 409, 422, 429, 503 | `archive_api_v1_habits__habit_id__delete` |
 | GET | `/api/v1/habits/{habit_id}/completions` | Requerida | 200, 401, 404, 422 | `completion_history_api_v1_habits__habit_id__completions_get` |
 | POST | `/api/v1/habits/{habit_id}/completions` | Requerida | 200, 201, 401, 404, 409, 422, 429, 503 | `complete_api_v1_habits__habit_id__completions_post` |

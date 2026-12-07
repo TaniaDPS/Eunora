@@ -223,7 +223,6 @@ async def test_progress_rounds_half_up_excludes_archived_and_batches_without_n_p
 @pytest.mark.parametrize(
     "field",
     [
-        "title",
         "description",
         "personal_text",
         "notes",
@@ -389,7 +388,7 @@ async def test_habit_relation_ownership_detach_history_and_legacy_fingerprint(h)
 
     canonical = json.dumps(
         HabitCreate.model_validate(body).model_dump(
-            mode="json", exclude={"client_habit_id", "goal_id"}
+            mode="json", exclude={"client_habit_id", "goal_id", "title"}
         ),
         sort_keys=True,
         separators=(",", ":"),
@@ -555,9 +554,11 @@ def test_openapi_goals_tasks_habit_relation_and_private_contracts():
         component = components[name]
         assert component["additionalProperties"] is False
         assert (
-            not {"profile_id", "title", "description", "personal_text", "creation_fingerprint"}
+            not {"profile_id", "description", "personal_text", "creation_fingerprint"}
             & component["properties"].keys()
         )
+        assert ("title" in component["properties"]) == name.startswith("Goal")
+        assert ("title_if_missing" in component["properties"]) == (name == "GoalPatch")
     for name in ("GoalRead", "TaskRead"):
         for prop in ("id", "completed_at", "archived_at", "created_at", "updated_at"):
             assert components[name]["properties"][prop]["readOnly"]

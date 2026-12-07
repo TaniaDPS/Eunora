@@ -11,7 +11,7 @@ type LabelKey = Annotated[
 
 
 class LocalLabelConfig(ApiSchema):
-    """Shared private label vocabulary; custom text stays on the device."""
+    """Shared label vocabulary for preset keys and custom labels."""
 
     label_kind: HabitLabelKind
     label_key: LabelKey | None = None

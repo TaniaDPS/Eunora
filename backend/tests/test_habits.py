@@ -127,7 +127,6 @@ async def test_invalid_config_returns_422_without_mutation(h, changes):
 @pytest.mark.parametrize(
     "field",
     [
-        "title",
         "name",
         "description",
         "habit_text",
@@ -456,10 +455,10 @@ def test_openapi_includes_nine_secured_routes_and_safe_contracts():
     ):
         props = schema["components"]["schemas"][name]
         assert props["additionalProperties"] is False
-        assert (
-            not {"profile_id", "title", "name", "description", "habit_text"}
-            & props["properties"].keys()
-        )
+        assert not {"profile_id", "name", "description", "habit_text"} & props["properties"].keys()
+        assert ("title" in props["properties"]) == ("Completion" not in name)
+        assert ("title_if_missing" in props["properties"]) == (name == "HabitPatch")
+    assert "title" in schema["components"]["schemas"]["DailyHabit"]["properties"]
     for path in (PATH, PATH + "/{habit_id}/completions"):
         assert {"200", "201", "409", "422"} <= schema["paths"][path]["post"]["responses"].keys()
         assert "X-Total-Count" in schema["paths"][path]["get"]["responses"]["200"]["headers"]

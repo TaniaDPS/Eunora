@@ -306,7 +306,7 @@ def test_additive_preferences_migration_preserves_existing_values_and_roundtrips
                 )
             ),
         }
-        assert db.scalar(sa.text("SELECT version_num FROM alembic_version")) == "20261207_0029"
+        assert db.scalar(sa.text("SELECT version_num FROM alembic_version")) == "20261207_0030"
     for values in (
         {"recreational_daily_limit_seconds": 0},
         {"rest_start": "22:00:00"},
@@ -318,4 +318,4 @@ def test_additive_preferences_migration_preserves_existing_values_and_roundtrips
     with database.engine.connect() as db:
         assert dict(db.execute(sa.select(prefs)).mappings().one()) == before
     command.upgrade(database.config, "head")
-    assert settings.expected_db_revision == "20261207_0029"
+    assert settings.expected_db_revision == "20261207_0030"

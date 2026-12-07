@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy import select
 
 from app.api.dependencies import CurrentProfile, DatabaseSession
@@ -15,6 +15,7 @@ from app.services import goals
 
 router = APIRouter(dependencies=[Depends(require_unchanged)], prefix="/goals", tags=["goals"])
 WRITE_ERRORS = error_responses(401, 404, 409, 422, 429, 503)
+TITLE_WRITE_ERRORS = {**WRITE_ERRORS, **error_responses(403)}
 
 
 @router.post(
@@ -24,7 +25,7 @@ WRITE_ERRORS = error_responses(401, 404, 409, 422, 429, 503)
     dependencies=[profile_limit("goal-write", 120)],
     responses={
         200: {"model": GoalRead, "description": "Identical creation replay"},
-        **WRITE_ERRORS,
+        **TITLE_WRITE_ERRORS,
     },
 )
 async def create(
@@ -69,12 +70,18 @@ async def get_goal(goal_id: UUID, profile: CurrentProfile, db: DatabaseSession) 
     "/{goal_id}",
     response_model=GoalRead,
     dependencies=[profile_limit("goal-write", 120)],
-    responses=WRITE_ERRORS,
+    responses=TITLE_WRITE_ERRORS,
 )
 async def patch_goal(
-    goal_id: UUID, payload: GoalPatch, profile: CurrentProfile, db: DatabaseSession
+    goal_id: UUID,
+    payload: GoalPatch,
+    profile: CurrentProfile,
+    db: DatabaseSession,
+    request: Request,
 ) -> GoalRead:
-    goal = await goals.update_goal(db, profile.id, goal_id, payload)
+    goal = await goals.update_goal(
+        db, profile.id, goal_id, payload, has_if_match="if-match" in request.headers
+    )
     return (await goals.goal_reads(db, profile.id, [goal]))[0]
 
 

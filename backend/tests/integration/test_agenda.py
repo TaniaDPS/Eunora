@@ -25,12 +25,13 @@ from tests.integration.test_anonymous_flow import authorization, create_session
 from tests.integration.test_legacy_category_migration import (
     migration_database as migration_database,
 )
+from tests.integration.test_legacy_category_migration import reflect
 from tests.integration.test_rate_limits import enabled_limits as enabled_limits
 from tests.test_agenda import DAY, PATH, agenda_payload, planning_payload, seed_calendar
 from tests.test_goals import goal_payload, task_payload
 
 pytestmark = pytest.mark.integration
-HEAD = "20261207_0029"
+HEAD = "20261207_0030"
 OLD_HEAD = "20261030_0010"
 
 
@@ -363,6 +364,8 @@ def snapshot(engine, tables):
                 columns.append(sa.null().label("display_name"))
             if name == "accounts" and "google_sub" not in table.c:
                 columns.append(sa.null().label("google_sub"))
+            if name in {"goals", "habits"} and "title" not in table.c:
+                columns.append(sa.null().label("title"))
             data[name] = sorted(repr(tuple(row)) for row in db.execute(sa.select(*columns)))
     return data
 
@@ -374,10 +377,12 @@ def test_upgrade_preserves_goals_tasks_habits_and_completions_and_safe_downgrade
     command.upgrade(database.config, OLD_HEAD)
     owner, goal_id, task_id, habit_id = (uuid4() for _ in range(4))
     with Session(database.engine) as db:
-        profiles = sa.Table("anonymous_profiles", sa.MetaData(), autoload_with=database.engine)
+        profiles = reflect(database.engine, "anonymous_profiles")
+        goals = reflect(database.engine, "goals")
+        habits = reflect(database.engine, "habits")
         db.execute(profiles.insert().values(id=owner, improvement_areas=[]))
-        db.add(
-            Goal(
+        db.execute(
+            goals.insert().values(
                 id=goal_id,
                 profile_id=owner,
                 client_goal_id=uuid4(),
@@ -397,8 +402,8 @@ def test_upgrade_preserves_goals_tasks_habits_and_completions_and_safe_downgrade
                 position=2,
             )
         )
-        db.add(
-            Habit(
+        db.execute(
+            habits.insert().values(
                 id=habit_id,
                 profile_id=owner,
                 goal_id=goal_id,
@@ -407,6 +412,8 @@ def test_upgrade_preserves_goals_tasks_habits_and_completions_and_safe_downgrade
                 label_kind="custom_local",
                 frequency_type="daily",
                 time_zone="America/Santiago",
+                weekdays_mask=0,
+                is_active=True,
             )
         )
         db.flush()
