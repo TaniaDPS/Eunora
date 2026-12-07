@@ -99,6 +99,19 @@ extension _FocusTimerPageWidgets on _EunoraFocusTimerPageState {
                 : (running ? _pauseTimer : _resumeTimer),
             finishLabel: 'Finalizar sesión',
             onFinish: _finish,
+            skipLabel: 'Saltar enfoque',
+            onSkip:
+                kDebugMode &&
+                    sessions != null &&
+                    sessions.startConfirmed &&
+                    !sessions.busy &&
+                    !sessions.blocked &&
+                    !sessions.pending &&
+                    !sessions.ended &&
+                    !sessions.inRest &&
+                    plan.breakMinutes > 0
+                ? _skipFocusForDemo
+                : null,
           ),
         );
       },

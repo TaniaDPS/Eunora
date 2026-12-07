@@ -64,6 +64,9 @@ class _EunoraAnalyticsMessageEditorPageState
     controller = TextEditingController(text: m?.text ?? '');
     if (m != null) {
       triggers.addAll(m.triggers);
+      if (triggers.remove(EunoraMessageTrigger.intentionDrift)) {
+        triggers.add(EunoraMessageTrigger.intervention);
+      }
       goalId = m.goalId;
       goalTitle = m.goalTitle;
       intentionId = m.intentionId;
@@ -87,8 +90,8 @@ class _EunoraAnalyticsMessageEditorPageState
       if (!mounted) return;
       setState(() {
         goals = loaded;
-        intentionId ??= home.currentIntention?.id;
-        intentionTitle ??= home.currentIntention?.title;
+        intentionId = home.currentIntention?.id;
+        intentionTitle = home.currentIntention?.title;
         final matching = goals.where((g) => g.id == goalId);
         goalTitle ??= matching.isEmpty ? null : matching.first.title;
         loading = false;
@@ -160,7 +163,11 @@ class _EunoraAnalyticsMessageEditorPageState
         EunoraMessage(
           id: old?.id ?? 'message-${DateTime.now().microsecondsSinceEpoch}',
           text: controller.text.trim(),
-          triggers: Set.unmodifiable(triggers),
+          triggers: Set.unmodifiable({
+            ...triggers,
+            if (triggers.contains(EunoraMessageTrigger.intervention))
+              EunoraMessageTrigger.intentionDrift,
+          }),
           active: old?.active ?? true,
           intentionId: intentionId,
           intentionTitle: intentionTitle,
@@ -274,25 +281,22 @@ class _EunoraAnalyticsMessageEditorPageState
 
                                   _triggerRow(
                                     EunoraMessageTrigger.home,
-                                    'En Inicio y al preparar enfoque',
+                                    'Mostrar en Inicio',
                                     'assets/icons/navigation/home.png',
                                   ),
                                   const SizedBox(height: 8),
                                   _triggerRow(
-                                    EunoraMessageTrigger.intentionDrift,
-                                    'Al desviarme de mi intención',
-                                    'assets/icons/features/compass.png',
-                                  ),
-                                  const SizedBox(height: 8),
-                                  _triggerRow(
                                     EunoraMessageTrigger.intervention,
-                                    'Durante una intervención',
+                                    'Usar durante una intervención',
                                     'assets/icons/features/intervention.png',
                                   ),
 
                                   const SizedBox(height: 12),
                                   Container(
-                                    padding: const EdgeInsets.all(11),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                      vertical: 18,
+                                    ),
                                     decoration: BoxDecoration(
                                       color: const Color(0xFFF7F5FF),
                                       borderRadius: BorderRadius.circular(12),
@@ -301,7 +305,10 @@ class _EunoraAnalyticsMessageEditorPageState
                                       'Puedes activar más de un momento. '
                                       'El mensaje solo aparecerá cuando '
                                       'corresponda.',
-                                      style: _text(13, color: muted),
+                                      style: _text(
+                                        13,
+                                        color: muted,
+                                      ).copyWith(height: 1.4),
                                     ),
                                   ),
 
@@ -313,33 +320,6 @@ class _EunoraAnalyticsMessageEditorPageState
                                         style: _text(13, color: Colors.red),
                                       ),
                                     ),
-
-                                  const SizedBox(height: 18),
-                                  SizedBox(
-                                    height: 48,
-                                    child: FilledButton(
-                                      key: const ValueKey('message_save'),
-                                      onPressed: saving ? null : _save,
-                                      style: FilledButton.styleFrom(
-                                        backgroundColor: purple,
-                                        shape: const StadiumBorder(),
-                                      ),
-                                      child: saving
-                                          ? const CircularProgressIndicator(
-                                              color: Colors.white,
-                                            )
-                                          : Text(
-                                              widget.message == null
-                                                  ? 'Guardar mensaje'
-                                                  : 'Guardar cambios',
-                                              style: _text(
-                                                14,
-                                                weight: FontWeight.w600,
-                                                color: Colors.white,
-                                              ),
-                                            ),
-                                    ),
-                                  ),
                                 ],
                               ),
                             ),
@@ -349,6 +329,45 @@ class _EunoraAnalyticsMessageEditorPageState
                     ],
                   ),
                 ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 440),
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: 48,
+                        child: FilledButton(
+                          key: const ValueKey('message_save'),
+                          onPressed: saving ? null : _save,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: purple,
+                            shape: const StadiumBorder(),
+                          ),
+                          child: saving
+                              ? const SizedBox.square(
+                                  dimension: 22,
+                                  child: CircularProgressIndicator(
+                                    color: Colors.white,
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : Text(
+                                  widget.message == null
+                                      ? 'Guardar mensaje'
+                                      : 'Guardar cambios',
+                                  style: _text(
+                                    14,
+                                    weight: FontWeight.w600,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+
                 SizedBox(
                   height: 56,
                   child: EunoraBottomNav(

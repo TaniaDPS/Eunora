@@ -26,7 +26,7 @@ class FocusCurrentTaskRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.center,
+    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Flexible(
         fit: FlexFit.loose,

@@ -32,6 +32,123 @@ class ApiContextSupport extends ContextSupportRepository {
     return result;
   }
 
+  @override
+  Future<ContextSupportData> loadHome() {
+    final result = _tail.then((_) => _loadHome());
+    _tail = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return result;
+  }
+
+  Future<ContextSupportData> _loadHome() async {
+    final profile = await api.sessions.localProfileId();
+    if (profile == null || api.sessions.canStartNew) {
+      throw const ApiException(401, 'Recupera tu sesión antes de continuar.');
+    }
+    Json? intention;
+    try {
+      intention = await api.request(
+        'GET',
+        'guiding-intentions/current',
+        expectedProfileId: profile,
+      ) as Json;
+    } on ApiException catch (error) {
+      if (error.status != 404) rethrow;
+    }
+    final rows = <Json>[];
+    var offset = 0;
+    while (true) {
+      final page = (await api.request(
+        'GET',
+        'personal-messages?limit=100&offset=$offset',
+        expectedProfileId: profile,
+      ) as List).cast<Json>();
+      rows.addAll(page);
+      if (page.length < 100) break;
+      offset += page.length;
+    }
+    await _sameProfile(profile);
+    final candidates =
+        rows
+            .where(
+              (row) =>
+                  row['active'] == true &&
+                  (row['triggers'] as List).contains('start') &&
+                  (row['intention_id'] == null ||
+                      row['intention_id'] == intention?['id']) &&
+                  (row['content'] as String).trim().isNotEmpty,
+            )
+            .toList()
+          ..sort((a, b) => (a['id'] as String).compareTo(b['id'] as String));
+    final area = intention?['area'] as String? ?? 'general';
+    final storage = await SharedPreferences.getInstance();
+    final key =
+        'eunora.content.${api.transport.baseUrl}.$profile.home.rotation.${intention?['id'] ?? 'none'}.$area';
+    await storage.reload();
+    final previous = storage.getString(key);
+    final defaults = [
+      'Puedes retomar a tu ritmo.',
+      ...(_homeDefaults[area] ?? _homeDefaults['general']!),
+    ];
+    final texts = [
+      ...candidates.map((row) => row['content'] as String),
+      ...defaults,
+    ];
+    final ids = [
+      ...candidates.map((row) => row['id'] as String),
+      ...List.generate(defaults.length, (i) => 'default:$i'),
+    ];
+    final index = (ids.indexOf(previous ?? '') + 1) % ids.length;
+    await _sameProfile(profile);
+    if (!await storage.setString(key, ids[index])) {
+      throw StateError('No pudimos guardar la rotación de Inicio.');
+    }
+    await _sameProfile(profile);
+    return ContextSupportData(
+      message: texts[index],
+      messageTrigger: 'start',
+      messageReason: index < candidates.length
+          ? 'home_personal'
+          : 'home_default',
+      reason: '',
+      source: 'home',
+      sampleSize: 0,
+      observedDays: 0,
+    );
+  }
+
+  static const _homeDefaults = <String, List<String>>{
+    'focus_study': [
+      'Una cosa a la vez también es avanzar.',
+      'Vuelve a lo que elegiste, sin exigirte hacerlo perfecto.',
+      'Empieza por un paso pequeño y concreto.',
+    ],
+    'social_media': [
+      'Haz espacio para lo que quieres hacer fuera de la pantalla.',
+      'Puedes elegir cuándo seguir y cuándo hacer una pausa.',
+      'Tu atención también merece un descanso.',
+    ],
+    'rest': [
+      'Puedes dejar algo para mañana.',
+      'Darte un momento de calma también es cuidarte.',
+      'Baja el ritmo poco a poco, sin exigirte desconectar de golpe.',
+    ],
+    'emotional_wellbeing': [
+      'No necesitas resolver todo lo que sientes ahora.',
+      'Puedes escucharte sin juzgar lo que aparece.',
+      'Date el espacio que necesitas, a tu ritmo.',
+    ],
+    'organization_goals': [
+      'Un paso pequeño también cuenta.',
+      'Elige algo posible para avanzar hoy.',
+      'Puedes retomar desde donde estás.',
+    ],
+    'general': [
+      'Un paso pequeño también cuenta.',
+      'Date un momento para elegir qué necesitas hoy.',
+      'Puedes volver a empezar a tu ritmo.',
+    ],
+  };
+
   Future<void> _sameProfile(String profile) async {
     if (await api.sessions.localProfileId() != profile ||
         api.sessions.canStartNew) {

@@ -114,6 +114,10 @@ class _EunoraPrepareFocusPageState extends State<EunoraPrepareFocusPage>
     WidgetsBinding.instance.addObserver(this);
     _activity = widget.selectedActivity;
     _draft = widget.draft ?? FocusPreparationDraft();
+    _draft.customDuration = null;
+    if (_draft.preset == 'Personalizado') {
+      _draft.preset = 'Equilibrado';
+    }
     _customDuration = _draft.customDuration;
     _selectedPreset = _draft.preset;
     final duration = _selectedPreset == 'Personalizado'
@@ -134,7 +138,6 @@ class _EunoraPrepareFocusPageState extends State<EunoraPrepareFocusPage>
       _load();
     } else {
       _requestVersion++;
-      setState(() => _supportVisible = false);
     }
   }
 
@@ -162,7 +165,7 @@ class _EunoraPrepareFocusPageState extends State<EunoraPrepareFocusPage>
     setState(() {
       _loading = !preserve;
       _refreshing = preserve;
-      _supportVisible = false;
+      if (!preserve) _supportVisible = false;
       _error = false;
       if (!preserve) _supportData = null;
     });
@@ -289,6 +292,17 @@ class _EunoraPrepareFocusPageState extends State<EunoraPrepareFocusPage>
     } finally {
       _choosingActivity = false;
     }
+  }
+
+  void _useSuggestedDuration(int focus, int rest) {
+    setState(() {
+      _customDuration = (focus, rest);
+      _selectedPreset = 'Personalizado';
+      _focusMinutes = focus;
+      _breakMinutes = rest;
+      _draft.customDuration = _customDuration;
+      _draft.preset = _selectedPreset;
+    });
   }
 
   void _selectDuration(String preset) {

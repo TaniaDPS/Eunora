@@ -44,12 +44,7 @@ void main() {
     expect(find.text('30 min + 10 min de descanso'), findsOneWidget);
     expect(find.text('45 min + 15 min de descanso'), findsOneWidget);
     // La sugerencia de Eunora sigue siendo independiente.
-    expect(
-      find.text(
-        'Sugerencia orientativa: 30 min de enfoque + 10 min de descanso',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('30 min de enfoque · 10 min de descanso'), findsOneWidget);
 
     await tester.tap(find.bySemanticsLabel('Duración Clásico'));
     await tester.pump();
@@ -77,11 +72,6 @@ void main() {
     expect(find.text('18 min + 3 min de descanso'), findsOneWidget);
     expect(find.text('42 min + 8 min de descanso'), findsNothing);
     expect(find.text('30 min + 10 min de descanso'), findsOneWidget);
-    expect(
-      find.text(
-        'Sugerencia orientativa: 30 min de enfoque + 10 min de descanso',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('30 min de enfoque · 10 min de descanso'), findsOneWidget);
   });
 }

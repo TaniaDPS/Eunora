@@ -53,22 +53,27 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(
-          find.text(
-            'Sugerencia orientativa: 37 min de enfoque + 9 min de descanso',
-          ),
+          find.text('37 min de enfoque · 9 min de descanso'),
           findsOneWidget,
         );
         expect(find.textContaining('Detalle de la mediana'), findsNothing);
         await tester.tap(find.bySemanticsLabel('Duración Profundo'));
         await tester.pump();
-        await tester.ensureVisible(find.text('Cómo se calcula'));
-        await tester.tap(find.text('Cómo se calcula'));
+        await tester.ensureVisible(find.text('¿Por qué este tiempo?'));
+        await tester.tap(find.text('¿Por qué este tiempo?'));
         await tester.pumpAndSettle();
         expect(
-          find.textContaining('Es una orientación basada en reglas.'),
+          find.textContaining('Eunora revisa tus sesiones completas'),
           findsOneWidget,
         );
-        expect(find.textContaining('Detalle de la mediana'), findsOneWidget);
+        expect(
+          find.textContaining(
+            'Con al menos tres sesiones en dos días distintos',
+          ),
+          findsOneWidget,
+        );
+        expect(find.textContaining('no cambia tu selección.'), findsOneWidget);
+        expect(find.textContaining('Detalle de la mediana'), findsNothing);
         await tester.tap(find.text('Entendido'));
         await tester.pumpAndSettle();
         final preset = find.byWidgetPredicate(
@@ -76,9 +81,7 @@ void main() {
         );
         expect(tester.widget<Semantics>(preset).properties.selected, isTrue);
         expect(
-          find.text(
-            'Sugerencia orientativa: 37 min de enfoque + 9 min de descanso',
-          ),
+          find.text('37 min de enfoque · 9 min de descanso'),
           findsOneWidget,
         );
         expect(tester.takeException(), isNull);
@@ -104,7 +107,7 @@ void main() {
         findsNothing,
       );
       expect(find.text('Eunora te sugiere'), findsNothing);
-      expect(find.text('Cómo se calcula'), findsNothing);
+      expect(find.text('¿Por qué este tiempo?'), findsNothing);
       expect(
         find.byKey(const ValueKey('prepare_suggestion_section')),
         findsNothing,
@@ -113,7 +116,7 @@ void main() {
         find.byKey(const ValueKey('prepare_tasks_section')),
         findsOneWidget,
       );
-      expect(find.textContaining('Sugerencia orientativa:'), findsNothing);
+      expect(find.text('Usar sugerencia'), findsNothing);
       expect(find.textContaining('null min'), findsNothing);
       expect(tester.takeException(), isNull);
     });
@@ -137,7 +140,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Cada paso cuenta'), findsOneWidget);
     expect(find.text('Eunora te sugiere'), findsNothing);
-    expect(find.text('Cómo se calcula'), findsNothing);
+    expect(find.text('¿Por qué este tiempo?'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

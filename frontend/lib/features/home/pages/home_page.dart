@@ -12,7 +12,6 @@ import '../domain/home_repository.dart';
 import '../presentation/home_formatters.dart';
 import '../../agenda/agenda.dart';
 import '../../messages_interventions/domain/context_support.dart';
-import '../../messages_interventions/widgets/context_support_card.dart';
 
 part '../widgets/home_dashboard_widgets.dart';
 
@@ -65,6 +64,8 @@ class _EunoraHomePageState extends State<EunoraHomePage>
   static const _border = Color(0xFFE4E9F0);
   static const _imageDir = 'assets/images/inicio/';
 
+  String? _homeMessage;
+  int _messageRequest = 0;
   HomeDashboard? _dashboard;
   bool _loading = true;
   bool _loadFailed = false;
@@ -181,6 +182,7 @@ class _EunoraHomePageState extends State<EunoraHomePage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.contextSupport?.addListener(_reloadHomeMessage);
     widget.userStore?.addListener(_handleUserChanged);
     widget.agendaStore?.addListener(_handleAgendaChanged);
     widget.goalsRepository?.addListener(_loadGoalCount);
@@ -189,6 +191,7 @@ class _EunoraHomePageState extends State<EunoraHomePage>
 
   @override
   void dispose() {
+    widget.contextSupport?.removeListener(_reloadHomeMessage);
     widget.userStore?.removeListener(_handleUserChanged);
     widget.agendaStore?.removeListener(_handleAgendaChanged);
     widget.goalsRepository?.removeListener(_loadGoalCount);
@@ -206,6 +209,11 @@ class _EunoraHomePageState extends State<EunoraHomePage>
   @override
   void didUpdateWidget(covariant EunoraHomePage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.contextSupport != widget.contextSupport) {
+      oldWidget.contextSupport?.removeListener(_reloadHomeMessage);
+      widget.contextSupport?.addListener(_reloadHomeMessage);
+      _reloadHomeMessage();
+    }
     if (oldWidget.userStore != widget.userStore) {
       oldWidget.userStore?.removeListener(_handleUserChanged);
       widget.userStore?.addListener(_handleUserChanged);
@@ -226,6 +234,28 @@ class _EunoraHomePageState extends State<EunoraHomePage>
       oldWidget.agendaStore?.removeListener(_handleAgendaChanged);
       widget.agendaStore?.addListener(_handleAgendaChanged);
     }
+  }
+
+  Future<void> _reloadHomeMessage({bool preserveCurrent = false}) async {
+    final request = ++_messageRequest;
+    if (mounted && !preserveCurrent) {
+      setState(() => _homeMessage = null);
+    }
+    try {
+      final result = await widget.contextSupport?.loadHome();
+      if (mounted && request == _messageRequest) {
+        setState(() => _homeMessage = result?.message);
+      }
+    } catch (_) {
+      if (mounted && request == _messageRequest) {
+        setState(() => _homeMessage = null);
+      }
+    }
+  }
+
+  Future<void> _refreshHome() async {
+    await _loadToday(showLoading: false);
+    await _loadGoalCount();
   }
 
   void _handleUserChanged() {
@@ -269,7 +299,9 @@ class _EunoraHomePageState extends State<EunoraHomePage>
       setState(() {
         _dashboard = dashboard;
         _loading = false;
+        _loadFailed = false;
       });
+      await _reloadHomeMessage(preserveCurrent: true);
     } catch (_) {
       if (!mounted || requestVersion != _requestVersion) return;
       setState(() {
@@ -548,20 +580,15 @@ class _EunoraHomePageState extends State<EunoraHomePage>
                     Column(
                       children: [
                         Expanded(
-                          child: SingleChildScrollView(
-                            physics: const ClampingScrollPhysics(),
-                            child: widget.contextSupport == null
-                                ? canvas(null)
-                                : ContextSupportCard(
-                                    key: ValueKey(
-                                      dashboard.currentIntention?.id,
-                                    ),
-                                    repository: widget.contextSupport!,
-                                    trigger: 'start',
-                                    messageOnly: true,
-                                    messageBuilder: (_, message) =>
-                                        canvas(message),
-                                  ),
+                          child: RefreshIndicator(
+                            color: _green,
+                            onRefresh: _refreshHome,
+                            child: SingleChildScrollView(
+                              physics: const AlwaysScrollableScrollPhysics(
+                                parent: ClampingScrollPhysics(),
+                              ),
+                              child: canvas(_homeMessage),
+                            ),
                           ),
                         ),
                         SizedBox(

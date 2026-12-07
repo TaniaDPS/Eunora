@@ -152,11 +152,9 @@ void main() {
           ),
         )
         .toList();
-    expect(compasses, hasLength(2));
-    expect(compasses.first.color, const Color(0xFF4A9A86));
-    expect(compasses.first.colorBlendMode, BlendMode.srcIn);
-    expect(compasses.last.color, isNull);
-    expect(compasses.last.colorBlendMode, isNull);
+    expect(compasses, hasLength(1));
+    expect(compasses.single.color, const Color(0xFF4A9A86));
+    expect(compasses.single.colorBlendMode, BlendMode.srcIn);
     expectAssetColor('assets/icons/features/goal.png', const Color(0xFF9B8548));
     expect(tester.takeException(), isNull);
   });

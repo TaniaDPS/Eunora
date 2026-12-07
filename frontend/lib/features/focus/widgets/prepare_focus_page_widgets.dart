@@ -220,10 +220,13 @@ extension _PrepareFocusPageWidgets on _EunoraPrepareFocusPageState {
               ],
             ),
           ),
+          const SizedBox(height: 10),
+          _preparationFooter(messageOnly: true),
         ],
       ),
     );
     final footer = _preparationFooter();
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final largeText = MediaQuery.textScalerOf(context).scale(14) > 21;
@@ -258,154 +261,181 @@ extension _PrepareFocusPageWidgets on _EunoraPrepareFocusPageState {
     );
   }
 
-  Widget _preparationFooter() => Padding(
-    padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
+  Widget _preparationFooter({bool messageOnly = false}) => Padding(
+    padding: messageOnly
+        ? EdgeInsets.zero
+        : const EdgeInsets.fromLTRB(18, 8, 18, 12),
     child: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Column(
-          key: const ValueKey('prepare_message_section'),
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Mi mensaje · Opcional',
-              style: _style(EunoraTypography.cardTitle, FontWeight.w600),
+        if (messageOnly)
+          Column(
+            key: const ValueKey('prepare_message_section'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Mi mensaje · Opcional',
+                style: _style(EunoraTypography.cardTitle, FontWeight.w600),
+              ),
+              const SizedBox(height: 6),
+              GoalSupportMessageCard(
+                key: const ValueKey('prepare_message_field'),
+                text: _message == null ? null : '“$_message”',
+                onTap: _editingMessage || _starting ? null : _editMessage,
+              ),
+            ],
+          ),
+        if (!messageOnly)
+          FilledButton(
+            key: const ValueKey('prepare_start_focus'),
+            onPressed:
+                _loading ||
+                    _refreshing ||
+                    _error ||
+                    _starting ||
+                    _editingMessage
+                ? null
+                : _startFocus,
+            style: FilledButton.styleFrom(
+              backgroundColor: _EunoraPrepareFocusPageState._green,
+              minimumSize: const Size.fromHeight(48),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
             ),
-            const SizedBox(height: 6),
-            GoalSupportMessageCard(
-              key: const ValueKey('prepare_message_field'),
-              text: _message == null ? null : '“$_message”',
-              onTap: _editingMessage || _starting ? null : _editMessage,
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        FilledButton(
-          key: const ValueKey('prepare_start_focus'),
-          onPressed:
-              _loading || _refreshing || _error || _starting || _editingMessage
-              ? null
-              : _startFocus,
-          style: FilledButton.styleFrom(
-            backgroundColor: _EunoraPrepareFocusPageState._green,
-            minimumSize: const Size.fromHeight(48),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
+            child: Text(
+              _starting ? 'Iniciando…' : 'Iniciar enfoque',
+              style: _style(
+                EunoraTypography.body,
+                FontWeight.w600,
+                color: Colors.white,
+              ),
             ),
           ),
-          child: Text(
-            _starting ? 'Iniciando…' : 'Iniciar enfoque',
-            style: _style(
-              EunoraTypography.body,
-              FontWeight.w600,
-              color: Colors.white,
-            ),
-          ),
-        ),
       ],
     ),
   );
 
   Widget? _suggestion() {
-    final support = _supportData;
-    final showSupport = _supportVisible && support != null;
-    final hasDuration =
-        support?.suggestedFocusMinutes != null &&
-        support?.suggestedBreakMinutes != null;
-    final hasContext = support?.contextMessage?.trim().isNotEmpty == true;
-    if (!_error &&
-        !(_refreshing && _foreground) &&
-        !(showSupport && (hasDuration || hasContext))) {
-      return null;
-    }
-    return Column(
-      key: const ValueKey('prepare_suggestion_section'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (_error) ...[
+    if (_error) {
+      return Column(
+        children: [
           const Text(
-            'No pudimos actualizar la preparación. Tus elecciones se conservan.',
+            'No pudimos actualizar la sugerencia. Puedes elegir tus tiempos.',
             textAlign: TextAlign.center,
           ),
           TextButton(onPressed: _load, child: const Text('Reintentar')),
-        ] else if (_refreshing && _foreground)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 8),
-            child: EunoraLoadingIndicator(label: 'Actualizando sugerencia…'),
-          )
-        else if (_supportVisible && support != null) ...[
-          if (hasDuration)
-            Flex(
-              direction: MediaQuery.textScalerOf(context).scale(14) > 20
-                  ? Axis.vertical
-                  : Axis.horizontal,
+        ],
+      );
+    }
+    if (_refreshing && _foreground && _supportData == null) {
+      return const EunoraLoadingIndicator(label: 'Actualizando sugerencia…');
+    }
+
+    final support = _supportData;
+    if (!_supportVisible || support == null) return null;
+    final focus = support.suggestedFocusMinutes;
+    final rest = support.suggestedBreakMinutes;
+    final message = support.contextMessage?.trim();
+    if ((focus == null || rest == null) &&
+        (message == null || message.isEmpty)) {
+      return null;
+    }
+
+    return Container(
+      key: const ValueKey('prepare_suggestion_section'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF4F0FC),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE2D9F3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (focus != null && rest != null) ...[
+            Row(
               children: [
-                Flexible(
-                  flex: MediaQuery.textScalerOf(context).scale(14) > 20 ? 0 : 1,
-                  child: Column(
-                    children: [
-                      Text(
-                        'Eunora te sugiere',
-                        textAlign: TextAlign.center,
-                        style: _style(
-                          EunoraTypography.cardTitle,
-                          FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Sugerencia orientativa: ${support.suggestedFocusMinutes} min de enfoque + ${support.suggestedBreakMinutes} min de descanso',
-                        textAlign: TextAlign.center,
-                        style: _style(
-                          EunoraTypography.secondary,
-                          FontWeight.w600,
-                        ),
-                      ),
-                      if (support.suggestionExplanation != null)
-                        TextButton(
-                          onPressed: () => showDialog<void>(
-                            context: context,
-                            builder: (context) => AlertDialog(
-                              scrollable: true,
-                              title: const Text('Sobre esta sugerencia'),
-                              content: Text(
-                                '${support.suggestionSource == 'rules' ? 'Es una orientación basada en reglas. ' : ''}${support.suggestionExplanation}',
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.pop(context),
-                                  child: const Text('Entendido'),
-                                ),
-                              ],
-                            ),
-                          ),
-                          child: const Text('Cómo se calcula'),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
                 Image.asset(
                   'assets/images/ilustration/aura.png',
-                  width: 43,
-                  height: 43,
+                  width: 38,
+                  height: 38,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Eunora te sugiere',
+                    style: _style(EunoraTypography.cardTitle, FontWeight.w600),
+                  ),
                 ),
               ],
             ),
-          if (hasContext) ...[
-            if (hasDuration) const SizedBox(height: 4),
+            const SizedBox(height: 12),
             Text(
-              'Tu mensaje personal',
-              style: _style(EunoraTypography.secondary, FontWeight.w600),
+              '$focus min de enfoque · $rest min de descanso',
+              style: _style(15, FontWeight.w600),
             ),
+            const SizedBox(height: 8),
             Text(
-              support.contextMessage!,
-              style: _style(EunoraTypography.secondary, FontWeight.w400),
+              'Una orientación basada en tus sesiones recientes. '
+              'Tú eliges el tiempo que necesitas hoy.',
+              style: _style(
+                13,
+                FontWeight.w400,
+                color: _EunoraPrepareFocusPageState._secondary,
+              ).copyWith(height: 1.4),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton(
+              onPressed: _starting || _editingMessage
+                  ? null
+                  : () => _useSuggestedDuration(focus, rest),
+              child: const Text('Usar sugerencia'),
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (dialogContext) => AlertDialog(
+                    scrollable: true,
+                    backgroundColor: const Color(0xFFFAF7FF),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                    title: const Text('¿Por qué este tiempo?'),
+                    content: const Text(
+                      'Eunora revisa tus sesiones completas de las últimas '
+                      'dos semanas y cuánto tiempo pudiste mantener el enfoque '
+                      'sin una pausa.\n\n'
+                      'Con al menos tres sesiones en dos días distintos, '
+                      'propone un tiempo de enfoque y un descanso breve.\n\n'
+                      'Es una referencia, no una meta que debas cumplir. '
+                      'Puedes elegir otros tiempos arriba; esta sugerencia '
+                      'no cambia tu selección.',
+                      style: TextStyle(height: 1.5),
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(dialogContext),
+                        child: const Text('Entendido'),
+                      ),
+                    ],
+                  ),
+                ),
+                child: const Text('¿Por qué este tiempo?'),
+              ),
             ),
           ],
+          if (message != null && message.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text('Tu mensaje personal', style: _style(13, FontWeight.w600)),
+            const SizedBox(height: 4),
+            Text(message, style: _style(13, FontWeight.w400)),
+          ],
         ],
-      ],
+      ),
     );
   }
 

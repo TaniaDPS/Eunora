@@ -2,8 +2,11 @@ part of '../pages/focus_result_page.dart';
 
 extension _FocusResultPageWidgets on _EunoraFocusResultPageState {
   String _durationValue(Duration value) {
-    final minutes = value.inMinutes;
-    final seconds = value.inSeconds.remainder(60);
+    final totalSeconds = (value.inMicroseconds / Duration.microsecondsPerSecond)
+        .round()
+        .clamp(0, 2147483647);
+    final minutes = totalSeconds ~/ 60;
+    final seconds = totalSeconds % 60;
     if (minutes == 0) return '$seconds s';
     return seconds == 0 ? '$minutes min' : '$minutes min $seconds s';
   }

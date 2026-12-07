@@ -232,11 +232,11 @@ extension _HomeDashboardWidgets on _EunoraHomePageState {
     // Use neutral intention guidance when no personal message is available.
     // This does not bypass the contextual selector's frequency limit.
     if (widget.contextSupport != null) {
-      return 'Tu intención te acompaña durante el día';
+      return 'Puedes retomar a tu ritmo.';
     }
     final fallback = intention.supportingMessage?.trim();
     return fallback == null || fallback.isEmpty || fallback == '—'
-        ? 'Tu intención te acompaña durante el día'
+        ? 'Puedes retomar a tu ritmo.'
         : fallback;
   }
 
@@ -261,7 +261,10 @@ extension _HomeDashboardWidgets on _EunoraHomePageState {
   ) {
     double measure(String text, TextStyle style) {
       final painter = TextPainter(
-        text: TextSpan(text: text, style: style),
+        text: TextSpan(
+          text: text,
+          style: DefaultTextStyle.of(context).style.merge(style),
+        ),
         textDirection: Directionality.of(context),
         textScaler: MediaQuery.textScalerOf(context),
         locale: Localizations.maybeLocaleOf(context),

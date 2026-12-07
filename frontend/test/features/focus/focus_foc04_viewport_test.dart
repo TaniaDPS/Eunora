@@ -232,47 +232,56 @@ void main() {
 
   for (final rest in [false, true]) {
     final label = rest ? 'descanso' : 'enfoque';
-    testWidgets('FOC04 $label: una tarea no deja un hueco sobre acciones', (
-      tester,
-    ) async {
-      const size = Size(412, 915);
-      _viewport(tester, size);
-      final plan = _plan(taskCount: 1);
-      final progress = FocusSessionProgress(plan);
-      await tester.pumpWidget(
-        _app(
-          rest
-              ? EunoraFocusBreakPage(plan: plan, progress: progress)
-              : EunoraFocusTimerPage(plan: plan, progress: progress),
-        ),
-      );
-      await tester.pump();
-      final ring = _key('focus_session_ring');
-      final toggle = _key(rest ? 'break_tasks_toggle' : 'focus_tasks_toggle');
-      final pause = _key(rest ? 'break_pause_toggle' : 'focus_pause_toggle');
-      final finish = _key(rest ? 'break_finish' : 'focus_finish');
-      final ringSize = tester.getSize(ring);
-      final finishBefore = tester.getRect(finish);
-      expect(ringSize.width, greaterThanOrEqualTo(280));
-      await tester.tap(toggle);
-      await tester.pump();
-      final task = _key('focus_task_row_t0');
-      final next = rest ? _key('break_skip') : pause;
-      final gap = tester.getTopLeft(next).dy - tester.getBottomLeft(task).dy;
-      expect(gap, inInclusiveRange(0, 32));
-      expect(_scroll(tester).position.maxScrollExtent, closeTo(0, .1));
-      expect(tester.getSize(ring), ringSize);
-      await tester.tap(task);
-      await tester.pump();
-      expect(progress.isStepCompleted('t0'), isTrue);
-      expect(tester.getSize(ring), ringSize);
-      await tester.tap(pause);
-      await tester.pump();
-      expect(tester.getSize(ring), ringSize);
-      expect(tester.getRect(finish), finishBefore);
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox.shrink());
-    });
+    testWidgets(
+      'FOC04 $label: tarea accesible bajo el reloj y acciones fijas',
+      (tester) async {
+        const size = Size(412, 915);
+        _viewport(tester, size);
+        final plan = _plan(taskCount: 1);
+        final progress = FocusSessionProgress(plan);
+        await tester.pumpWidget(
+          _app(
+            rest
+                ? EunoraFocusBreakPage(plan: plan, progress: progress)
+                : EunoraFocusTimerPage(plan: plan, progress: progress),
+          ),
+        );
+        await tester.pump();
+        final ring = _key('focus_session_ring');
+        final toggle = _key(rest ? 'break_tasks_toggle' : 'focus_tasks_toggle');
+        final pause = _key(rest ? 'break_pause_toggle' : 'focus_pause_toggle');
+        final finish = _key(rest ? 'break_finish' : 'focus_finish');
+        final ringSize = tester.getSize(ring);
+        final finishBefore = tester.getRect(finish);
+        expect(ringSize.width, greaterThanOrEqualTo(280));
+        await tester.tap(toggle);
+        await tester.pump();
+        final task = _key('focus_task_row_t0');
+        final next = rest ? _key('break_skip') : pause;
+        expect(
+          tester.getTopLeft(task).dy,
+          greaterThanOrEqualTo(tester.getBottomLeft(ring).dy),
+        );
+        expect(
+          tester.getBottomLeft(task).dy,
+          lessThanOrEqualTo(tester.getTopLeft(next).dy),
+        );
+        expect(task.hitTestable(), findsOneWidget);
+        expect(tester.getRect(finish), finishBefore);
+        expect(_scroll(tester).position.maxScrollExtent, closeTo(0, .1));
+        expect(tester.getSize(ring), ringSize);
+        await tester.tap(task);
+        await tester.pump();
+        expect(progress.isStepCompleted('t0'), isTrue);
+        expect(tester.getSize(ring), ringSize);
+        await tester.tap(pause);
+        await tester.pump();
+        expect(tester.getSize(ring), ringSize);
+        expect(tester.getRect(finish), finishBefore);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
   }
 
   testWidgets('FOC04 API: marcar tarea no compacta el reloj al sincronizar', (

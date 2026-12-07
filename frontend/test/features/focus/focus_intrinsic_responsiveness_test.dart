@@ -46,39 +46,46 @@ void main() {
     home: child,
   );
 
-  testWidgets('02.2: mensaje e inicio permanecen al pie con lista larga', (
-    tester,
-  ) async {
-    viewport(tester, const Size(393, 800));
-    await tester.pumpWidget(
-      MaterialApp(
-        home: EunoraPrepareFocusPage(
-          repository: _LongContentRepository(),
-          selectedActivity: null,
-          eligibleActivities: const [],
+  testWidgets(
+    '02.2: mensaje accesible al desplazar e inicio fijo con lista larga',
+    (tester) async {
+      viewport(tester, const Size(393, 800));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EunoraPrepareFocusPage(
+            repository: _LongContentRepository(),
+            selectedActivity: null,
+            eligibleActivities: const [],
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final start = find.byKey(const ValueKey('prepare_start_focus'));
-    final message = find.byKey(const ValueKey('prepare_message_section'));
-    final body = find.byKey(const ValueKey('focus_intrinsic_scroll'));
-    final before = tester.getRect(start);
-    final messageBefore = tester.getRect(message);
-    expect(before.bottom, greaterThan(775));
-    expect(before.bottom, lessThanOrEqualTo(800));
-    expect(messageBefore.bottom, lessThan(before.top));
-    expect(start.hitTestable(), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('prepare_message_field')).hitTestable(),
-      findsOneWidget,
-    );
-    await tester.drag(body, const Offset(0, -300));
-    await tester.pumpAndSettle();
-    expect(tester.getRect(start), before);
-    expect(tester.getRect(message), messageBefore);
-    expect(tester.takeException(), isNull);
-  });
+      );
+      await tester.pumpAndSettle();
+      final start = find.byKey(const ValueKey('prepare_start_focus'));
+      final message = find.byKey(const ValueKey('prepare_message_section'));
+      final body = find.byKey(const ValueKey('focus_intrinsic_scroll'));
+      final before = tester.getRect(start);
+      expect(before.bottom, greaterThan(775));
+      expect(before.bottom, lessThanOrEqualTo(800));
+      expect(start.hitTestable(), findsOneWidget);
+
+      await tester.drag(body, const Offset(0, -300));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(start), before);
+
+      final field = find.byKey(const ValueKey('prepare_message_field'));
+      await tester.ensureVisible(field);
+      await tester.pumpAndSettle();
+
+      expect(field.hitTestable(), findsOneWidget);
+      expect(start.hitTestable(), findsOneWidget);
+      expect(tester.getRect(start), before);
+      expect(
+        tester.getRect(message).bottom,
+        lessThanOrEqualTo(tester.getRect(start).top),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('02.2: tipografía oficial y acción inferior en enfoque libre', (
     tester,

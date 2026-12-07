@@ -25,14 +25,18 @@ class FocusActivityTaskSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lines = maxTitleLines;
-    if (lines != null) return _content(lines);
+    if (lines != null) {
+      return _content(lines);
+    }
     return LayoutBuilder(
-      builder: (context, constraints) =>
-          _content(constraints.hasBoundedHeight ? 1 : 4),
+      builder: (context, constraints) => _content(
+        constraints.hasBoundedHeight ? 1 : 4,
+        compact: constraints.hasBoundedHeight && constraints.maxHeight <= 100,
+      ),
     );
   }
 
-  Widget _content(int lines) => Column(
+  Widget _content(int lines, {bool compact = false}) => Column(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
@@ -43,7 +47,7 @@ class FocusActivityTaskSection extends StatelessWidget {
           color: _green,
         ),
       ),
-      const SizedBox(height: 1),
+      SizedBox(height: compact ? 0 : 5),
       Tooltip(
         message: activityTitle,
         child: Text(
@@ -56,7 +60,7 @@ class FocusActivityTaskSection extends StatelessWidget {
           ),
         ),
       ),
-      const SizedBox(height: 2),
+      SizedBox(height: compact ? 2 : 14),
       Text(
         'Tarea en progreso',
         style: EunoraTypography.captionStyle.copyWith(
@@ -64,10 +68,8 @@ class FocusActivityTaskSection extends StatelessWidget {
           color: _green,
         ),
       ),
-      ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 36),
-        child: currentTaskRow,
-      ),
+      SizedBox(height: compact ? 0 : 4),
+      currentTaskRow,
     ],
   );
 }
