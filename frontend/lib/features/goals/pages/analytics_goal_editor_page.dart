@@ -224,17 +224,11 @@ class _EditorState extends State<EunoraGoalEditorPage> {
   Future<void> _pickSupportMessage() async {
     if (_busy) return;
     FocusScope.of(context).unfocus();
-    final choice = await showModalBottomSheet<GoalSupportMessageChoice>(
+    final choice = await showGoalSupportMessagePicker(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      backgroundColor: Colors.white,
-      builder: (_) => GoalSupportMessagePicker(
-        repository: widget.messagesRepository,
-        selectedId: _supportMessageId,
-        selectedText: _supportMessage,
-      ),
+      repository: widget.messagesRepository,
+      selectedId: _supportMessageId,
+      selectedText: _supportMessage,
     );
     if (!mounted || choice == null) return;
     setState(() {

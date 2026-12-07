@@ -82,3 +82,89 @@ class FocusIntrinsicCanvasViewport extends StatelessWidget {
     },
   );
 }
+
+/// Distribución de las sesiones activas. El área de contenido siempre recibe
+/// la misma altura mínima, incluso mientras se sincroniza una acción.
+/// Las acciones permanecen fuera del desplazamiento en pantallas normales.
+class FocusSessionViewport extends StatelessWidget {
+  const FocusSessionViewport({
+    super.key,
+    required this.content,
+    required this.controls,
+    this.notice,
+    this.syncing = false,
+  });
+
+  final Widget content;
+  final Widget controls;
+  final Widget? notice;
+  final bool syncing;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final width = math.min(constraints.maxWidth, 440.0);
+      final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+      final scrollAll =
+          textScale > 1.5 ||
+          constraints.maxHeight < math.max(300.0, 280 * textScale);
+
+      Widget scrollContent(double height, {required bool includeControls}) =>
+          SingleChildScrollView(
+            key: const ValueKey('focus_session_scroll'),
+            physics: const ClampingScrollPhysics(),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ?notice,
+                ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: height),
+                  child: content,
+                ),
+                if (includeControls) controls,
+              ],
+            ),
+          );
+
+      return Center(
+        child: SizedBox(
+          width: width,
+          height: constraints.maxHeight,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (scrollAll)
+                scrollContent(0, includeControls: true)
+              else
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (_, body) => scrollContent(
+                          body.maxHeight,
+                          includeControls: false,
+                        ),
+                      ),
+                    ),
+                    controls,
+                  ],
+                ),
+              // La actividad de red no cambia las restricciones del reloj.
+              if (syncing)
+                const Positioned(
+                  top: 0,
+                  left: 16,
+                  right: 16,
+                  child: IgnorePointer(
+                    child: LinearProgressIndicator(minHeight: 2),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}

@@ -368,10 +368,10 @@ class _AccountContent extends StatelessWidget {
                   Text(
                     hasAccount
                         ? 'Puedes recuperar los datos guardados en tu cuenta '
-                        'al iniciar sesión en otro dispositivo. Los títulos '
-                        'y notas locales permanecen en este teléfono.'
+                              'al iniciar sesión en otro dispositivo. Los títulos '
+                              'y notas locales permanecen en este teléfono.'
                         : 'Tu correo no es obligatorio. Puedes seguir usando '
-                        'Eunora sin registrarte.',
+                              'Eunora sin registrarte.',
                     style: EunoraTypography.captionStyle.copyWith(
                       color: EunoraTokens.muted,
                     ),
@@ -388,25 +388,25 @@ class _AccountContent extends StatelessWidget {
       // Enlace inferior sin borde redondeado.
       if (!hasAccount)
         InkWell(
-        borderRadius: BorderRadius.circular(8),
-        onTap: onShowAccountInfo,
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '¿Qué cambia al crear una cuenta?',
-                  style: EunoraTypography.captionStyle.copyWith(
-                    color: Color(0xFF8C74D5),
+          borderRadius: BorderRadius.circular(8),
+          onTap: onShowAccountInfo,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '¿Qué cambia al crear una cuenta?',
+                    style: EunoraTypography.captionStyle.copyWith(
+                      color: Color(0xFF8C74D5),
+                    ),
                   ),
                 ),
-              ),
-              Icon(Icons.chevron_right, size: 18, color: Color(0xFF8C74D5)),
-            ],
+                Icon(Icons.chevron_right, size: 18, color: Color(0xFF8C74D5)),
+              ],
+            ),
           ),
         ),
-      ),
       const Divider(height: 1, color: Color(0xFFDCE6E5)),
     ],
   );

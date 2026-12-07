@@ -3,65 +3,49 @@ import 'package:flutter/material.dart';
 import '../../core/theme/eunora_tokens.dart';
 import '../../core/theme/eunora_typography.dart';
 import '../../features/goals/domain/goals_data.dart';
+import 'eunora_selection_page.dart';
 
-/// Shared compact bottom sheet for choosing existing goals and focus items.
+/// Shared selection page for choosing existing goals and focus items.
 Future<String?> showEunoraGoalChoices({
   required BuildContext context,
   required String title,
   required String description,
   required List<Widget> options,
-}) => showModalBottomSheet<String>(
+}) => showEunoraSelectionPage<String>(
   context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  showDragHandle: true,
-  backgroundColor: Colors.white,
-  builder: (sheetContext) => SafeArea(
-    top: false,
-    child: LayoutBuilder(
-      builder: (context, constraints) => ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: constraints.maxHeight * .90,
-          maxWidth: 440,
+  builder: (pageContext) => Padding(
+    padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            IconButton(
+              tooltip: 'Cerrar',
+              onPressed: () => Navigator.pop(pageContext),
+              icon: const Icon(Icons.arrow_back, color: EunoraTokens.ink),
+            ),
+            Expanded(
+              child: Text(title, style: EunoraTypography.pageTitleStyle),
+            ),
+          ],
         ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+        Text(description, style: EunoraTypography.secondaryStyle),
+        const SizedBox(height: 8),
+        Expanded(
+          child: ListView(
+            key: const ValueKey('eunora_goal_choices_list'),
+            primary: false,
+            physics: const ClampingScrollPhysics(),
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(title, style: EunoraTypography.pageTitleStyle),
-                  ),
-                  IconButton(
-                    tooltip: 'Cerrar',
-                    onPressed: () => Navigator.pop(sheetContext),
-                    icon: const Icon(Icons.close, color: EunoraTokens.ink),
-                  ),
-                ],
-              ),
-              Text(description, style: EunoraTypography.secondaryStyle),
-              const SizedBox(height: 8),
-              Flexible(
-                child: ListView(
-                  key: const ValueKey('eunora_goal_choices_list'),
-                  shrinkWrap: true,
-                  primary: false,
-                  physics: const ClampingScrollPhysics(),
-                  children: [
-                    for (final option in options) ...[
-                      option,
-                      const SizedBox(height: 4),
-                    ],
-                  ],
-                ),
-              ),
+              for (final option in options) ...[
+                option,
+                const SizedBox(height: 4),
+              ],
             ],
           ),
         ),
-      ),
+      ],
     ),
   ),
 );

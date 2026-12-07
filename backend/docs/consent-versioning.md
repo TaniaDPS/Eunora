@@ -1,5 +1,13 @@
 # BE-S05 — Versionamiento de consentimientos
 
+BE-8 conserva esta infraestructura y el aviso histórico de Enfoque. Añade un
+alcance ampliado dentro del **mismo** tipo/historial de métricas, con versión
+distinta y `presented_notice_version` obligatorio al concederlo. El procesamiento
+general/desconocido está apagado por defecto. La resolución de estado admite
+ambos avisos para Enfoque sin ampliar el alcance del antiguo. Las políticas que
+solicitan una versión exacta conservan esa restricción.
+Véase [alcance BE-8, configuración y contrato frontend](general-usage-consent-scope.md).
+
 ## Versiones por tipo
 
 El servidor configura una versión vigente independiente para cada tipo:
@@ -8,6 +16,7 @@ El servidor configura una versión vigente independiente para cada tipo:
 | --- | --- | --- |
 | `privacy_notice` | `PRIVACY_NOTICE_VERSION` | `privacy-v1` |
 | `usage_metrics_processing` | `USAGE_METRICS_NOTICE_VERSION` | `consent-v1` |
+| `usage_metrics_processing` (alcance ampliado BE-8) | `USAGE_METRICS_GENERAL_NOTICE_VERSION` | `usage-general-v1` |
 | `model_training` | `MODEL_TRAINING_NOTICE_VERSION` | `consent-v1` |
 
 Los identificadores tienen entre 1 y 30 caracteres. Se comparan por igualdad
@@ -141,7 +150,9 @@ mismo **409** y no crea filas. Una sesión válida conserva el reconocimiento
 automático de `privacy_notice` con la versión enviada y vigente.
 
 `require_usage_metrics_consent` solo admite una última concesión de métricas
-con versión vigente. Una concesión anterior o una revocación bloquean
+con un aviso admitido para Enfoque; el aviso ampliado incluye ese alcance.
+La captura general exige además su versión específica y habilitación del servidor.
+Una concesión incompatible o una revocación bloquean
 `POST /api/v1/usage-metrics` con el **403** existente:
 
 ```json

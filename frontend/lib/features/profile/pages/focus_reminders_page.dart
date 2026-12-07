@@ -30,6 +30,7 @@ class _EunoraFocusRemindersPageState extends State<EunoraFocusRemindersPage>
   String? _error;
   Json _choices = {};
   bool _canRemind = false;
+  bool _canFocusAlert = false;
   bool _focusChannel = false;
   int? _limit;
   bool get _api => widget.settings != null;
@@ -77,8 +78,10 @@ class _EunoraFocusRemindersPageState extends State<EunoraFocusRemindersPage>
             preferences['notifications_enabled'] == true &&
             access['permission'] == 'granted' &&
             _error == null;
+        _canFocusAlert =
+            widget.reminders != null && access['permission'] == 'granted';
         _focusChannel = (access['channels'] as Map?)?['focus'] != false;
-        enabled = _canRemind && _choices['focus'] == true && _focusChannel;
+        enabled = _choices['focus'] == true;
         activityLeadMinutes = _choices['lead_minutes'] as int;
         postponedSession = false;
         afterPause = enabled;
@@ -95,6 +98,7 @@ class _EunoraFocusRemindersPageState extends State<EunoraFocusRemindersPage>
         setState(() {
           enabled = false;
           _canRemind = false;
+          _canFocusAlert = false;
           _error = _settingsError(error);
         });
       }
@@ -138,59 +142,55 @@ class _EunoraFocusRemindersPageState extends State<EunoraFocusRemindersPage>
   // Acciones del usuario.
   Future<void> _chooseActivityLeadTime() async {
     const options = <int>[0, 5, 10, 15, 30, 60];
-    final selected = await showModalBottomSheet<int>(
+    final selected = await showEunoraSelectionPage<int>(
       context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                '¿Cuándo quieres que te recordemos?',
-                textAlign: TextAlign.center,
-                style: EunoraTypography.pageTitleStyle.copyWith(
-                  color: EunoraTokens.blue700,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Elige con cuánta anticipación quieres recibir el aviso.',
-                textAlign: TextAlign.center,
-                style: EunoraTypography.bodyStyle.copyWith(
-                  color: EunoraTokens.muted,
-                ),
-              ),
-              const SizedBox(height: 10),
-              for (final minutes in options)
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                  title: Text(
-                    minutes == 0
-                        ? 'Al comenzar'
-                        : minutes == 60
-                        ? '1 hora antes'
-                        : '$minutes minutos antes',
-                    style: EunoraTypography.bodyStyle,
-                  ),
-                  trailing: minutes == activityLeadMinutes
-                      ? const Icon(
-                          Icons.check_circle_rounded,
-                          color: EunoraTokens.brandTeal,
-                        )
-                      : null,
-                  onTap: () => Navigator.pop(sheetContext, minutes),
-                ),
-            ],
+      builder: (sheetContext) => ListView(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: IconButton(
+              tooltip: 'Cerrar',
+              onPressed: () => Navigator.pop(sheetContext),
+              icon: const Icon(Icons.arrow_back, color: EunoraTokens.ink),
+            ),
           ),
-        ),
+          Text(
+            '¿Cuándo quieres que te recordemos?',
+            textAlign: TextAlign.center,
+            style: EunoraTypography.pageTitleStyle.copyWith(
+              color: EunoraTokens.blue700,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Elige con cuánta anticipación quieres recibir el aviso.',
+            textAlign: TextAlign.center,
+            style: EunoraTypography.bodyStyle.copyWith(
+              color: EunoraTokens.muted,
+            ),
+          ),
+          const SizedBox(height: 10),
+          for (final minutes in options)
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+              title: Text(
+                minutes == 0
+                    ? 'Al comenzar'
+                    : minutes == 60
+                    ? '1 hora antes'
+                    : '$minutes minutos antes',
+                style: EunoraTypography.bodyStyle,
+              ),
+              trailing: minutes == activityLeadMinutes
+                  ? const Icon(
+                      Icons.check_circle_rounded,
+                      color: EunoraTokens.brandTeal,
+                    )
+                  : null,
+              onTap: () => Navigator.pop(sheetContext, minutes),
+            ),
+        ],
       ),
     );
     if (selected != null && mounted) {
@@ -253,12 +253,17 @@ class _EunoraFocusRemindersPageState extends State<EunoraFocusRemindersPage>
       children: [
         if (_api)
           _SettingsFeedback(busy: _busy, error: _error, onRetry: _retry),
-        if (_api && !_canRemind)
+        if (_api)
           Text(
-            'Activa Notificaciones y su permiso Android para recibir avisos.',
+            'Los avisos de una sesión activa usan el permiso de Android. Los recordatorios generales se configuran por separado.',
             style: EunoraTypography.captionStyle,
           ),
-        if (_api && _canRemind && !_focusChannel)
+        if (_api && !_canFocusAlert)
+          Text(
+            'Permite las notificaciones de Eunora en Android para recibir los avisos del temporizador.',
+            style: EunoraTypography.captionStyle,
+          ),
+        if (_api && _canFocusAlert && !_focusChannel)
           Text(
             'El canal de foco está desactivado en los ajustes de Android.',
             style: EunoraTypography.captionStyle,
@@ -287,7 +292,7 @@ class _EunoraFocusRemindersPageState extends State<EunoraFocusRemindersPage>
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      'Usar recordatorios de foco',
+                      'Avisos de enfoque y descanso',
                       style: EunoraTypography.bodyStyle.copyWith(
                         color: EunoraTokens.blue700,
 
@@ -306,12 +311,7 @@ class _EunoraFocusRemindersPageState extends State<EunoraFocusRemindersPage>
               ),
               Switch(
                 value: enabled,
-                onChanged:
-                    _api &&
-                        (_busy ||
-                            _error != null ||
-                            !_canRemind ||
-                            !_focusChannel)
+                onChanged: _api && (_busy || widget.reminders == null)
                     ? null
                     : _setEnabled,
                 activeThumbColor: Colors.white,

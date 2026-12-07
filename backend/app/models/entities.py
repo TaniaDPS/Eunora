@@ -523,6 +523,18 @@ class InterventionPreference(Base):
             "support_style IN ('brief', 'reflective', 'practical', 'disabled')",
             name="ck_preference_support_style",
         ),
+        CheckConstraint(
+            "recreational_daily_limit_seconds IS NULL OR "
+            "recreational_daily_limit_seconds BETWEEN 1 AND 86400",
+            name="ck_preference_recreational_limit",
+        ),
+        CheckConstraint(
+            "(rest_start IS NULL AND rest_end IS NULL AND rest_minimum_usage_seconds IS NULL) OR "
+            "(rest_start IS NOT NULL AND rest_end IS NOT NULL AND rest_start <> rest_end AND "
+            "rest_minimum_usage_seconds IS NOT NULL AND "
+            "rest_minimum_usage_seconds BETWEEN 1 AND 86400)",
+            name="ck_preference_rest_configuration",
+        ),
     )
 
     profile_id: Mapped[UUID] = mapped_column(
@@ -537,6 +549,11 @@ class InterventionPreference(Base):
     intention_deviation_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     support_style: Mapped[str] = mapped_column(String(20), default="brief", nullable=False)
     notifications_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    recreational_daily_limit_seconds: Mapped[int | None] = mapped_column(Integer)
+    rest_start: Mapped[time | None] = mapped_column(Time(timezone=False))
+    rest_end: Mapped[time | None] = mapped_column(Time(timezone=False))
+    rest_minimum_usage_seconds: Mapped[int | None] = mapped_column(Integer)
+    general_rules_valid_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
     )

@@ -6,6 +6,7 @@ import pytest
 import sqlalchemy as sa
 
 from alembic import command
+from app.core.config import settings
 from app.core.security import generate_session_token
 from tests.integration.test_anonymous_flow import authorization, create_session
 from tests.integration.test_legacy_category_migration import (
@@ -69,7 +70,11 @@ def test_accounts_migration_preserves_existing_profiles_and_is_reversible(migrat
         "nullable"
     ]
     with database.engine.connect() as db:
-        assert db.scalar(sa.text("SELECT version_num FROM alembic_version")) == "20261203_0026"
+        assert (
+            db.scalar(sa.text("SELECT version_num FROM alembic_version"))
+            == settings.expected_db_revision
+            == "20261206_0027"
+        )
         assert (
             db.execute(sa.text("SELECT id, created_at FROM anonymous_profiles ORDER BY id")).all()
             == before

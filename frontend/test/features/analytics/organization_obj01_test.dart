@@ -185,7 +185,7 @@ void main() {
     expect(find.byKey(const ValueKey('goal_category_wellbeing')), findsNothing);
     expect(find.byKey(const ValueKey('goal_duration_noDate')), findsNothing);
     await tapKey(tester, 'goal_category_selector');
-    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.byKey(const ValueKey('eunora_selection_page')), findsOneWidget);
     for (final category in GoalCategory.values) {
       expect(
         find.byKey(ValueKey('goal_category_${category.name}')),
@@ -197,7 +197,7 @@ void main() {
       EunoraTokens.teal100,
     );
     await tapKey(tester, 'goal_category_work');
-    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.byKey(const ValueKey('eunora_selection_page')), findsNothing);
     expect(
       find.descendant(of: categorySelector, matching: find.text('Trabajo')),
       findsOneWidget,

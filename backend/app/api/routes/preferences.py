@@ -1,7 +1,7 @@
-from datetime import UTC
+from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from pydantic import ValidationError
 from sqlalchemy import select
 
@@ -26,7 +26,10 @@ router = APIRouter(
     response_model=InterventionPreferenceRead,
     responses=error_responses(401, 404, 422),
 )
-async def get_preferences(profile: CurrentProfile, db: DatabaseSession) -> InterventionPreference:
+async def get_preferences(
+    profile: CurrentProfile, db: DatabaseSession, response: Response
+) -> InterventionPreference:
+    response.headers["Cache-Control"] = "no-store"
     preference = await db.get(InterventionPreference, profile.id)
     if preference is None:
         raise NotFoundError("Intervention preferences")
@@ -50,6 +53,10 @@ async def update_preferences(
         "intention_deviation_enabled",
         "support_style",
         "notifications_enabled",
+        "recreational_daily_limit_seconds",
+        "rest_start",
+        "rest_end",
+        "rest_minimum_usage_seconds",
     ):
         if field not in payload.model_fields_set:
             values.pop(field)
@@ -94,6 +101,17 @@ async def _save_preferences(
         raise AppError(
             422, "validation_error", "Invalid combined intervention preferences"
         ) from exc
+    if any(
+        field in values and values[field] != getattr(preference, field)
+        for field in (
+            "time_zone",
+            "recreational_daily_limit_seconds",
+            "rest_start",
+            "rest_end",
+            "rest_minimum_usage_seconds",
+        )
+    ):
+        preference.general_rules_valid_from = datetime.now(UTC)
     for field, value in values.items():
         setattr(preference, field, value)
     await db.commit()

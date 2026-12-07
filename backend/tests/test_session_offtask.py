@@ -195,7 +195,10 @@ async def test_preferences_suppress_without_consuming_evidence(h, preference, re
     assert data["intervention"] is not None
 
 
-async def test_regrant_excludes_pre_revocation_and_gap_windows(h, preference, monkeypatch):
+@pytest.mark.parametrize("expanded_scope", [False, True])
+async def test_regrant_excludes_pre_revocation_and_gap_windows(
+    h, preference, monkeypatch, expanded_scope
+):
     session = await start(h)
     for event in h.owner.consents:
         event.occurred_at = BASE - timedelta(minutes=1)
@@ -209,7 +212,14 @@ async def test_regrant_excludes_pre_revocation_and_gap_windows(h, preference, mo
             headers=h.owner.headers,
             json={
                 "consent_type": ConsentType.USAGE_METRICS_PROCESSING,
-                "notice_version": settings.usage_metrics_notice_version,
+                "notice_version": settings.usage_metrics_general_notice_version
+                if expanded_scope
+                else settings.usage_metrics_notice_version,
+                **(
+                    {"presented_notice_version": settings.usage_metrics_general_notice_version}
+                    if expanded_scope and action == "granted"
+                    else {}
+                ),
                 "action": action,
             },
         )

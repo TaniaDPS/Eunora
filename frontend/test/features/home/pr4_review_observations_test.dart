@@ -41,7 +41,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('progress_back')));
     await tester.pumpAndSettle();
-    expect(find.byType(EunoraAnalyticsTimesPage), findsOneWidget);
+    expect(find.byType(EunoraHomePage), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

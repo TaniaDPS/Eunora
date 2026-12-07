@@ -284,16 +284,16 @@ class _EunoraAccountPageState extends State<EunoraAccountPage> {
         title: const Text('¿Cerrar sesión sin cuenta?'),
         content: const Text(
           'Perderás el acceso a este perfil desde este teléfono. '
-              'Como no tienes una cuenta vinculada, no podrás '
-              'recuperarlo iniciando sesión.\n\n'
-              'Cerrar sesión no borra los datos del servidor. '
-              '\n\nSi quieres borrar tu perfil y sus datos, '
-              'cancela y ve a Perfil > Datos y privacidad > '
-              'Eliminar perfil y datos antes de cerrar sesión. \n\n'
-              'Si comienzas otro perfil, tus datos anteriores '
-              'no se trasladarán.\n\n'
-              'Para conservar el acceso, cancela y crea una '
-              'cuenta antes de cerrar.',
+          'Como no tienes una cuenta vinculada, no podrás '
+          'recuperarlo iniciando sesión.\n\n'
+          'Cerrar sesión no borra los datos del servidor. '
+          '\n\nSi quieres borrar tu perfil y sus datos, '
+          'cancela y ve a Perfil > Datos y privacidad > '
+          'Eliminar perfil y datos antes de cerrar sesión. \n\n'
+          'Si comienzas otro perfil, tus datos anteriores '
+          'no se trasladarán.\n\n'
+          'Para conservar el acceso, cancela y crea una '
+          'cuenta antes de cerrar.',
         ),
         actions: [
           TextButton(
@@ -344,7 +344,7 @@ class _EunoraAccountPageState extends State<EunoraAccountPage> {
         title: const Text('¿Cerrar sesión?'),
         content: const Text(
           'Podrás volver a entrar con tu cuenta. '
-              'Cerrar sesión no elimina tu perfil ni sus datos.',
+          'Cerrar sesión no elimina tu perfil ni sus datos.',
         ),
         actions: [
           TextButton(
@@ -397,7 +397,6 @@ class _EunoraAccountPageState extends State<EunoraAccountPage> {
           'teléfono no se trasladarán automáticamente.',
     );
   }
-
 
   // Composición visual de la página.
   @override

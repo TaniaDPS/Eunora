@@ -15,6 +15,9 @@ data class CapturePolicy(val owner: String, val focusId: String, val workEnd: Lo
 class UsageCaptureRuntime private constructor(private val context: Context) {
     companion object {
         @Volatile private var instance: UsageCaptureRuntime? = null
+        fun focusBoundaryIfActive(owner: String, focusId: String, at: Long) {
+            instance?.focusBoundary(owner, focusId, at)
+        }
         fun get(context: Context): UsageCaptureRuntime = instance ?: synchronized(this) {
             instance ?: UsageCaptureRuntime(context.applicationContext).also { instance = it }
         }
@@ -120,6 +123,15 @@ class UsageCaptureRuntime private constructor(private val context: Context) {
             }
         } else { reason = "capturing" }
         return status(owner)
+    }
+
+    /** A native timer boundary closes only the matching capture lease. Never starts capture. */
+    fun focusBoundary(owner: String, focusId: String, at: Long) {
+        worker.post {
+            if (policy?.owner == owner && policy?.focusId == focusId) {
+                stop("no_active_focus", at)
+            }
+        }
     }
 
     fun pause(owner: String, paused: Boolean, expectedVersion: Long? = null): Map<String, Any?> {

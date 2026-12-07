@@ -105,7 +105,8 @@ void main() {
     await waitUntilPageIsGone(tester, EunoraFocusResultPage);
     await waitUntilPageIsGone(tester, EunoraFocusTimerPage);
     await waitUntilPageIsGone(tester, EunoraPrepareFocusPage);
-    expect(find.text('¿En qué quieres enfocarte?'), findsOneWidget);
+    expect(find.byKey(const ValueKey('nav_tab_0')), findsOneWidget);
+    expect(find.text('¿En qué quieres enfocarte?'), findsNothing);
   }
 
   for (final leaveUsingAndroidBack in <bool>[true, false]) {
@@ -131,7 +132,7 @@ void main() {
         await expectBackAtFocusHome(tester);
 
         // A new preparation of the same activity must read the shared store.
-        await openProjectPreparation(tester);
+        await openProjectPreparation(tester, fromHome: true);
         expect(find.text('3 pendientes · 1 completada'), findsOneWidget);
         final doneLabel = tester.widget<Text>(
           find.byKey(const ValueKey('prepare_step_paso-borrador')),
@@ -143,7 +144,7 @@ void main() {
     );
   }
 
-  testWidgets('02.5 -> Continuar vuelve a preparación y mantiene tareas', (
+  testWidgets('02.5 Terminar por hoy vuelve a Inicio y mantiene tareas', (
     tester,
   ) async {
     final store = await launchDemoApp(tester);
@@ -151,23 +152,12 @@ void main() {
     await startTimer(tester);
     await openResultByFinishingEarly(tester);
     await markFirstTaskOnResult(tester);
-
-    await tester.tap(find.byKey(const ValueKey('result_continue')));
-    await waitUntilPageIsGone(tester, EunoraFocusResultPage);
-    expect(find.byType(EunoraPrepareFocusPage), findsOneWidget);
-    expect(find.byType(EunoraFocusTimerPage), findsNothing);
-    expect(find.text('3 pendientes · 1 completada'), findsOneWidget);
-    expect(store.isCompleted('demo-proyecto', 'paso-borrador'), isTrue);
-
-    // The user must explicitly start the next block after reviewing duration.
-    await startTimer(tester);
-    await openResultByFinishingEarly(tester);
-    expect(find.text('1 de 4 tareas'), findsOneWidget);
-    expect(find.text('25%'), findsOneWidget);
-    expect(find.byType(EunoraFocusResultPage), findsOneWidget);
+    expect(find.byKey(const ValueKey('result_continue')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('result_finish')));
     await expectBackAtFocusHome(tester);
-    expect(tester.takeException(), isNull);
+    expect(store.isCompleted('demo-proyecto', 'paso-borrador'), isTrue);
+    await openProjectPreparation(tester, fromHome: true);
+    expect(find.text('3 pendientes · 1 completada'), findsOneWidget);
   });
 
   testWidgets('02.3 permite marcar tareas y conserva el estado compartido', (

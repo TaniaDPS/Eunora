@@ -57,7 +57,13 @@ Ejecuta `verificar.ps1` desde la raíz. Los [resultados](../docs/REFACTOR-STATUS
 
 ## Consentimiento y eliminación
 
-`privacy_notice` registra el acuse del aviso. `usage_metrics_processing` habilita el procesamiento futuro de métricas únicamente con la versión vigente; `model_training` es independiente, opcional y todavía no se utiliza para entrenar un modelo.
+`privacy_notice` registra el acuse del aviso. `usage_metrics_processing` autoriza
+el alcance del aviso aceptado: `consent-v1` conserva Enfoque; captura general y
+`unknown_v1` requieren aceptación explícita de `usage-general-v1` y
+`GENERAL_USAGE_CAPTURE_ENABLED=true` (predeterminado: **false**). No sustituir
+`USAGE_METRICS_NOTICE_VERSION` para activar general. Véase el
+[contrato de alcance y coordinación frontend](docs/general-usage-consent-scope.md).
+`model_training` sigue siendo independiente y opcional.
 
 Revocar el procesamiento bloquea nuevas solicitudes de métricas, pero conserva el historial. `DELETE /api/v1/profiles/me` elimina el grafo de datos del perfil en la base y emite un recibo; sus sesiones dejan de autenticar. La presentación y aceptación del aviso, la retención y la eliminación de respaldos/datos del dispositivo requieren validación adicional.
 

@@ -203,6 +203,7 @@ async def test_lock_and_overlap_queries_have_the_required_scope_and_order(overla
     assert "usage_metrics.window_start < %(window_start_1)s" in sql
     assert "usage_metrics.window_end > %(window_end_1)s" in sql
     assert overlap.params == {
+        "context_type_1": "general_usage_v1",
         "profile_id_1": h.profile.id,
         "observed_category_1": "social",
         "category_taxonomy_version_1": VERSION,

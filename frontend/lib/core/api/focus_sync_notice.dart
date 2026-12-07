@@ -14,6 +14,14 @@ class FocusSyncNotice extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (sessions.notificationDenied && !sessions.ended)
+            const Text(
+              'Activa las notificaciones de Eunora en Android para ver el temporizador fuera de la app.',
+            ),
+          if (sessions.interrupted)
+            const Text(
+              'Android interrumpió la sesión. El tiempo registrado se conservó. Reanuda para continuar.',
+            ),
           if (!sessions.timingKnown)
             Text(
               sessions.startConfirmed
@@ -33,7 +41,7 @@ class FocusSyncNotice extends StatelessWidget {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text(
-                          'No pudimos recuperar la sesión. Reintenta.',
+                          'No pudimos sincronizar los datos. Reintenta.',
                         ),
                       ),
                     );
@@ -69,9 +77,11 @@ class FocusSyncNotice extends StatelessWidget {
                 final confirmed = await showDialog<bool>(
                   context: context,
                   builder: (c) => AlertDialog(
-                    title: const Text('¿Recuperar el estado confirmado?'),
+                    title: const Text(
+                      '¿Resolver el conflicto de sincronización?',
+                    ),
                     content: const Text(
-                      'Se descartarán los cambios de foco pendientes de este dispositivo y se recuperará el estado del servidor. Los datos confirmados se conservan.',
+                      'Se descartarán los cambios de foco pendientes de este dispositivo y se conservarán los datos confirmados por el servidor.',
                     ),
                     actions: [
                       TextButton(
@@ -80,7 +90,7 @@ class FocusSyncNotice extends StatelessWidget {
                       ),
                       FilledButton(
                         onPressed: () => Navigator.pop(c, true),
-                        child: const Text('Recuperar'),
+                        child: const Text('Resolver conflicto'),
                       ),
                     ],
                   ),
@@ -96,7 +106,7 @@ class FocusSyncNotice extends StatelessWidget {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text(
-                          'No pudimos recuperar el estado. Conservamos los cambios pendientes.',
+                          'No pudimos resolver el conflicto. Conservamos los cambios pendientes.',
                         ),
                       ),
                     );
@@ -105,7 +115,7 @@ class FocusSyncNotice extends StatelessWidget {
               },
               child: Text(
                 sessions.startConfirmed
-                    ? 'Recuperar estado del servidor'
+                    ? 'Resolver conflicto de sincronización'
                     : 'Comprobar inicio en el servidor',
               ),
             ),
@@ -132,10 +142,18 @@ class FocusSyncNotice extends StatelessWidget {
                   ),
                 );
                 if (confirmed != true) return;
+                if (!context.mounted) return;
+                final navigator = Navigator.of(context);
+                final route = ModalRoute.of(context);
                 try {
                   await sessions.discardRejectedStart();
-                  if (context.mounted) {
-                    Navigator.of(context).popUntil((route) => route.isFirst);
+                  // The notice may disappear when its journal is cleared.
+                  // Use the route captured before the write, not its old context.
+                  if (navigator.mounted &&
+                      route?.isCurrent == true &&
+                      !sessions.exists &&
+                      navigator.canPop()) {
+                    navigator.pop();
                   }
                 } catch (_) {
                   if (context.mounted) {

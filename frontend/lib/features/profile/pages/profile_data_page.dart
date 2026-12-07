@@ -175,9 +175,7 @@ class _EunoraProfileDataPageState extends State<EunoraProfileDataPage> {
     minimumSize: const Size.fromHeight(52),
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
     textStyle: EunoraTypography.cardTitleStyle,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(16),
-    ),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
   );
 
   Future<void> _refreshPause() async {
@@ -201,20 +199,21 @@ class _EunoraProfileDataPageState extends State<EunoraProfileDataPage> {
 
       if (mounted && capture.error != null) {
         setState(() {
-          _pauseError = 'No pudimos actualizar el estado. Inténtalo nuevamente.';
+          _pauseError =
+              'No pudimos actualizar el estado. Inténtalo nuevamente.';
         });
       }
     } catch (_) {
       if (mounted) {
         setState(() {
-          _pauseError = 'No pudimos actualizar el estado. Inténtalo nuevamente.';
+          _pauseError =
+              'No pudimos actualizar el estado. Inténtalo nuevamente.';
         });
       }
     } finally {
       if (mounted) setState(() => _pauseBusy = false);
     }
   }
-
 
   Widget _pause() {
     final capture = widget.usageCapture;
@@ -256,8 +255,7 @@ class _EunoraProfileDataPageState extends State<EunoraProfileDataPage> {
             const EunoraProfileInfoCard(
               iconPath: 'assets/icons/actions/pause.png',
               title: 'Tú decides cuándo registrar',
-              text:
-              'Pausa el registro de uso de otras apps durante tus sesiones de enfoque. Puedes reanudarlo cuando quieras.',
+              text: 'Pausa el registro de uso de otras apps durante tus sesiones de enfoque. Puedes reanudarlo cuando quieras.',
               color: EunoraTokens.teal50,
               borderColor: EunoraTokens.teal200,
               iconBackground: EunoraTokens.teal100,
@@ -287,10 +285,7 @@ class _EunoraProfileDataPageState extends State<EunoraProfileDataPage> {
                       style: EunoraTypography.secondaryStyle,
                     ),
                     const SizedBox(height: 6),
-                    Text(
-                      stateLabel,
-                      style: EunoraTypography.cardTitleStyle,
-                    ),
+                    Text(stateLabel, style: EunoraTypography.cardTitleStyle),
                   ],
                 ),
               ),
@@ -353,7 +348,6 @@ class _EunoraProfileDataPageState extends State<EunoraProfileDataPage> {
                 ),
               ],
             ),
-
           ],
         );
       },
@@ -457,18 +451,17 @@ class _EunoraProfileDataPageState extends State<EunoraProfileDataPage> {
           },
           subtitle: switch (widget.section) {
             ProfileDataSection.overview =>
-            'Consulta tu información y decide cómo gestionarla.',
-            ProfileDataSection.pause =>
-            'Tómate una pausa del registro de uso.',
+              'Consulta tu información y decide cómo gestionarla.',
+            ProfileDataSection.pause => 'Tómate una pausa del registro de uso.',
             ProfileDataSection.download =>
-            'Guarda una copia de tu información.',
-            ProfileDataSection.deletion =>
-            'Esta acción no se puede deshacer.',
+              'Guarda una copia de tu información.',
+            ProfileDataSection.deletion => 'Esta acción no se puede deshacer.',
           },
           canPop: !privacy.pending && !privacy.busy,
           onTabSelected: widget.onTabSelected,
-          onRefresh: widget.section == ProfileDataSection.pause &&
-              widget.usageCapture != null
+          onRefresh:
+              widget.section == ProfileDataSection.pause &&
+                  widget.usageCapture != null
               ? _refreshPause
               : null,
           child: SafeArea(
@@ -520,8 +513,7 @@ class _EunoraProfileDataPageState extends State<EunoraProfileDataPage> {
                     const EunoraProfileInfoCard(
                       iconPath: 'assets/icons/actions/download.png',
                       title: 'Una copia para ti',
-                      text:
-                      'Reúne los datos de tu perfil y el historial de bienestar guardado en este teléfono.',
+                      text: 'Reúne los datos de tu perfil y el historial de bienestar guardado en este teléfono.',
                       color: EunoraTokens.purple50,
                       borderColor: EunoraTokens.purple200,
                       iconBackground: EunoraTokens.purple100,
@@ -542,9 +534,9 @@ class _EunoraProfileDataPageState extends State<EunoraProfileDataPage> {
                       onChanged: exporting
                           ? null
                           : (v) => setState(() {
-                        includeLocalTexts = v == true;
-                        prepared = null;
-                      }),
+                              includeLocalTexts = v == true;
+                              prepared = null;
+                            }),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -600,8 +592,7 @@ class _EunoraProfileDataPageState extends State<EunoraProfileDataPage> {
                     const EunoraProfileInfoCard(
                       iconPath: 'assets/icons/actions/trash.png',
                       title: 'Se eliminarán tu perfil y sus datos',
-                      text:
-                      'Esta acción no se puede deshacer. Si quieres conservar una copia, descárgala antes de continuar.',
+                      text: 'Esta acción no se puede deshacer. Si quieres conservar una copia, descárgala antes de continuar.',
                       color: EunoraTokens.coral50,
                       borderColor: EunoraTokens.coral200,
                       iconBackground: EunoraTokens.coral100,
@@ -619,8 +610,8 @@ class _EunoraProfileDataPageState extends State<EunoraProfileDataPage> {
                         onChanged: privacy.busy || exporting
                             ? null
                             : (value) => setState(() {
-                          _deletionAcknowledged = value == true;
-                        }),
+                                _deletionAcknowledged = value == true;
+                              }),
                         title: Text(
                           'Entiendo que se eliminará mi perfil y no podré recuperar estos datos.',
                           style: EunoraTypography.bodyStyle,
@@ -632,7 +623,7 @@ class _EunoraProfileDataPageState extends State<EunoraProfileDataPage> {
                       key: const Key('delete-profile'),
                       style: _dataActionStyle(EunoraTokens.coral700),
                       onPressed:
-                      privacy.busy || exporting || !_deletionAcknowledged
+                          privacy.busy || exporting || !_deletionAcknowledged
                           ? null
                           : _delete,
                       child: const Text('Eliminar perfil y todos sus datos'),

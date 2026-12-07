@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/eunora_typography.dart';
 import '../../../core/api/api_focus_sessions.dart';
-import 'focus_timer_page.dart';
+import '../../../core/api/focus_sync_notice.dart';
 
 import '../../../core/theme/eunora_tokens.dart';
 import '../../../shared/widgets/eunora_bottom_nav.dart';
@@ -110,7 +110,7 @@ class _EunoraFocusPageState extends State<EunoraFocusPage> {
         _loading = false;
         _loadError = false;
         if (_chosenActivityId != null &&
-            !data.eligibleActivities.any(
+            !data.selectableActivities.any(
               (a) =>
                   a.id == _chosenActivityId &&
                   !a.completed &&
@@ -131,7 +131,7 @@ class _EunoraFocusPageState extends State<EunoraFocusPage> {
 
   AgendaActivity? _selected(FocusOverview data) {
     if (_freeFocusSelected) return null;
-    for (final activity in data.eligibleActivities) {
+    for (final activity in data.selectableActivities) {
       if (activity.id == _chosenActivityId &&
           !activity.completed &&
           activity.id.trim().isNotEmpty &&
@@ -222,26 +222,6 @@ class _EunoraFocusPageState extends State<EunoraFocusPage> {
     await _load();
   }
 
-  Future<void> _recover() async {
-    final sessions = widget.sessions!;
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => EunoraFocusTimerPage(
-          plan: sessions.plan,
-          progress: sessions.progress(),
-          sessions: sessions,
-          onTabSelected: widget.onTabSelected,
-        ),
-      ),
-    );
-    if (mounted) await _load();
-  }
-
-  Widget _recoveryButton() => FilledButton(
-    onPressed: _recover,
-    child: const Text('Recuperar sesión de foco'),
-  );
-
   @override
   Widget build(BuildContext context) {
     // El fallo de una consulta de sugerencias no bloquea la preparación libre.
@@ -272,7 +252,14 @@ class _EunoraFocusPageState extends State<EunoraFocusPage> {
           SafeArea(
             child: Column(
               children: [
-                if (widget.sessions?.recoverable == true) _recoveryButton(),
+                if (widget.sessions case final sessions?)
+                  ListenableBuilder(
+                    listenable: sessions,
+                    builder: (context, _) =>
+                        sessions.pending || sessions.blocked
+                        ? FocusSyncNotice(sessions: sessions)
+                        : const SizedBox.shrink(),
+                  ),
                 Expanded(
                   child: FocusCanvasViewport(
                     designHeight: 620,

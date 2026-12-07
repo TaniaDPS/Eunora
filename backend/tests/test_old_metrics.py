@@ -47,7 +47,9 @@ VERSION = "categories-provisional-v1"
 
 def test_coverage_metadata_preserves_legacy_fingerprint() -> None:
     payload = UsageMetricCreate.model_validate(metric_payload(NOW))
-    legacy = payload.model_dump(mode="json", exclude={"client_metric_id", "coverage_complete"})
+    legacy = payload.model_dump(
+        mode="json", exclude={"client_metric_id", "coverage_complete", "capture_context"}
+    )
     expected = hashlib.sha256(
         json.dumps(legacy, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
@@ -277,7 +279,7 @@ async def test_old_metric_preserves_detection_and_persists_without_intervention(
     h.db.flush.assert_awaited_once()
     h.db.commit.assert_awaited_once()
     h.db.refresh.assert_awaited_once_with(stored)
-    h.db.get.assert_awaited_once_with(InterventionPreference, h.profile.id)
+    h.db.get.assert_awaited_once_with(InterventionPreference, h.profile.id, populate_existing=True)
     h.clock.now.assert_called_once_with(UTC)
 
 
@@ -296,7 +298,7 @@ async def test_current_metric_including_exact_boundary_can_create_intervention(
     assert response.json()["intervention"]["usage_metric_id"] == response.json()["metric"]["id"]
     assert response.json()["intervention"]["reason_code"] == "category_divergence"
     h.strategy.evaluate.assert_called_once()
-    h.db.get.assert_awaited_once_with(InterventionPreference, h.profile.id)
+    h.db.get.assert_awaited_once_with(InterventionPreference, h.profile.id, populate_existing=True)
     assert h.db.add.call_count == 2
     h.clock.now.assert_called_once_with(UTC)
     rate_limit_query = h.db.scalar.await_args.args[0]
@@ -359,7 +361,7 @@ async def test_old_metric_with_insufficient_context_is_still_stored(
     h.strategy.evaluate.assert_called_once()
     h.db.add.assert_called_once()
     h.db.commit.assert_awaited_once()
-    h.db.get.assert_awaited_once_with(InterventionPreference, h.profile.id)
+    h.db.get.assert_awaited_once_with(InterventionPreference, h.profile.id, populate_existing=True)
 
 
 @pytest.mark.parametrize("was_old", [False, True])
@@ -511,7 +513,7 @@ async def test_current_metrics_keep_intervention_preferences(metric_client, rest
     assert response.json()["metric"]["divergence_detected"] is True
     assert response.json()["intervention"] is None
     h.db.add.assert_called_once()
-    h.db.get.assert_awaited_once_with(InterventionPreference, h.profile.id)
+    h.db.get.assert_awaited_once_with(InterventionPreference, h.profile.id, populate_existing=True)
 
 
 @pytest.mark.parametrize("value", [59, 86_401])

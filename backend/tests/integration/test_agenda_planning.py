@@ -9,6 +9,7 @@ import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
 from alembic import command
+from app.core.config import settings
 from app.models import AgendaItem, AgendaReplanApplication
 from app.services import agenda_planning as planning
 from tests.integration.test_agenda import concurrent_requests, snapshot
@@ -239,4 +240,8 @@ def test_empty_installation_and_reupgrade_match_models(migration_database):
     command.upgrade(migration_database.config, "head")
     command.check(migration_database.config)
     with migration_database.engine.connect() as db:
-        assert db.scalar(sa.text("SELECT version_num FROM alembic_version")) == "20261203_0026"
+        assert (
+            db.scalar(sa.text("SELECT version_num FROM alembic_version"))
+            == settings.expected_db_revision
+            == "20261206_0027"
+        )

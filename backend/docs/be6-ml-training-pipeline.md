@@ -1,5 +1,9 @@
 # BE-6 — Pipeline offline de aceptación
 
+BE-9 añade `rules-general-v1`: sus decisiones acumuladas se excluyen explícitamente
+como `accumulated_evidence_unavailable`. No amplía el contrato de features,
+contextos, entrenamiento ni carga operativa. Véase [motor general](general-usage-rules.md).
+
 ## Diagnóstico e inspección
 
 Base actualizada antes de crear la rama: `origin/develop`, commit auditado

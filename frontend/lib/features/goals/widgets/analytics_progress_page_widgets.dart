@@ -33,48 +33,49 @@ extension _AnalyticsProgressPageWidgets on _EunoraAnalyticsProgressPageState {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: _kpi(
-                key: const ValueKey('progress_goals_kpi'),
-                title: 'Objetivos cumplidos',
-                value: _fraction(
-                  progress.goalsCompletedThisWeek,
-                  progress.goalsPlannedThisWeek,
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _kpi(
+                  key: const ValueKey('progress_goals_kpi'),
+                  title: 'Objetivos cumplidos',
+                  value: _fraction(
+                    progress.goalsCompletedThisWeek,
+                    progress.goalsPlannedThisWeek,
+                  ),
+                  detail:
+                      widget.goalsRepository == null ||
+                          (widget.repository is GoalsBackedProgressRepository &&
+                              (widget.repository
+                                      as GoalsBackedProgressRepository)
+                                  .periodCountersFromBase)
+                      ? 'esta semana'
+                      : 'objetivos actuales',
+                  background: const Color(0xFFFFF9F0),
+                  border: const Color(0xFFEBC879),
+                  foreground: const Color(0xFF7E581F),
+                  asset: 'assets/icons/features/goal.png',
                 ),
-                detail:
-                    widget.goalsRepository == null ||
-                        (widget.repository is GoalsBackedProgressRepository &&
-                            (widget.repository as GoalsBackedProgressRepository)
-                                .periodCountersFromBase)
-                    ? 'esta semana'
-                    : 'objetivos actuales',
-                background: const Color(0xFFFFF9F0),
-                border: const Color(0xFFEBC879),
-                foreground: const Color(0xFF7E581F),
-                asset: 'assets/icons/features/goal.png',
               ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _kpi(
-                key: const ValueKey('progress_breaks_kpi'),
-                title: 'Vuelta a ti mismo',
-                value: progress.breaksAndInterventions?.toString() ?? '—',
-                detail: 'aceptaciones y pausas completadas; acciones distintas',
-                background: const Color(0xFFF7F5FF),
-                border: const Color(0xFFC8BFFF),
-                foreground: const Color(0xFF574B96),
-                asset: 'assets/icons/decorative/lotus.png',
+              const SizedBox(width: 10),
+              Expanded(
+                child: _kpi(
+                  key: const ValueKey('progress_breaks_kpi'),
+                  title: 'Vuelta a ti mismo',
+                  value: progress.breaksAndInterventions?.toString() ?? '—',
+                  detail: 'Aceptaciones y pausas completadas',
+                  background: const Color(0xFFF7F5FF),
+                  border: const Color(0xFFC8BFFF),
+                  foreground: const Color(0xFF574B96),
+                  asset: 'assets/icons/decorative/lotus.png',
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-        const SizedBox(height: 8),
-        _habits(progress),
-        const SizedBox(height: 11),
+        const SizedBox(height: 14),
         _sectionHeading(
           'Mis objetivos',
           'Ver todos',
@@ -103,13 +104,10 @@ extension _AnalyticsProgressPageWidgets on _EunoraAnalyticsProgressPageState {
             _goalCard(goal),
             const SizedBox(height: 8),
           ],
-        const SizedBox(height: 4),
-        _sectionHeading(
-          'Intervenciones',
-          'Ver todas',
-          const ValueKey('progress_all_interventions'),
-          _openInterventions,
-        ),
+        const SizedBox(height: 10),
+        _habits(progress),
+        const SizedBox(height: 12),
+        _sectionHeading('Intervenciones'),
         const SizedBox(height: 5),
         _interventions(progress),
         const SizedBox(height: 10),
@@ -173,7 +171,7 @@ extension _AnalyticsProgressPageWidgets on _EunoraAnalyticsProgressPageState {
     required String asset,
   }) => Container(
     key: key,
-    constraints: const BoxConstraints(minHeight: 125),
+    constraints: const BoxConstraints(minHeight: 112),
     padding: const EdgeInsets.all(12),
     decoration: BoxDecoration(
       color: background,
@@ -294,7 +292,7 @@ extension _AnalyticsProgressPageWidgets on _EunoraAnalyticsProgressPageState {
   ]) => Row(
     children: [
       Expanded(
-        child: Text(title, style: _style(12, weight: FontWeight.w600)),
+        child: Text(title, style: _style(15, weight: FontWeight.w600)),
       ),
       if (link != null && onPressed != null)
         TextButton(
@@ -365,8 +363,8 @@ extension _AnalyticsProgressPageWidgets on _EunoraAnalyticsProgressPageState {
               )
             : () => _openGoals(initialGoalId: goal.id),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 64),
-          padding: const EdgeInsets.fromLTRB(11, 7, 8, 7),
+          constraints: const BoxConstraints(minHeight: 86),
+          padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
           decoration: BoxDecoration(
             color: bg,
             border: Border.all(color: border),
@@ -410,44 +408,13 @@ extension _AnalyticsProgressPageWidgets on _EunoraAnalyticsProgressPageState {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            goal.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: _style(11, weight: FontWeight.w600),
-                          ),
-                        ),
-                        if (!inSheet) ...[
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: barBg,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Text(
-                                goal.category,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: _style(
-                                  8,
-                                  color: isStudy
-                                      ? const Color(0xFF2E446B)
-                                      : const Color(0xFF574B96),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
+                    Text(
+                      goal.title,
+                      style: _style(13, weight: FontWeight.w600),
                     ),
+                    if (!inSheet)
+                      Text(goal.category, style: _style(10, color: tone)),
+                    const SizedBox(height: 4),
                     Text(
                       '${goal.completedTasks} de ${goal.totalTasks} tareas',
                       style: _style(

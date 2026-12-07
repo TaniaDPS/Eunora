@@ -1,2 +1,1 @@
 part of '../../profile.dart';
-

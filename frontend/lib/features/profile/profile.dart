@@ -19,7 +19,7 @@ import '../../core/reminders/notification_settings_return.dart';
 import '../intentions/domain/intention_catalog.dart';
 import '../../core/api/api_repositories.dart';
 import '../intentions/pages/mi_intencion_page.dart';
-
+import '../../shared/widgets/eunora_selection_page.dart';
 
 // Configuración visual y valores temporales.
 part 'constants/profile_assets.dart';

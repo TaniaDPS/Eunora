@@ -5,8 +5,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ConflictError, NotFoundError
-from app.models import Intervention, InterventionResponseEvent
+from app.models import AnonymousProfile, Intervention, InterventionResponseEvent
 from app.schemas.mvp import InterventionResponse
+from app.services.focus import utc
 from app.services.intervention_state import validate_intervention_transition
 
 
@@ -16,6 +17,9 @@ async def record_intervention_response(
     intervention_id: UUID,
     payload: InterventionResponse,
 ) -> Intervention:
+    await db.scalar(
+        select(AnonymousProfile.id).where(AnonymousProfile.id == profile_id).with_for_update()
+    )
     intervention = await db.scalar(
         select(Intervention)
         .where(
@@ -40,7 +44,12 @@ async def record_intervention_response(
         same_response = (
             existing_event.intervention_id == intervention_id
             and existing_event.action == payload.action
-            and existing_event.postponed_until == payload.postponed_until
+            and (
+                utc(existing_event.postponed_until)
+                if existing_event.postponed_until is not None
+                else None
+            )
+            == payload.postponed_until
         )
 
         if not same_response:
@@ -53,7 +62,9 @@ async def record_intervention_response(
 
     validate_intervention_transition(
         current_status=intervention.status,
-        current_postponed_until=intervention.postponed_until,
+        current_postponed_until=utc(intervention.postponed_until)
+        if intervention.postponed_until is not None
+        else None,
         next_status=payload.action,
         next_postponed_until=payload.postponed_until,
         now=now,

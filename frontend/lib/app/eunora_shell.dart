@@ -19,7 +19,6 @@ import '../core/api/operations_page.dart';
 import '../core/api/api_settings.dart';
 import '../core/reminders/android_reminders.dart';
 
-
 /// Controlador de navegación entre Inicio, Enfoque y Analítica.
 /// Las rutas secundarias se cierran antes de cambiar de pestaña para evitar
 /// que una pantalla hija permanezca encima de la sección seleccionada.
@@ -35,14 +34,13 @@ class EunoraShell extends StatefulWidget {
   final bool returnToPermissions;
   final VoidCallback? onNotificationReturnConsumed;
 
-
   @override
   State<EunoraShell> createState() => _EunoraShellState();
 }
 
-class _EunoraShellState extends State<EunoraShell>
-    with WidgetsBindingObserver {
+class _EunoraShellState extends State<EunoraShell> with WidgetsBindingObserver {
   int _selectedIndex = 0;
+  String _analyticsSection = 'Resumen';
   FocusPreparationDraft _focusDraft = FocusPreparationDraft();
 
   @override
@@ -140,11 +138,11 @@ class _EunoraShellState extends State<EunoraShell>
         return;
       }
 
-      _selectTab(kind == 'agenda' ? 0 : 2);
-
       if (kind == 'agenda') {
+        _selectTab(0);
         await _openAgenda();
       } else if (kind == 'habit') {
+        _openAnalyticsSection('Progreso');
         await Navigator.of(context).push<void>(
           MaterialPageRoute<void>(
             builder: (pageContext) => EunoraMisHabitosPage(
@@ -156,15 +154,8 @@ class _EunoraShellState extends State<EunoraShell>
           ),
         );
       } else {
-        await Navigator.of(context).push<void>(
-          MaterialPageRoute<void>(
-            builder: (_) => EunoraAnalyticsGoalsPage(
-              repository: widget.dependencies.goalsRepository,
-              homeRepository: widget.dependencies.homeRepository,
-              onTabSelected: _selectTab,
-            ),
-          ),
-        );
+        _openAnalyticsSection('Progreso');
+        await _openGoals();
       }
     } catch (_) {
       if (!mounted) return;
@@ -177,7 +168,6 @@ class _EunoraShellState extends State<EunoraShell>
       );
     }
   }
-
 
   Future<void> _loadWellbeing() async {
     if (!widget.dependencies.moodEnergyStore.persistent) return;
@@ -193,7 +183,10 @@ class _EunoraShellState extends State<EunoraShell>
     if (index == 0 || index == 1 || index == 2 || index == 3) {
       Navigator.of(context).popUntil((route) => route.isFirst);
       if (index == _selectedIndex) return;
-      setState(() => _selectedIndex = index);
+      setState(() {
+        _selectedIndex = index;
+        if (index == 2) _analyticsSection = 'Resumen';
+      });
     } else {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -209,83 +202,55 @@ class _EunoraShellState extends State<EunoraShell>
     }
   }
 
-  Future<bool> _isAnalyticsDemo() async {
-    try {
-      return (await widget.dependencies.analyticsRepository.loadSummary())
-          .isDemo;
-    } catch (_) {
-      return false;
-    }
-  }
-
   void _openAnalyticsSection(String section) {
     if (!mounted) return;
-    if (section == 'Resumen') {
-      _selectTab(2);
-    } else if (section == 'Tiempos') {
-      _openFocusTimes();
-    } else if (section == 'Bienestar') {
-      _openWellbeing();
-    } else if (section == 'Progreso') {
-      _openProgressFromShortcut();
-    }
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    setState(() {
+      _selectedIndex = 2;
+      _analyticsSection = section;
+    });
   }
 
-  // Mantiene las dependencias compartidas al navegar desde Inicio hacia 03.6.
-  // La ruta se apila sobre Tiempos/Bienestar para conservar la flecha Volver.
-  Future<void> _openProgressFromShortcut() async {
-    if (!mounted) return;
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => EunoraAnalyticsProgressPage(
-          repository: widget.dependencies.progressRepository,
-          goalsRepository: widget.dependencies.goalsRepository,
-          homeRepository: widget.dependencies.homeRepository,
-          habitRepository: widget.dependencies.habitRepository,
-          messagesInterventionsRepository:
-              widget.dependencies.messagesInterventionsRepository,
-          onTabSelected: _selectTab,
-          onSelectSection: _openAnalyticsSection,
-        ),
-      ),
-    );
-  }
+  Future<void> _openFocusTimes() async => _openAnalyticsSection('Tiempos');
 
-  Future<void> _openFocusTimes() async {
-    final demo = await _isAnalyticsDemo();
-    if (!mounted) return;
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => EunoraAnalyticsTimesPage(
-          usageCapture: widget.dependencies.usageCapture,
-          historyRepository:
-              widget.dependencies.analyticsRepository
-                  is AnalyticsHistoryRepository
-              ? widget.dependencies.analyticsRepository
-                    as AnalyticsHistoryRepository
-              : null,
-          isDemo: demo,
-          onTabSelected: _selectTab,
-          onSelectSection: _openAnalyticsSection,
-        ),
-      ),
-    );
-  }
+  Future<void> _openWellbeing() async => _openAnalyticsSection('Bienestar');
 
-  Future<void> _openWellbeing() async {
-    if (!mounted) return;
-
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => EunoraAnalyticsWellbeingPage(
-          repository: widget.dependencies.wellbeingRepository,
-          moodEnergyStore: widget.dependencies.moodEnergyStore,
-          onTabSelected: _selectTab,
-          onSelectSection: _openAnalyticsSection,
-        ),
-      ),
-    );
-  }
+  Widget _analyticsPage() => switch (_analyticsSection) {
+    'Tiempos' => EunoraAnalyticsTimesPage(
+      usageCapture: widget.dependencies.usageCapture,
+      historyRepository:
+          widget.dependencies.analyticsRepository is AnalyticsHistoryRepository
+          ? widget.dependencies.analyticsRepository
+                as AnalyticsHistoryRepository
+          : null,
+      isDemo:
+          widget.dependencies.analyticsRepository is DemoAnalyticsRepository,
+      onTabSelected: _selectTab,
+      onSelectSection: _openAnalyticsSection,
+      onBack: () => _selectTab(0),
+    ),
+    'Bienestar' => EunoraAnalyticsWellbeingPage(
+      repository: widget.dependencies.wellbeingRepository,
+      moodEnergyStore: widget.dependencies.moodEnergyStore,
+      progressRepository: widget.dependencies.progressRepository,
+      onTabSelected: _selectTab,
+      onSelectSection: _openAnalyticsSection,
+      onBack: () => _selectTab(0),
+    ),
+    'Progreso' => EunoraAnalyticsProgressPage(
+      pauseExecutions: widget.dependencies.pauseExecutions,
+      repository: widget.dependencies.progressRepository,
+      goalsRepository: widget.dependencies.goalsRepository,
+      homeRepository: widget.dependencies.homeRepository,
+      habitRepository: widget.dependencies.habitRepository,
+      messagesInterventionsRepository:
+          widget.dependencies.messagesInterventionsRepository,
+      onTabSelected: _selectTab,
+      onSelectSection: _openAnalyticsSection,
+      onBack: () => _selectTab(0),
+    ),
+    _ => _analyticsSummary(),
+  };
 
   Future<void> _openGoals() async {
     await Navigator.of(context).push<void>(
@@ -364,32 +329,53 @@ class _EunoraShellState extends State<EunoraShell>
   }
 
   @override
-  Widget build(BuildContext context) => Stack(
-    children: [
-      _page(),
-      if (widget.dependencies.api?.operations case final operations?)
-        Positioned(
-          left: 16,
-          right: 16,
-          bottom: 140,
-          child: OperationStatus(operations: operations),
-        ),
-      if (widget
-          .dependencies
-          .messagesInterventionsRepository
-          .usesServerInterventions)
-        Positioned(
-          left: 16,
-          right: 16,
-          bottom: 76,
-          child: InterventionInbox(
-            pauseExecutions: widget.dependencies.pauseExecutions,
-            repository: widget.dependencies.messagesInterventionsRepository,
-            uploader: widget.dependencies.usageCapture?.uploader,
-            onTabSelected: _selectTab,
+  Widget build(BuildContext context) => PopScope(
+    canPop: _selectedIndex != 2,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop && _selectedIndex == 2) _selectTab(0);
+    },
+    child: Stack(
+      children: [
+        _page(),
+        if (widget.dependencies.api?.operations case final operations?)
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 140,
+            child: OperationStatus(operations: operations),
           ),
-        ),
-    ],
+        if (widget
+            .dependencies
+            .messagesInterventionsRepository
+            .usesServerInterventions)
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 76,
+            child: InterventionInbox(
+              pauseExecutions: widget.dependencies.pauseExecutions,
+              repository: widget.dependencies.messagesInterventionsRepository,
+              uploader: widget.dependencies.usageCapture?.uploader,
+              onTabSelected: _selectTab,
+            ),
+          ),
+      ],
+    ),
+  );
+
+  Widget _analyticsSummary() => EunoraAnalyticsPage(
+    usageCapture: widget.dependencies.usageCapture,
+    repository: widget.dependencies.analyticsRepository,
+    goalsRepository: widget.dependencies.goalsRepository,
+    progressRepository: widget.dependencies.progressRepository,
+    homeRepository: widget.dependencies.homeRepository,
+    habitRepository: widget.dependencies.habitRepository,
+    messagesInterventionsRepository:
+        widget.dependencies.messagesInterventionsRepository,
+    wellbeingRepository: widget.dependencies.wellbeingRepository,
+    moodEnergyStore: widget.dependencies.moodEnergyStore,
+    onTabSelected: _selectTab,
+    onSelectSection: _openAnalyticsSection,
   );
 
   Widget _page() => switch (_selectedIndex) {
@@ -404,19 +390,7 @@ class _EunoraShellState extends State<EunoraShell>
       onTabSelected: _selectTab,
       onGoHome: () => _selectTab(0),
     ),
-    2 => EunoraAnalyticsPage(
-      usageCapture: widget.dependencies.usageCapture,
-      repository: widget.dependencies.analyticsRepository,
-      goalsRepository: widget.dependencies.goalsRepository,
-      progressRepository: widget.dependencies.progressRepository,
-      homeRepository: widget.dependencies.homeRepository,
-      habitRepository: widget.dependencies.habitRepository,
-      messagesInterventionsRepository:
-          widget.dependencies.messagesInterventionsRepository,
-      wellbeingRepository: widget.dependencies.wellbeingRepository,
-      moodEnergyStore: widget.dependencies.moodEnergyStore,
-      onTabSelected: _selectTab,
-    ),
+    2 => _analyticsPage(),
     3 => EunoraProfilePage(
       historyRepository:
           widget.dependencies.analyticsRepository is AnalyticsHistoryRepository

@@ -1,6 +1,7 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
-import '../../../core/theme/eunora_typography.dart';
 import '../../../core/api/api_focus_sessions.dart';
 import '../../../core/api/focus_sync_notice.dart';
 import '../../../core/reminders/focus_system_notice.dart';
@@ -10,7 +11,7 @@ import '../domain/focus_session_plan.dart';
 import '../domain/focus_session_progress.dart';
 import 'focus_result_page.dart';
 import '../controllers/focus_timer_controller.dart';
-import '../widgets/focus_ring_painter.dart';
+import '../widgets/focus_session_layout.dart';
 import '../widgets/focus_task_list.dart';
 import '../widgets/focus_current_task_row.dart';
 import '../widgets/focus_activity_task_section.dart';
@@ -43,9 +44,6 @@ class EunoraFocusTimerPage extends StatefulWidget {
 
 class _EunoraFocusTimerPageState extends State<EunoraFocusTimerPage>
     with WidgetsBindingObserver {
-  static const _green = Color(0xFF176B66);
-  static const _ink = Color(0xFF102A31);
-  static const _secondary = Color(0xFF667980);
   static const _bg = Color(0xFFF7FAF9);
 
   late final FocusTimerController _timer;
@@ -55,6 +53,7 @@ class _EunoraFocusTimerPageState extends State<EunoraFocusTimerPage>
   bool _allowPop = false;
   bool _breakRequested = false;
   bool _acting = false;
+  bool _showingResult = false;
 
   @override
   void initState() {
@@ -70,6 +69,15 @@ class _EunoraFocusTimerPageState extends State<EunoraFocusTimerPage>
     WidgetsBinding.instance.addObserver(this);
     if (sessions?.ended == true) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _showResult());
+    } else if (sessions != null &&
+        (sessions.inRest || sessions.awaitingNextBlockDecision) &&
+        widget.plan.breakMinutes > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_breakRequested) {
+          _breakRequested = true;
+          _openBreak();
+        }
+      });
     }
   }
 
@@ -91,45 +99,45 @@ class _EunoraFocusTimerPageState extends State<EunoraFocusTimerPage>
     super.dispose();
   }
 
-  // Al completar un bloque, sumarlo una sola vez al resumen. Si hay descanso,
-  // abrir 02.4; al terminarlo, 02.4 pedirá elegir continuar o ver el resumen.
   void _onTimerChange() {
+    if (!mounted || _acting || _breakRequested || _showingResult) return;
     final sessions = widget.sessions;
-    if (sessions != null &&
-        !_breakRequested &&
-        !_acting &&
-        !sessions.busy &&
-        sessions.inRest &&
-        widget.plan.breakMinutes > 0) {
-      _breakRequested = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _openBreak();
-      });
-      return;
-    }
-    if (sessions != null && (_acting || sessions.busy || sessions.blocked)) {
-      return;
-    }
-    if (!_timer.timeUp || _breakRequested) return;
-    _breakRequested = true;
     if (sessions != null) {
-      _completeRemoteBlock();
+      if (sessions.busy || sessions.blocked || !sessions.exists) return;
+      if (sessions.ended) {
+        _showResult();
+        return;
+      }
+      if ((sessions.inRest || sessions.awaitingNextBlockDecision) &&
+          widget.plan.breakMinutes > 0) {
+        _breakRequested = true;
+        _openBreak();
+        return;
+      }
+      if (_timer.timeUp) _completeRemoteBlock();
       return;
     }
+    if (!_timer.timeUp) return;
+    _breakRequested = true;
     _recordCurrentBlock();
-    if (widget.plan.breakDuration == Duration.zero) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _openBreak();
-    });
+    if (widget.plan.breakDuration == Duration.zero) {
+      _showResult();
+    } else {
+      _openBreak();
+    }
   }
 
   Future<void> _completeRemoteBlock() async {
-    if (!await _command(widget.sessions!.settleDeadline)) {
-      _breakRequested = false;
-      return;
+    if (!await _command(widget.sessions!.settleDeadline)) return;
+    if (mounted) _onTimerChangeAfterCommand();
+  }
+
+  void _onTimerChangeAfterCommand() {
+    if (widget.sessions!.ended ||
+        widget.sessions!.inRest ||
+        widget.sessions!.awaitingNextBlockDecision) {
+      _onTimerChange();
     }
-    _recordCurrentBlock();
-    if (mounted && widget.sessions!.inRest) await _openBreak();
   }
 
   Future<bool> _command(Future<void> Function() action) async {
@@ -166,7 +174,6 @@ class _EunoraFocusTimerPageState extends State<EunoraFocusTimerPage>
   Future<void> _resumeTimer() async {
     if (widget.sessions != null) {
       if (widget.sessions!.inRest) {
-        await _command(widget.sessions!.nextBlock);
         return;
       }
       await _command(() => widget.sessions!.event('resume'));
@@ -176,6 +183,9 @@ class _EunoraFocusTimerPageState extends State<EunoraFocusTimerPage>
   }
 
   Future<void> _openBreak() async {
+    if (!mounted) return;
+    // Haptics are optional; a platform response must not gate navigation.
+    HapticFeedback.lightImpact().ignore();
     final outcome = await Navigator.of(context).push<FocusBreakResult>(
       MaterialPageRoute(
         builder: (_) => EunoraFocusBreakPage(
@@ -186,31 +196,30 @@ class _EunoraFocusTimerPageState extends State<EunoraFocusTimerPage>
       ),
     );
     if (!mounted) return;
+    _breakRequested = false;
     if (outcome == FocusBreakResult.nextBlock) {
-      _restartFocus();
-    } else if (outcome == FocusBreakResult.finish) {
+      _blockRecorded = false;
+      if (widget.sessions != null) {
+        setState(() {});
+        return;
+      }
+      Navigator.of(context).pushReplacement<void, void>(
+        MaterialPageRoute(
+          builder: (_) => EunoraFocusTimerPage(
+            plan: widget.plan,
+            progress: _progress,
+            sessions: widget.sessions,
+            onTabSelected: widget.onTabSelected,
+            onPreparationRefresh: widget.onPreparationRefresh,
+          ),
+        ),
+      );
+      return;
+    }
+    if (outcome == FocusBreakResult.finish) {
       _timer.finish();
       _showResult();
     }
-  }
-
-  Future<void> _restartFocus() async {
-    if (widget.sessions != null &&
-        !await _command(widget.sessions!.nextBlock)) {
-      return;
-    }
-    if (!mounted) return;
-    Navigator.of(context).pushReplacement<void, void>(
-      MaterialPageRoute(
-        builder: (_) => EunoraFocusTimerPage(
-          plan: widget.plan,
-          sessions: widget.sessions,
-          progress: _progress,
-          onTabSelected: widget.onTabSelected,
-          onPreparationRefresh: widget.onPreparationRefresh,
-        ),
-      ),
-    );
   }
 
   void _recordCurrentBlock() {
@@ -219,6 +228,7 @@ class _EunoraFocusTimerPageState extends State<EunoraFocusTimerPage>
         widget.sessions!.workElapsed,
         widget.sessions!.completedBlocks,
         known: widget.sessions!.timingKnown,
+        rest: widget.sessions!.totalRestElapsed,
       );
       return;
     }
@@ -231,7 +241,12 @@ class _EunoraFocusTimerPageState extends State<EunoraFocusTimerPage>
   }
 
   void _showResult() {
-    if (!mounted) return;
+    if (!mounted || _showingResult) return;
+    if (widget.sessions != null &&
+        (!widget.sessions!.exists || !widget.sessions!.ended)) {
+      return;
+    }
+    _showingResult = true;
     _recordCurrentBlock();
     final progress = _progress;
     final onTabSelected = widget.onTabSelected;
@@ -242,6 +257,7 @@ class _EunoraFocusTimerPageState extends State<EunoraFocusTimerPage>
           progress: progress,
           sessions: widget.sessions,
           onTabSelected: onTabSelected,
+          onPreparationRefresh: onPreparationRefresh,
           onContinue: (resultContext) {
             Navigator.of(resultContext).pop();
             onPreparationRefresh?.call();
@@ -304,6 +320,7 @@ class _EunoraFocusTimerPageState extends State<EunoraFocusTimerPage>
           !await _command(() => widget.sessions!.finish(abandoned: true))) {
         return;
       }
+      _showingResult = true;
       _timer.finish();
       _closePage();
     } else if (wasRunning) {
@@ -430,7 +447,7 @@ class _EunoraFocusTimerPageState extends State<EunoraFocusTimerPage>
             onPopInvokedWithResult: (didPop, _) {
               if (!didPop) _leave();
             },
-            child: FocusIntrinsicCanvasViewport(child: _canvas()),
+            child: _canvas(),
           ),
         ),
       ],

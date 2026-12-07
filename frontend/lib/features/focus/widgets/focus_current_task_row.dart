@@ -56,13 +56,16 @@ class FocusCurrentTaskRow extends StatelessWidget {
               borderRadius: BorderRadius.circular(8),
               child: SizedBox(
                 width: 88,
-                height: 36,
-                child: Center(
-                  child: Text(
-                    expanded ? 'Ver menos ⌃' : 'Ver más ⌄',
-                    style: EunoraTypography.captionStyle.copyWith(
-                      fontWeight: FontWeight.w500,
-                      color: _green,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 36),
+                  child: Center(
+                    child: Text(
+                      expanded ? 'Ver menos ⌃' : 'Ver más ⌄',
+                      textAlign: TextAlign.center,
+                      style: EunoraTypography.captionStyle.copyWith(
+                        fontWeight: FontWeight.w500,
+                        color: _green,
+                      ),
                     ),
                   ),
                 ),

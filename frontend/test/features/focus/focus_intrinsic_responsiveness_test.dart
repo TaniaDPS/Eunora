@@ -16,7 +16,6 @@ class _LongContentRepository implements FocusPreparationRepository {
         suggestedBreakMinutes: 10,
         suggestionExplanation: List.filled(3, _longText).join(' '),
         personalMessage: _longText,
-        preferQuietNotifications: true,
         steps: [
           for (var index = 0; index < 12; index++)
             FocusStep(id: 'step-$index', title: '$index. $_longText'),
@@ -46,6 +45,72 @@ void main() {
     ),
     home: child,
   );
+
+  testWidgets('02.2: mensaje e inicio permanecen al pie con lista larga', (
+    tester,
+  ) async {
+    viewport(tester, const Size(393, 800));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EunoraPrepareFocusPage(
+          repository: _LongContentRepository(),
+          selectedActivity: null,
+          eligibleActivities: const [],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final start = find.byKey(const ValueKey('prepare_start_focus'));
+    final message = find.byKey(const ValueKey('prepare_message_section'));
+    final body = find.byKey(const ValueKey('focus_intrinsic_scroll'));
+    final before = tester.getRect(start);
+    final messageBefore = tester.getRect(message);
+    expect(before.bottom, greaterThan(775));
+    expect(before.bottom, lessThanOrEqualTo(800));
+    expect(messageBefore.bottom, lessThan(before.top));
+    expect(start.hitTestable(), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('prepare_message_field')).hitTestable(),
+      findsOneWidget,
+    );
+    await tester.drag(body, const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(start), before);
+    expect(tester.getRect(message), messageBefore);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('02.2: tipografía oficial y acción inferior en enfoque libre', (
+    tester,
+  ) async {
+    viewport(tester, const Size(360, 800));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EunoraPrepareFocusPage(
+          repository: EmptyFocusPreparationRepository(),
+          selectedActivity: null,
+          eligibleActivities: const [],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(find.text('Preparar enfoque')).style?.fontSize,
+      20,
+    );
+    expect(
+      tester.widget<Text>(find.text('Tiempo de sesión')).style?.fontSize,
+      16,
+    );
+    expect(
+      tester.widget<Text>(find.text('Iniciar enfoque')).style?.fontSize,
+      14,
+    );
+    final start = find.byKey(const ValueKey('prepare_start_focus'));
+    expect(tester.getRect(start).bottom, greaterThan(775));
+    expect(start.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('02.2: recomendación y lista larga no pisan mensaje ni CTA', (
     tester,
@@ -203,12 +268,12 @@ void main() {
     await tester.ensureVisible(finishText);
     await tester.pump();
     expect(
-      tester.getBottomLeft(find.byType(FocusActivityTaskSection)).dy,
-      lessThan(tester.getTopLeft(find.text('Avisos sin silenciar ›')).dy),
+      tester.getBottomLeft(find.byKey(const ValueKey('focus_task_row_1'))).dy,
+      lessThanOrEqualTo(tester.getTopLeft(finishText).dy),
     );
     expect(
-      tester.getBottomLeft(find.text('Avisos sin silenciar ›')).dy,
-      lessThan(tester.getTopLeft(finishText).dy),
+      find.textContaining(RegExp(r'no molestar', caseSensitive: false)),
+      findsNothing,
     );
     expect(tester.takeException(), isNull);
 
@@ -224,12 +289,12 @@ void main() {
     await tester.ensureVisible(finishBreak);
     await tester.pump();
     expect(
-      tester.getBottomLeft(find.byType(FocusActivityTaskSection)).dy,
-      lessThan(tester.getTopLeft(find.text('Avisos sin silenciar ›')).dy),
+      tester.getBottomLeft(find.byKey(const ValueKey('focus_task_row_1'))).dy,
+      lessThanOrEqualTo(tester.getTopLeft(finishBreak).dy),
     );
     expect(
-      tester.getBottomLeft(find.text('Avisos sin silenciar ›')).dy,
-      lessThan(tester.getTopLeft(finishBreak).dy),
+      find.textContaining(RegExp(r'no molestar', caseSensitive: false)),
+      findsNothing,
     );
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());

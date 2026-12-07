@@ -14,9 +14,25 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import com.example.eunora.MainActivity
+import com.example.eunora.R
+import com.example.eunora.focus.FocusOngoingService
 
 /** Started only from a visible, confirmed focus; no boot or sticky restart. */
 class UsageCaptureService : Service() {
+    companion object {
+        private var active: UsageCaptureService? = null
+        val isVisible: Boolean get() = active != null
+        fun stopIntent(context: Context): PendingIntent = PendingIntent.getService(
+            context, 1, Intent(context, UsageCaptureService::class.java).setAction("stop"),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        fun refreshStandaloneNotice() {
+            val service = active ?: return
+            if (FocusOngoingService.sharedNotification() == null) {
+                service.getSystemService(NotificationManager::class.java).notify(
+                    FocusOngoingService.NOTIFICATION_ID, service.standaloneNotice())
+            }
+        }
+    }
     private lateinit var runtime: UsageCaptureRuntime
     private var token = -1L
     private val receiver = object : BroadcastReceiver() {
@@ -39,24 +55,16 @@ class UsageCaptureService : Service() {
     override fun onCreate() {
         super.onCreate()
         runtime = UsageCaptureRuntime.get(this)
+        active = this
         if (Build.VERSION.SDK_INT >= 26) {
             getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel("eunora_usage", "Captura durante el foco", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(FocusOngoingService.NOTIFICATION_CHANNEL, "Enfoque en curso", NotificationManager.IMPORTANCE_LOW)
             )
         }
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val stop = PendingIntent.getService(this, 1, Intent(this, UsageCaptureService::class.java).setAction("stop"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "eunora_usage") else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-        }
-        val notification = builder.setSmallIcon(android.R.drawable.ic_menu_recent_history)
-            .setContentTitle("Foco de Eunora")
-            .setContentText("Captura local sujeta a permiso y consentimiento. Puedes pausarla.")
-            .setContentIntent(open).setOngoing(true)
-            .addAction(Notification.Action.Builder(null, "Pausar captura", stop).build()).build()
-        if (Build.VERSION.SDK_INT >= 34) startForeground(84, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        else startForeground(84, notification)
+        val notification = FocusOngoingService.sharedNotification() ?: standaloneNotice()
+        if (Build.VERSION.SDK_INT >= 34) startForeground(FocusOngoingService.NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        else startForeground(FocusOngoingService.NOTIFICATION_ID, notification)
+        FocusOngoingService.refreshCaptureNotice()
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT)
         }
@@ -66,6 +74,20 @@ class UsageCaptureService : Service() {
             registerReceiver(receiver, filter)
         }
         getSystemService(AppOpsManager::class.java).startWatchingMode(AppOpsManager.OPSTR_GET_USAGE_STATS, packageName, accessListener)
+    }
+
+    private fun standaloneNotice(): Notification {
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, FocusOngoingService.NOTIFICATION_CHANNEL) else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        return builder.setSmallIcon(R.drawable.ic_eunora_focus_notification)
+            .setContentTitle("Foco de Eunora")
+            .setContentText("Captura local sujeta a permiso y consentimiento. Puedes pausarla.")
+            .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .addAction(Notification.Action.Builder(null, "Pausar captura", stopIntent(this)).build()).build()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -82,6 +104,11 @@ class UsageCaptureService : Service() {
         getSystemService(AppOpsManager::class.java).stopWatchingMode(accessListener)
         unregisterReceiver(receiver)
         runtime.serviceStopped(token)
+        if (active === this) active = null
+        // Stop our foreground ownership before republishing the timer card.
+        @Suppress("DEPRECATION")
+        stopForeground(true)
+        FocusOngoingService.refreshCaptureNotice()
         super.onDestroy()
     }
     override fun onBind(intent: Intent?): IBinder? = null

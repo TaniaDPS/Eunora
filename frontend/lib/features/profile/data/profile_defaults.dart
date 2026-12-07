@@ -21,13 +21,10 @@ abstract final class _ProfileDefaults {
   // Privacidad.
   static const notificationsPermission = true;
 
-
   // Recordatorios de foco.
   static const focusRemindersEnabled = true;
   static const postponedSessionReminder = true;
   static const afterPauseReminder = true;
   static const focusReminderFrequency = 'Equilibrada';
   static const activityLeadMinutes = 10;
-
-
 }

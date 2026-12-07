@@ -51,14 +51,21 @@ void main() {
       await tester.tap(selector);
       await tester.pumpAndSettle();
 
+      final modal = find.byKey(const ValueKey('eunora_selection_page'));
       if (action == 'cancelar') {
-        // El selector es un ModalBottomSheet de Material, no una ruta
-        // Cupertino con botón de navegación. Simula el botón Atrás de Android.
+        // Simula el botón Atrás de Android en la ventana de selección.
         await tester.binding.handlePopRoute();
       } else if (action == 'quitar') {
-        await tester.tap(find.text('Sin objetivo'));
+        await tester.tap(
+          find.descendant(of: modal, matching: find.text('Sin objetivo')),
+        );
       } else {
-        await tester.tap(find.text('Cuidar mi salud mental'));
+        await tester.tap(
+          find.descendant(
+            of: modal,
+            matching: find.text('Cuidar mi salud mental'),
+          ),
+        );
       }
       await tester.pumpAndSettle();
 

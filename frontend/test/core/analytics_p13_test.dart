@@ -176,6 +176,9 @@ void main() {
     expect(summary.focusTotal, '20 min 0 s');
     expect(summary.goalsCompleted, 4);
     expect(summary.goalsThisWeek, 1);
+    expect(summary.pausesCompleted, 1);
+    expect(summary.interventionsResponded, 2);
+    expect(summary.patterns, isEmpty);
     expect(summary.wellbeingStatus, 'Ánimo 4/5');
     expect(summary.usageChange, isNull);
     expect(summary.usageKind, AnalyticsUsageKind.observed);
@@ -189,6 +192,45 @@ void main() {
     expect(progress.interventionsTaken, 1);
     expect(progress.goalsPlannedThisWeek, isNull);
     expect(h.requests.any((r) => r.body.contains('NOTA PRIVADA')), false);
+  });
+
+  test('ANA01: solo respuestas definitivas y pausas completadas', () async {
+    final h = AnalyticsHarness();
+    await h.api.sessions.connect();
+    final period = h.fixture['period'] as Json;
+    period['intervention_responses'] = {
+      'accepted': 1,
+      'dismissed': 2,
+      'intentional_use': 1,
+      'rejected': 1,
+      'postponed': 5,
+    };
+    period['pauses_completed'] = 3;
+    period['pauses_abandoned'] = 4;
+    final summary = await h.analytics.loadSummary();
+    expect(summary.interventionsResponded, 5);
+    expect(summary.pausesCompleted, 3);
+  });
+
+  test('ANA01: patrones de tiempo requieren cuatro días y máximo único', () {
+    final fixture = reportFixture();
+    final hourly = <Json>[
+      for (var day = 1; day <= 4; day++)
+        {
+          'start': DateTime.utc(2026, 11, day, 20).toIso8601String(),
+          'focus_effective_seconds': 60,
+        },
+    ];
+    fixture['hourly'] = hourly.take(3).toList();
+    expect(analyticsFocusPatterns(AnalyticsReportData(fixture)), isEmpty);
+    fixture['hourly'] = hourly;
+    final patterns = analyticsFocusPatterns(AnalyticsReportData(fixture));
+    expect(patterns.single.title, contains('tarde'));
+    hourly.add({
+      'start': '2026-11-01T14:00:00Z',
+      'focus_effective_seconds': 240,
+    });
+    expect(analyticsFocusPatterns(AnalyticsReportData(fixture)), isEmpty);
   });
 
   for (final changes in [

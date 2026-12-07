@@ -69,8 +69,9 @@ class EunoraProfileInfoCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(16),
     ),
     child: Row(
-      crossAxisAlignment:
-      spacious ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+      crossAxisAlignment: spacious
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.center,
       children: [
         _AssetIcon(path: iconPath, background: iconBackground),
         SizedBox(width: spacious ? 14 : 10),
@@ -92,10 +93,11 @@ class EunoraProfileInfoCard extends StatelessWidget {
               Text(
                 text,
                 textAlign: textAlign,
-                style: (spacious
-                    ? EunoraTypography.bodyStyle
-                    : EunoraTypography.captionStyle)
-                    .copyWith(color: EunoraTokens.textSecondary),
+                style:
+                    (spacious
+                            ? EunoraTypography.bodyStyle
+                            : EunoraTypography.captionStyle)
+                        .copyWith(color: EunoraTokens.textSecondary),
               ),
             ],
           ),

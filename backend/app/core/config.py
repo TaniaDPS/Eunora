@@ -50,7 +50,7 @@ class Settings(BaseSettings):
     database_port: int = Field(default=5432, ge=1, le=65_535)
     db_echo: bool = False
     db_sslmode: Literal["disable", "verify-full"] = "disable"
-    expected_db_revision: str = "20261203_0026"
+    expected_db_revision: str = "20261206_0027"
 
     google_client_id: str = ""
     email_auth_enabled: bool = False
@@ -85,10 +85,20 @@ class Settings(BaseSettings):
 
     privacy_notice_version: str = Field(default="privacy-v1", min_length=1, max_length=30)
     usage_metrics_notice_version: str = Field(default="consent-v1", min_length=1, max_length=30)
+    usage_metrics_general_notice_version: str = Field(
+        default="usage-general-v1", min_length=1, max_length=30
+    )
+    general_usage_capture_enabled: bool = False
     model_training_notice_version: str = Field(default="consent-v1", min_length=1, max_length=30)
     wellbeing_notice_version: str = Field(default="wellbeing-v2", min_length=1, max_length=30)
     metric_max_clock_skew_seconds: int = Field(default=300, ge=0, le=3_600)
     metric_intervention_max_age_seconds: int = Field(default=900, ge=60, le=86_400)
+
+    @model_validator(mode="after")
+    def usage_notice_scopes_must_differ(self) -> Self:
+        if self.usage_metrics_general_notice_version == self.usage_metrics_notice_version:
+            raise ValueError("General usage must have a distinct consent notice version")
+        return self
 
     detection_strategy_name: str = "rules"
     detection_backend: Literal["rules", "random_forest"] = "rules"

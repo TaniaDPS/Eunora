@@ -169,10 +169,7 @@ class _EunoraPrivacyPageState extends State<EunoraPrivacyPage>
         final owner = await api.sessions.localProfileId();
 
         if (owner == null) {
-          throw const ApiException(
-            null,
-            'No pudimos confirmar tu perfil.',
-          );
+          throw const ApiException(null, 'No pudimos confirmar tu perfil.');
         }
 
         await NotificationSettingsReturn.open(
@@ -193,17 +190,16 @@ class _EunoraPrivacyPageState extends State<EunoraPrivacyPage>
 
     final accepted =
         !value ||
-            await _requestSimulatedPermission(
-              context,
-              title: 'Permitir notificaciones',
-              text:
+        await _requestSimulatedPermission(
+          context,
+          title: 'Permitir notificaciones',
+          text:
               'Eunora podrá mostrar pausas y recordatorios que tú configures.',
-            );
+        );
 
     if (!accepted || !mounted) return;
     setState(() => notificationsPermission = value);
   }
-
 
   // Composición visual de la página.
   @override

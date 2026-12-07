@@ -44,7 +44,6 @@ class DemoFocusPreparationRepository implements FocusPreparationRepository {
       suggestedBreakMinutes: 10,
       suggestionExplanation:
           'Considerando tu actividad y el tiempo disponible.',
-      preferQuietNotifications: true,
       steps: steps,
       personalMessage:
           _messages[_key(activity)] ??

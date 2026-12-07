@@ -2,19 +2,17 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Response, status
-from sqlalchemy import false, or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import CurrentProfile, DatabaseSession
+from app.api.dependencies import CurrentAnonymousSession, CurrentProfile, DatabaseSession
 from app.api.pagination import PAGINATION_RESPONSES, Pagination, paginate_collection
 from app.api.rate_limits import profile_limit
 from app.api.responses import error_responses
 from app.core.errors import NotFoundError
-from app.domain.enums import ConsentType, InterventionStatus
 from app.models import (
     Intervention,
     InterventionFeedback,
-    InterventionPreference,
     InterventionResponseEvent,
 )
 from app.schemas.mvp import (
@@ -24,9 +22,13 @@ from app.schemas.mvp import (
     InterventionResponse,
     InterventionResponseEventRead,
 )
-from app.services.consents import consent_is_active
+from app.services.intervention_delivery import (
+    DeliveryChannel,
+    delivery_reads,
+    delivery_statement,
+    lock_delivery_context,
+)
 from app.services.interventions import record_intervention_response
-from app.services.metrics import intervention_delivery_allowed
 
 router = APIRouter(prefix="/interventions")
 
@@ -57,6 +59,12 @@ async def _owned_intervention(
 @router.get(
     "",
     response_model=list[InterventionRead],
+    description=(
+        "Owner history by default. deliverable_only returns current eligibility snapshots, "
+        "not delivery receipts. delivery_channel=android additionally requires the notification "
+        "preference, never attests Android permission. "
+        "Revalidate the individual ID before publishing."
+    ),
     responses={
         **PAGINATION_RESPONSES,
         **error_responses(401, 422),
@@ -67,44 +75,60 @@ async def list_interventions(
     db: DatabaseSession,
     pagination: Pagination,
     response: Response,
+    session: CurrentAnonymousSession,
     deliverable_only: bool = False,
-) -> list[Intervention]:
+    delivery_channel: DeliveryChannel = "in_app",
+) -> list[InterventionRead]:
     statement = select(Intervention).where(Intervention.profile_id == profile.id)
+    preference = None
     if deliverable_only:
-        now = datetime.now(UTC)
-        preference = await db.get(InterventionPreference, profile.id)
-        allowed = (
-            preference is not None
-            and intervention_delivery_allowed(preference, now)
-            and await consent_is_active(db, profile.id, ConsentType.USAGE_METRICS_PROCESSING)
-        )
-        if not allowed:
-            statement = statement.where(false())
-        else:
-            statement = statement.where(
-                or_(
-                    Intervention.status == InterventionStatus.PENDING,
-                    (Intervention.status == InterventionStatus.POSTPONED)
-                    & (Intervention.postponed_until <= now),
-                )
-            )
-    return await paginate_collection(
+        await lock_delivery_context(db, profile.id, session.id)
+    now = datetime.now(UTC)
+    if deliverable_only:
+        statement, preference = await delivery_statement(db, profile.id, now, delivery_channel)
+    rows = await paginate_collection(
         db,
         statement.order_by(Intervention.generated_at.desc(), Intervention.id.desc()),
         pagination,
         response,
     )
+    response.headers["Cache-Control"] = "no-store"
+    if deliverable_only:
+        return await delivery_reads(db, rows, preference, now, delivery_channel)
+    return [InterventionRead.model_validate(row) for row in rows]
 
 
 @router.get(
     "/{intervention_id}",
     response_model=InterventionRead,
+    description=(
+        "Owner history by default, with delivery=null. With deliverable_only=true, revalidate "
+        "current eligibility and return a short delivery snapshot, or 404 if ineligible/not owned. "
+        "A snapshot does not reserve or confirm notification publication."
+    ),
     responses=error_responses(401, 404, 422),
 )
 async def get_intervention(
-    intervention_id: UUID, profile: CurrentProfile, db: DatabaseSession
-) -> Intervention:
-    return await _owned_intervention(db, profile.id, intervention_id)
+    intervention_id: UUID,
+    profile: CurrentProfile,
+    db: DatabaseSession,
+    response: Response,
+    session: CurrentAnonymousSession,
+    deliverable_only: bool = False,
+    delivery_channel: DeliveryChannel = "in_app",
+) -> InterventionRead:
+    response.headers["Cache-Control"] = "no-store"
+    if not deliverable_only:
+        return InterventionRead.model_validate(
+            await _owned_intervention(db, profile.id, intervention_id)
+        )
+    await lock_delivery_context(db, profile.id, session.id)
+    now = datetime.now(UTC)
+    statement, preference = await delivery_statement(db, profile.id, now, delivery_channel)
+    intervention = await db.scalar(statement.where(Intervention.id == intervention_id))
+    if intervention is None:
+        raise NotFoundError("Deliverable intervention")
+    return (await delivery_reads(db, [intervention], preference, now, delivery_channel))[0]
 
 
 @router.get(

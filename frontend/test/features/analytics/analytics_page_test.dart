@@ -43,6 +43,11 @@ void main() {
     expect(find.byType(EunoraAnalyticsPage), findsOneWidget);
     expect(find.text('Tu progreso'), findsOneWidget);
     expect(find.text('Vas por buen camino'), findsOneWidget);
+    expect(find.text('Objetivos cumplidos'), findsOneWidget);
+    expect(find.text('Tiempo de enfoque'), findsOneWidget);
+    expect(find.text('Pausas realizadas'), findsOneWidget);
+    expect(find.text('Intervenciones respondidas'), findsOneWidget);
+    expect(find.text('Patrones relevantes'), findsOneWidget);
     expect(find.text('Demo'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('analytics_back')));
     await tester.pumpAndSettle();

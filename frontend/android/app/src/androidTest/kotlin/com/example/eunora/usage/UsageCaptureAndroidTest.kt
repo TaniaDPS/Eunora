@@ -3,6 +3,9 @@ package com.example.eunora.usage
 import android.content.Context
 import android.content.Intent
 import android.app.AppOpsManager
+import android.app.Notification
+import android.app.NotificationManager
+import com.example.eunora.focus.FocusOngoingService
 import android.os.Process
 import org.json.JSONArray
 import org.json.JSONObject
@@ -86,6 +89,48 @@ class UsageCaptureAndroidTest {
     @After fun finish() {
         call { runtime.stop("test_finished", System.currentTimeMillis()) }
         shell("appops set ${context.packageName} GET_USAGE_STATS ignore")
+    }
+
+    @Test fun captureAndFocusShareOneNoticeAndCaptureCanBePausedIndependently() {
+        if (Build.VERSION.SDK_INT >= 33) shell("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS")
+        shell("appops set ${context.packageName} POST_NOTIFICATION allow")
+        val manager = context.getSystemService(NotificationManager::class.java)
+        fun notice() = manager.activeNotifications.firstOrNull { it.id == FocusOngoingService.NOTIFICATION_ID }?.notification
+        fun await(condition: () -> Boolean) {
+            val deadline = SystemClock.elapsedRealtime() + 15_000
+            while (!condition() && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(100)
+            assertTrue(condition())
+        }
+        try {
+            start()
+            await { notice()?.extras?.getString(Notification.EXTRA_TITLE) == "Foco de Eunora" }
+            val intent = Intent(context, FocusOngoingService::class.java)
+                .putExtra("owner", owner)
+                .putExtra("session", "00000000-0000-4000-8000-000000000001")
+                .putExtra("phase", "work")
+                .putExtra("end", System.currentTimeMillis() + 120_000L)
+                .putExtra("focus_ms", 120_000L)
+                .putExtra("rest_ms", 60_000L)
+            instrumentation.runOnMainSync {
+                if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+            }
+            await { notice()?.extras?.getString(Notification.EXTRA_TITLE) == "Sesión de enfoque" &&
+                notice()?.actions?.any { it.title.toString() == "Pausar captura" } == true }
+            assertFalse(manager.activeNotifications.any { it.id == 84 })
+            if (Build.VERSION.SDK_INT >= 24) {
+                assertNotNull(notice()?.bigContentView)
+                assertEquals(0, notice()?.extras?.getInt(Notification.EXTRA_PROGRESS_MAX, 0))
+            }
+            requireNotNull(notice()?.actions?.firstOrNull { it.title.toString() == "Pausar captura" }).actionIntent.send()
+            await { call { runtime.status(owner) }["running"] == false &&
+                notice()?.extras?.getString(Notification.EXTRA_TITLE) == "Sesión de enfoque" &&
+                notice()?.actions?.none { it.title.toString() == "Pausar captura" } == true }
+            assertFalse(manager.activeNotifications.any { it.id == 84 })
+        } finally {
+            instrumentation.runOnMainSync { FocusOngoingService.stop(context) }
+            call { runtime.stop("test_finished", System.currentTimeMillis()) }
+            await { notice() == null }
+        }
     }
 
     @Test fun deniedPermissionDoesNotReturnEmptyUsageAsIfItWereZero() {

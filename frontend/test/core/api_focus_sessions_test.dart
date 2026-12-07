@@ -63,6 +63,8 @@ class FocusServer {
   String? loseResponse;
   int? rejectEvent;
   Json? session;
+  int _sessionCount = 0;
+  String get _currentSessionId => session?['id'] as String? ?? sessionId;
   final events = <Json>[];
   final requests = <http.Request>[];
   final replayBodies = <String, String>{};
@@ -100,6 +102,15 @@ class FocusServer {
     if (path == 'sessions/me') {
       return response({'id': profile}, authStatus ?? 200);
     }
+    if (path == 'profiles/me/intervention-preferences' &&
+        request.method == 'GET') {
+      return response({
+        'notifications_enabled': false,
+        'time_zone': 'UTC',
+        'quiet_start': null,
+        'quiet_end': null,
+      });
+    }
     final body = request.body.isEmpty
         ? <String, dynamic>{}
         : jsonDecode(request.body) as Json;
@@ -110,11 +121,15 @@ class FocusServer {
         expect(request.body, replayBodies[key]);
         return response(current);
       }
-      expect(session, isNull);
+      expect(session == null || session!['phase'] == 'ended', isTrue);
+      _sessionCount++;
+      events.clear();
       replayBodies[key] = request.body;
       session = {
         ...body,
-        'id': sessionId,
+        'id': _sessionCount == 1
+            ? sessionId
+            : '00000000-0000-4000-8000-${(_sessionCount + 100).toString().padLeft(12, '0')}',
         'started_at': time.toIso8601String(),
         'ended_at': null,
         'outcome': 'active',
@@ -141,11 +156,12 @@ class FocusServer {
           ? response({}, 404)
           : response(current);
     }
-    if (path == 'focus-sessions/$sessionId') return response(current);
-    if (path == 'focus-sessions/$sessionId/events' && request.method == 'GET') {
+    if (path == 'focus-sessions/$_currentSessionId') return response(current);
+    if (path == 'focus-sessions/$_currentSessionId/events' &&
+        request.method == 'GET') {
       return response(events);
     }
-    if (path == 'focus-sessions/$sessionId/events' &&
+    if (path == 'focus-sessions/$_currentSessionId/events' &&
         request.method == 'POST') {
       if (rejectEvent != null) return response({}, rejectEvent!);
       final key = body['client_event_id'] as String;
@@ -184,7 +200,7 @@ class FocusServer {
       }
       return response(event, 201);
     }
-    if (path == 'focus-sessions/$sessionId/finish') {
+    if (path == 'focus-sessions/$_currentSessionId/finish') {
       final key = body['client_finish_id'] as String;
       if (replayBodies.containsKey(key)) {
         expect(request.body, replayBodies[key]);
@@ -503,31 +519,24 @@ void main() {
     },
   );
 
-  test('review P2 recovers a completed paused no-rest block and can begin the next one', () async {
-    final server = FocusServer();
-    final h = FocusHarness(server);
-    await h.sessions.start(focusPlan(focus: 10, rest: 0));
-    for (var block = 0; block < 2; block++) {
-      server.time = server.time.add(const Duration(minutes: 10));
+  test(
+    'no-rest session closes at its first deadline and survives restoration',
+    () async {
+      final server = FocusServer();
+      final h = FocusHarness(server);
+      await h.sessions.start(focusPlan(focus: 10, rest: 0));
+      server.time = server.time.add(const Duration(minutes: 24));
       await h.sessions.settleDeadline();
-      if (block == 0) await h.sessions.nextBlock();
-    }
-    server.rejectEvent = 409;
-    await h.sessions.nextBlock();
-    await h.sessions.recoverServerState();
-    expect(h.sessions.phase, 'paused_work');
-    expect(h.sessions.blockElapsed.inMinutes, 10);
-    expect(h.sessions.completedBlocks, 2);
-    server.rejectEvent = null;
-    await h.sessions.nextBlock();
-    expect(h.sessions.blockElapsed, Duration.zero);
-    server.time = server.time.add(const Duration(minutes: 4));
-    expect(h.sessions.blockElapsed.inMinutes, 4);
-    final restarted = FocusHarness(server, credentials: h.credentials);
-    await restarted.sessions.restore();
-    expect(restarted.sessions.blockElapsed.inMinutes, 4);
-    expect(restarted.sessions.completedBlocks, 2);
-  });
+      expect(h.sessions.ended, isTrue);
+      expect(h.sessions.completedBlocks, 1);
+      expect(h.sessions.workElapsed.inMinutes, 10);
+      final restarted = FocusHarness(server, credentials: h.credentials);
+      await restarted.sessions.restore();
+      expect(restarted.sessions.ended, isTrue);
+      expect(restarted.sessions.completedBlocks, 1);
+      expect(restarted.sessions.workElapsed.inMinutes, 10);
+    },
+  );
 
   test(
     'review P1 recovers a committed start by stable key after a rejected retry',
@@ -545,38 +554,19 @@ void main() {
     },
   );
 
-  test('review P2 reconstructs the third no-rest block after manual pauses and a conflict', () async {
+  test('no-rest deadline excludes explicit pause time', () async {
     final server = FocusServer();
     final h = FocusHarness(server);
     await h.sessions.start(focusPlan(focus: 10, rest: 0));
-    server.time = server.time.add(const Duration(minutes: 10));
-    await h.sessions.settleDeadline();
-    server.time = server.time.add(const Duration(minutes: 2));
-    await h.sessions.nextBlock();
-    server.time = server.time.add(const Duration(minutes: 2));
+    server.time = server.time.add(const Duration(minutes: 4));
     await h.sessions.event('pause');
     server.time = server.time.add(const Duration(minutes: 3));
     await h.sessions.event('resume');
-    server.time = server.time.add(const Duration(minutes: 8));
+    server.time = server.time.add(const Duration(minutes: 11));
     await h.sessions.settleDeadline();
-    server.time = server.time.add(const Duration(minutes: 4));
-    await h.sessions.nextBlock();
-    server.time = server.time.add(const Duration(minutes: 3));
-    server.rejectEvent = 409;
-    await h.sessions.event('pause');
-    await h.sessions.recoverServerState();
-    expect(h.sessions.workElapsed.inMinutes, 23);
-    expect(h.sessions.blockElapsed.inMinutes, 3);
-    expect(h.sessions.completedBlocks, 2);
-    expect(h.sessions.phase, 'work');
-    final eventCount = server.events.length;
-    await h.sessions.settleDeadline();
-    expect(server.events, hasLength(eventCount));
-    server.rejectEvent = null;
-    server.time = server.time.add(const Duration(minutes: 7));
-    await h.sessions.settleDeadline();
-    expect(h.sessions.completedBlocks, 3);
-    expect(h.sessions.workElapsed.inMinutes, 30);
+    expect(h.sessions.workElapsed.inMinutes, 10);
+    expect(h.sessions.completedBlocks, 1);
+    expect(h.sessions.ended, isTrue);
   });
 
   test('storage failure sends no focus operation and cannot claim a running session', () async {
@@ -688,25 +678,254 @@ void main() {
     );
   }
 
-  test('process death settles the work deadline and paused rest without inventing work', () async {
+  test('recover exact work/rest boundaries without repeating', () async {
     final server = FocusServer();
     final h = FocusHarness(server);
     await h.sessions.start(focusPlan(focus: 10, rest: 5));
-    server.time = server.time.add(const Duration(hours: 1));
+    server.time = server.time.add(const Duration(minutes: 32));
     final restarted = FocusHarness(server, credentials: h.credentials);
     await restarted.sessions.restore();
     expect(restarted.sessions.workElapsed.inMinutes, 10);
-    expect(restarted.sessions.restElapsed.inMinutes, 5);
-    expect(restarted.sessions.phase, 'paused_rest');
+    expect(restarted.sessions.totalRestElapsed.inMinutes, 5);
+    expect(restarted.sessions.ended, isFalse);
+    expect(restarted.sessions.awaitingNextBlockDecision, isTrue);
     expect(restarted.sessions.completedBlocks, 1);
     await restarted.sessions.retry();
     expect(restarted.sessions.completedBlocks, 1);
-    expect(server.events, hasLength(3));
-    await restarted.sessions.nextBlock();
-    expect(restarted.sessions.phase, 'work');
-    expect(restarted.sessions.blockElapsed, Duration.zero);
+    expect(server.events.map((e) => e['action']), [
+      'start',
+      'start_rest',
+      'end_rest',
+      'pause',
+    ]);
+  });
+
+  test(
+    'FOC05 waits for a decision and repeats inside the same session',
+    () async {
+      final server = FocusServer();
+      final h = FocusHarness(server);
+      final plan = focusPlan(focus: 1, rest: 1);
+      await h.sessions.start(plan);
+      final firstId = h.sessions.activeServerId;
+      server.time = server.time.add(const Duration(minutes: 3));
+      await h.sessions.settleDeadline();
+      expect(h.sessions.ended, isFalse);
+      expect(h.sessions.awaitingNextBlockDecision, isTrue);
+      expect(h.sessions.completedBlocks, 1);
+      expect(h.sessions.workElapsed.inSeconds, 60);
+      expect(h.sessions.totalRestElapsed.inSeconds, 60);
+      await h.sessions.event('resume');
+      expect(h.sessions.activeServerId, firstId);
+      expect(h.sessions.phase, 'work');
+      server.time = server.time.add(const Duration(minutes: 2));
+      await h.sessions.settleDeadline();
+      expect(h.sessions.awaitingNextBlockDecision, isTrue);
+      await h.sessions.finish();
+      expect(h.sessions.ended, isTrue);
+      expect(h.sessions.progress().completedBlocks, 2);
+      expect(h.sessions.progress().focusDuration.inSeconds, 120);
+      expect(h.sessions.progress().restDuration.inSeconds, 120);
+      expect(
+        server.events.where((e) => e['action'] == 'completed'),
+        hasLength(1),
+      );
+    },
+  );
+
+  test('explicit new focus replaces an undisclosed finished summary', () async {
+    final server = FocusServer();
+    final h = FocusHarness(server);
+    final plan = focusPlan(focus: 1, rest: 1);
+    await h.sessions.start(plan);
+    final oldId = h.sessions.nativeSessionId;
+    final oldKey = server.session!['client_focus_id'];
     server.time = server.time.add(const Duration(minutes: 2));
-    expect(restarted.sessions.workElapsed.inMinutes, 12);
+    await h.sessions.settleDeadline();
+    expect(h.sessions.awaitingNextBlockDecision, isTrue);
+    await h.sessions.finish();
+    final restored = FocusHarness(server, credentials: h.credentials);
+    await restored.sessions.restore();
+    expect(restored.sessions.ended, isTrue);
+    expect(restored.sessions.hasPendingOrActiveJournal, isFalse);
+    await restored.sessions.start(plan, replaceFinished: true);
+    expect(restored.sessions.nativeSessionId, isNot(oldId));
+    expect(server.session!['client_focus_id'], isNot(oldKey));
+    expect(restored.sessions.phase, 'work');
+    expect(restored.sessions.completedBlocks, 0);
+    expect(restored.sessions.workElapsed, Duration.zero);
+    expect(restored.sessions.totalRestElapsed, Duration.zero);
+    await expectLater(
+      restored.sessions.dismiss(sessionId: oldId),
+      throwsA(isA<ApiException>()),
+    );
+    expect(restored.sessions.phase, 'work');
+  });
+
+  test(
+    'new focus preserves an unsynchronized finish until it can sync',
+    () async {
+      final server = FocusServer();
+      final h = FocusHarness(server);
+      final plan = focusPlan(focus: 1, rest: 1);
+      await h.sessions.start(plan);
+      final oldId = h.sessions.nativeSessionId;
+      server.time = server.time.add(const Duration(seconds: 23));
+      server.offline = true;
+      await h.sessions.finish();
+      expect(h.sessions.ended, isTrue);
+      expect(h.sessions.pending, isTrue);
+      final before = (await h.local.read('focus', 'session'))['pending'];
+      await expectLater(
+        h.sessions.start(plan, replaceFinished: true),
+        throwsA(isA<ApiException>()),
+      );
+      expect((await h.local.read('focus', 'session'))['pending'], before);
+      expect(h.sessions.nativeSessionId, oldId);
+      server.offline = false;
+      await h.sessions.start(plan, replaceFinished: true);
+      expect(h.sessions.pending, isFalse);
+      expect(h.sessions.nativeSessionId, isNot(oldId));
+      expect(h.sessions.phase, 'work');
+      expect(h.sessions.workElapsed, Duration.zero);
+    },
+  );
+
+  test('fresh start closes an unfinished previous cycle and preserves its elapsed time', () async {
+    final server = FocusServer();
+    final h = FocusHarness(server);
+    final plan = focusPlan(focus: 1, rest: 1);
+    await h.sessions.start(plan);
+    final oldId = h.sessions.nativeSessionId;
+    server.time = server.time.add(const Duration(seconds: 23));
+    await h.sessions.startFresh(plan);
+    final finish = server.requests.singleWhere(
+      (r) => r.url.path.endsWith('/$oldId/finish'),
+    );
+    final body = jsonDecode(finish.body) as Json;
+    expect(body['outcome'], 'abandoned');
+    expect(DateTime.parse(body['ended_at'] as String), server.time);
+    expect(h.sessions.nativeSessionId, isNot(oldId));
+    expect(h.sessions.phase, 'work');
+    expect(h.sessions.workElapsed, Duration.zero);
+    expect(h.sessions.completedBlocks, 0);
+  });
+
+  test(
+    'fresh start completes the previous cycle waiting for a decision',
+    () async {
+      final server = FocusServer();
+      final h = FocusHarness(server);
+      final plan = focusPlan(focus: 1, rest: 1);
+      await h.sessions.start(plan);
+      final oldId = h.sessions.nativeSessionId;
+      final deadline = server.time.add(const Duration(minutes: 2));
+      server.time = deadline.add(const Duration(seconds: 30));
+      await h.sessions.startFresh(plan);
+      final finish = server.requests.singleWhere(
+        (r) => r.url.path.endsWith('/$oldId/finish'),
+      );
+      final body = jsonDecode(finish.body) as Json;
+      expect(body['outcome'], 'completed');
+      expect(DateTime.parse(body['ended_at'] as String), server.time);
+      final previous = server.requests.where(
+        (r) => r.url.path.endsWith('/$oldId/events') && r.method == 'POST',
+      );
+      final events = previous.map((r) => jsonDecode(r.body) as Json).toList();
+      expect(events.map((e) => e['action']), [
+        'start_rest',
+        'end_rest',
+        'pause',
+      ]);
+      expect(DateTime.parse(events.last['occurred_at'] as String), deadline);
+      expect(h.sessions.nativeSessionId, isNot(oldId));
+      expect(h.sessions.workElapsed, Duration.zero);
+    },
+  );
+
+  test(
+    'fresh start never overwrites a previous finish pending synchronization',
+    () async {
+      final server = FocusServer();
+      final h = FocusHarness(server);
+      final plan = focusPlan();
+      await h.sessions.start(plan);
+      final oldId = h.sessions.nativeSessionId;
+      server.time = server.time.add(const Duration(seconds: 23));
+      server.offline = true;
+      await expectLater(
+        h.sessions.startFresh(plan),
+        throwsA(isA<ApiException>()),
+      );
+      expect(h.sessions.nativeSessionId, oldId);
+      expect(h.sessions.ended, isTrue);
+      expect(h.sessions.pending, isTrue);
+      expect(h.sessions.workElapsed.inSeconds, 23);
+      server.offline = false;
+      await h.sessions.startFresh(plan);
+      expect(h.sessions.nativeSessionId, isNot(oldId));
+      expect(h.sessions.workElapsed, Duration.zero);
+      expect(h.sessions.pending, isFalse);
+    },
+  );
+
+  test('explicit start cannot overwrite an active session', () async {
+    final h = FocusHarness(FocusServer());
+    await h.sessions.start(focusPlan());
+    final id = h.sessions.nativeSessionId;
+    await expectLater(
+      h.sessions.start(focusPlan(), replaceFinished: true),
+      throwsA(isA<ApiException>()),
+    );
+    expect(h.sessions.nativeSessionId, id);
+    expect(h.sessions.phase, 'work');
+  });
+
+  test(
+    'FOC05 native journal is imported once, even after a lost response',
+    () async {
+      final server = FocusServer();
+      final h = FocusHarness(server);
+      await h.sessions.start(focusPlan(focus: 1, rest: 1));
+      final start = server.time;
+      final events = [
+        {
+          'id': newClientId(),
+          'action': 'start_rest',
+          'at': start.add(const Duration(minutes: 1)).millisecondsSinceEpoch,
+        },
+        {
+          'id': newClientId(),
+          'action': 'completed',
+          'at': start.add(const Duration(minutes: 2)).millisecondsSinceEpoch,
+        },
+      ];
+      h.sessions.nativeClock = (_) async => {'running': true, 'events': events};
+      server.time = start.add(const Duration(minutes: 3, seconds: 5));
+      server.loseResponse = 'event';
+      await h.sessions.settleDeadline();
+      expect(h.sessions.pending, true);
+      await h.sessions.retry();
+      expect(h.sessions.pending, false);
+      expect(h.sessions.completedBlocks, 1);
+      expect(h.sessions.workElapsed.inSeconds, 60);
+      expect(h.sessions.totalRestElapsed.inSeconds, 60);
+      expect(h.sessions.ended, isTrue);
+      expect(server.events, hasLength(3));
+    },
+  );
+
+  test('FOC05 retains partial work and pause excludes elapsed time', () async {
+    final server = FocusServer();
+    final h = FocusHarness(server);
+    await h.sessions.start(focusPlan(focus: 1, rest: 1));
+    server.time = server.time.add(const Duration(seconds: 23));
+    await h.sessions.event('pause');
+    server.time = server.time.add(const Duration(minutes: 2));
+    await h.sessions.finish();
+    expect(h.sessions.workElapsed.inSeconds, 23);
+    expect(h.sessions.completedBlocks, 0);
+    expect(h.sessions.totalRestElapsed, Duration.zero);
   });
 
   test('rest pause and resume never adds work time', () async {
@@ -754,6 +973,63 @@ void main() {
       expect(h.sessions.progress().durationKnown, isFalse);
       await h.sessions.finish(abandoned: true);
       expect(server.session!['outcome'], 'abandoned');
+    },
+  );
+
+  test('abandoned focus can start again with identical settings', () async {
+    final server = FocusServer();
+    final h = FocusHarness(server);
+    final plan = focusPlan(withTask: true);
+    await h.sessions.start(plan);
+    final oldId = h.sessions.activeServerId;
+    final oldKey = server.session!['client_focus_id'];
+    server.time = server.time.add(const Duration(minutes: 2));
+    await h.sessions.finish(abandoned: true);
+    expect(server.session!['outcome'], 'abandoned');
+    expect(h.sessions.hasPendingOrActiveJournal, isFalse);
+    await h.sessions.start(plan);
+    expect(h.sessions.activeServerId, isNot(oldId));
+    expect(server.session!['client_focus_id'], isNot(oldKey));
+    expect(h.sessions.blockElapsed, Duration.zero);
+    expect(h.sessions.completedBlocks, 0);
+    expect(h.sessions.phase, 'work');
+  });
+
+  test('legacy abandoned journal does not reopen a finished session', () async {
+    final server = FocusServer();
+    final h = FocusHarness(server);
+    await h.sessions.start(focusPlan());
+    await h.sessions.finish(abandoned: true);
+    final saved = await h.local.read('focus', 'session');
+    await h.local.write('focus', 'session', {...saved, 'dismissed': false});
+    final restarted = FocusHarness(server, credentials: h.credentials);
+    await restarted.sessions.restore();
+    expect(restarted.sessions.abandoned, isTrue);
+    expect(restarted.sessions.hasPendingOrActiveJournal, isFalse);
+    await restarted.sessions.start(focusPlan());
+    expect(restarted.sessions.phase, 'work');
+  });
+
+  test(
+    'offline abandonment remains recoverable until synchronization',
+    () async {
+      final server = FocusServer();
+      final h = FocusHarness(server);
+      await h.sessions.start(focusPlan());
+      server.offline = true;
+      await h.sessions.finish(abandoned: true);
+      expect(h.sessions.abandoned, isTrue);
+      expect(h.sessions.pending, isTrue);
+      expect(h.sessions.hasPendingOrActiveJournal, isTrue);
+      await expectLater(
+        h.sessions.start(focusPlan()),
+        throwsA(isA<ApiException>()),
+      );
+      server.offline = false;
+      await h.sessions.retry();
+      expect(server.session!['outcome'], 'abandoned');
+      expect(h.sessions.pending, isFalse);
+      expect(h.sessions.hasPendingOrActiveJournal, isFalse);
     },
   );
 
