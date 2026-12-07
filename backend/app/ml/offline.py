@@ -26,6 +26,7 @@ from app.ml.artifact import CLASSIFIER_TYPE, _validate_pipeline, positive_class_
 from app.ml.candidate import CandidateDataError
 from app.ml.dataset import FEATURE_NAMES, FEATURE_VERSION, ExcludedSample, validate_feature_snapshot
 from app.ml.export import QualitySummary, _restrict_permissions
+from app.ml.paths import external_output
 from app.ml.training import DEFAULT_TRAINING_CONFIG, TrainingConfig, TrainingDataError
 from app.services.consents import current_notice_version
 
@@ -317,14 +318,8 @@ def train_bundle(
     data_origin: DataOrigin,
     config: TrainingConfig = DEFAULT_TRAINING_CONFIG,
 ) -> dict[str, Any]:
-    output = output.absolute()
-    repository = Path(__file__).resolve().parents[3]
-    if (
-        output.resolve().is_relative_to(repository)
-        or output.exists()
-        or output.is_symlink()
-        or not output.parent.is_dir()
-    ):
+    output = external_output(output)
+    if output.exists():
         raise CandidateDataError(
             "Training output must be a new private directory outside the repository."
         )
@@ -416,6 +411,7 @@ def train_bundle(
             raise CandidateDataError("Privacy authorization expired during training.")
         lock = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         try:
+            external_output(output)
             if output.exists():
                 raise CandidateDataError("Training output already exists.")
             os.rename(temporary, output)
