@@ -1,5 +1,11 @@
 /// Configuración obtenida mediante `--dart-define`.
 abstract final class AppConfig {
+  /// Enables local defense demonstrations only in explicitly opted-in builds.
+  static const defenseMode = bool.fromEnvironment(
+    'EUNORA_DEFENSE_MODE',
+    defaultValue: false,
+  );
+
   static const privacyNoticeVersion = String.fromEnvironment(
     'EUNORA_PRIVACY_NOTICE_VERSION',
     defaultValue: 'privacy-v1',

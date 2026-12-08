@@ -87,10 +87,19 @@ class MainActivity : FlutterActivity() {
         )
         reminderChannel!!.setMethodCallHandler { call, result ->
             try {
+                synchronized(LocalReminders::class.java) {
                 when (call.method) {
                     "takeOpen" -> {
                         val owner = intent.getStringExtra("reminder_owner")
                         val kind = intent.getStringExtra("reminder_kind")
+                        val interventionId = intent.getStringExtra("reminder_intervention_id")
+                        val occurrence = intent.getStringExtra("reminder_occurrence")
+                        val response = intent.getStringExtra("reminder_response")
+                        val responseNonce = intent.getStringExtra("reminder_response_nonce")
+                        intent.removeExtra("reminder_response")
+                        intent.removeExtra("reminder_response_nonce")
+                        intent.removeExtra("reminder_intervention_id")
+                        intent.removeExtra("reminder_occurrence")
                         intent.removeExtra("reminder_owner")
                         intent.removeExtra("reminder_kind")
 
@@ -101,11 +110,31 @@ class MainActivity : FlutterActivity() {
                             kind in setOf("agenda", "habit", "goal")
                         ) {
                             result.success(mapOf("kind" to kind))
+                        } else if (owner != null && owner == expectedOwner && kind == "defense_demo" &&
+                            interventionId != null && LocalReminders.UUID_PATTERN.matches(interventionId) &&
+                            response in setOf("open", "postponed", "dismissed")) {
+                            result.success(mapOf("kind" to kind, "id" to interventionId, "response" to response))
+                        } else if (owner != null && owner == expectedOwner &&
+                            kind in setOf("intervention", "postponed") && interventionId != null &&
+                            LocalReminders.UUID_PATTERN.matches(interventionId) &&
+                            occurrence?.startsWith("intervention:$interventionId:") == true &&
+                            occurrence.substringAfterLast(':').toLongOrNull() != null &&
+                            (response == null || (response in setOf("postponed", "dismissed") &&
+                                reminders.validResponseIntent(owner, occurrence, responseNonce)))) {
+                            result.success(mapOf("kind" to "intervention", "id" to interventionId,
+                                "occurrence" to occurrence, "response" to (response ?: "open")))
                         } else {
                             result.success(emptyMap<String, String>())
                         }
                     }
+                    "deliveryClock" -> result.success(mapOf("elapsed_ms" to android.os.SystemClock.elapsedRealtime(),
+                        "wall_ms" to System.currentTimeMillis()))
                     "status" -> result.success(reminders.status())
+                    "testIntervention" -> result.success(mapOf("posted" to reminders.testIntervention(
+                        call.argument<String>("notification_copy") ?: "generic")))
+                    "defenseIntervention" -> result.success(mapOf("posted" to reminders.defenseIntervention(
+                        call.argument<String>("owner") ?: "", call.argument<String>("id") ?: "",
+                        call.argument<String>("notification_copy") ?: "generic")))
                     "authorized" -> result.success(mapOf("items" to reminders.authorized(call.argument<String>("owner")!!)))
                     "clear" -> { reminders.clear(); result.success(null) }
                     "forget" -> { reminders.forget((call.arguments as Map<*, *>)["owner"] as String); result.success(null) }
@@ -128,11 +157,16 @@ class MainActivity : FlutterActivity() {
                     }
                     else -> result.notImplemented()
                 }
+                }
             } catch (_: Exception) { result.error("reminders_unavailable", "No pudimos actualizar los avisos locales.", null) }
         }
         val runtime = UsageCaptureRuntime.get(this)
         val usageChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "eunora/usage_capture")
         runtime.onConfirmationNeeded = { usageChannel.invokeMethod("confirmPolicy", null) }
+        val backgroundChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "eunora/usage_background")
+        runtime.onBackgroundTick = {
+            if (!resumed) backgroundChannel.invokeMethod("sync", null)
+        }
         usageChannel.setMethodCallHandler { call, result ->
             if (call.method == "openSettings") {
                 try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); result.success(null) }
@@ -164,6 +198,7 @@ class MainActivity : FlutterActivity() {
         reminderChannel?.setMethodCallHandler(null)
         reminderChannel = null
         UsageCaptureRuntime.get(this).onConfirmationNeeded = null
+        UsageCaptureRuntime.get(this).onBackgroundTick = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

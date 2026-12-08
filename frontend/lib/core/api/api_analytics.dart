@@ -54,14 +54,9 @@ class ApiAnalyticsRepository
     await wellbeing.useCalendarZone(report.zone);
     final last = wellbeing.latest;
     final responses = report.period['intervention_responses'] as Json;
-    // Cada intervención admite una sola respuesta terminal. No contar
-    // aplazamientos, que pueden repetirse antes de esa respuesta.
-    final responded = [
-      'accepted',
-      'dismissed',
-      'rejected',
-      'intentional_use',
-    ].fold<int>(0, (sum, action) => sum + (responses[action] as int? ?? 0));
+    final requested =
+        report.period['requested_intervention_responses'] as Json?;
+    final responded = _terminalResponses(responses);
     return AnalyticsSummary(
       isDemo: false,
       goalsCompleted: report.data['goals_completed_current'] as int,
@@ -78,6 +73,9 @@ class ApiAnalyticsRepository
           : 'Último registro · energía ${last.energy}/5',
       pausesCompleted: report.period['pauses_completed'] as int,
       interventionsResponded: responded,
+      requestedInterventionsResponded: requested == null
+          ? null
+          : _terminalResponses(requested),
       patterns: analyticsFocusPatterns(report),
       usageKind: AnalyticsUsageKind.observed,
       comparisonKind: AnalyticsComparisonKind.precedingEqualElapsedTime,
@@ -162,14 +160,27 @@ class ApiProgressRepository implements ProgressRepository {
   Future<ProgressOverview> loadOverview() async {
     final report = await analytics.loadReport();
     final responses = report.period['intervention_responses'] as Json;
+    final requested =
+        report.period['requested_intervention_responses'] as Json?;
     return ProgressOverview(
       goalsCompletedThisWeek:
           report.data['goals_completed_in_period_current'] as int,
-      interventionsTaken: responses['accepted'] as int? ?? 0,
+      // Personal progress includes all real accepted suggestions.
+      interventionsTaken:
+          (responses['accepted'] as int? ?? 0) +
+          (requested?['accepted'] as int? ?? 0),
       pausesTaken: report.period['pauses_completed'] as int,
     );
   }
 }
+
+// Each intervention permits only one terminal response. Postponements may repeat.
+int _terminalResponses(Json responses) => [
+  'accepted',
+  'dismissed',
+  'rejected',
+  'intentional_use',
+].fold<int>(0, (sum, action) => sum + (responses[action] as int? ?? 0));
 
 /// Conclusión descriptiva semanal, no una medición de concentración.
 /// Exige cuatro días con enfoque registrado y un máximo único.

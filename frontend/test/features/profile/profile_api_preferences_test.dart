@@ -1,7 +1,17 @@
 import 'dart:async';
 
+import 'package:eunora/app/app_dependencies.dart';
+import 'package:eunora/app/eunora_shell.dart';
+import 'package:eunora/features/home/data/demo/demo_home_repository.dart';
+
+import 'package:eunora/core/api/api_client.dart' show Json;
 import 'package:eunora/core/api/api_focus_sessions.dart';
 import 'package:eunora/core/api/api_settings.dart';
+import 'package:eunora/core/config/app_config.dart';
+import 'package:eunora/features/intentions/data/in_memory_intention_repository.dart';
+import 'package:eunora/features/intentions/domain/intention_repository.dart';
+import 'package:eunora/features/intentions/pages/mi_intencion_page.dart';
+import 'package:eunora/features/onboarding/pages/onboarding_accompaniment_page.dart';
 import 'package:eunora/core/api/local_content.dart';
 import 'package:eunora/core/privacy/profile_privacy.dart';
 import 'package:eunora/core/reminders/local_reminders.dart';
@@ -21,6 +31,19 @@ import '../../core/api_settings_test.dart' show SettingsServer;
 import '../../core/local_reminders_p15_test.dart'
     show RecordingReminders, ReminderServer;
 import '../../core/usage_capture_test.dart' show UsagePlatform;
+
+class _DefenseRecordingReminders extends RecordingReminders {
+  final demos = <Json>[];
+
+  @override
+  Future<Json> invoke(String method, [Json? arguments]) async {
+    if (method == 'defenseIntervention') {
+      demos.add(arguments!);
+      return {'posted': permission == 'granted'};
+    }
+    return super.invoke(method, arguments);
+  }
+}
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -113,6 +136,194 @@ void main() {
   );
 
   testWidgets(
+    'requested suggestion uses the API without changing the selected intention or preferences',
+    (tester) async {
+      final server = SettingsServer();
+      await server.api.sessions.connect();
+      final native = RecordingReminders();
+      final reminders = remindersFor(server, native);
+      addTearDown(reminders.dispose);
+      await open(
+        tester,
+        EunoraNotificationsPage(
+          settings: server.settings,
+          reminders: reminders,
+        ),
+      );
+      const preview = Key('test-intervention-notification');
+      expect(find.byKey(preview), findsNothing);
+      final repository = InMemoryIntentionRepository(
+        const IntentionSelection(
+          categoryId: 'redes',
+          title: 'Usar las redes con más conciencia',
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EunoraShell(
+            dependencies: AppDependencies(
+              homeRepository: DemoHomeRepository(),
+              intentionRepository: repository,
+              api: server.api,
+              reminders: reminders,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, find.byKey(const ValueKey('home_current_intention')));
+      expect(find.byType(EunoraMiIntencionPage), findsOneWidget);
+      final intentionPage = tester.widget<EunoraMiIntencionPage>(
+        find.byType(EunoraMiIntencionPage),
+      );
+      expect(intentionPage.onDefenseDemo != null, AppConfig.defenseMode);
+      expect(
+        find.byKey(const Key('defense-demo-notification')),
+        AppConfig.defenseMode ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.byKey(preview),
+        AppConfig.defenseMode ? findsNothing : findsOneWidget,
+      );
+      if (AppConfig.defenseMode) {
+        expect(server.requestedInterventions, isEmpty);
+      } else {
+        await tap(tester, find.byKey(preview));
+        expect(
+          server.requestedInterventions.single['statement_key'],
+          'eunora.social_media.mindful_use.v1',
+        );
+        await tap(tester, find.byKey(const ValueKey('intention-sleep')));
+        await tap(tester, find.byKey(const ValueKey('onboarding-statement-1')));
+        await tap(tester, find.byKey(preview));
+        expect(
+          server.requestedInterventions.last['statement_key'],
+          'eunora.rest.recover_energy.v1',
+        );
+        expect(server.requestedInterventions, hasLength(2));
+      }
+      expect(native.previewKeys, isEmpty);
+      expect((await repository.loadSelection())?.categoryId, 'redes');
+      expect(server.writes, isEmpty);
+      // Dispose the previous Navigator, including the pushed intention route.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EunoraInterventionsPage(
+            settings: server.settings,
+            reminders: reminders,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Cambiar'));
+      expect(find.byType(EunoraMiIntencionPage), findsOneWidget);
+      expect(find.byKey(preview), findsNothing);
+      expect(find.byKey(const Key('defense-demo-notification')), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        const MaterialApp(home: EunoraOnboardingAccompanimentPage()),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(preview), findsNothing);
+      expect(find.byKey(const Key('defense-demo-notification')), findsNothing);
+    },
+  );
+
+  testWidgets('explicit defense notice uses native permission result only', (
+    tester,
+  ) async {
+    final server = SettingsServer();
+    await server.api.sessions.connect();
+    final native = _DefenseRecordingReminders()..permission = 'denied';
+    final reminders = remindersFor(server, native);
+    addTearDown(reminders.dispose);
+    final repository = InMemoryIntentionRepository(
+      const IntentionSelection(
+        categoryId: 'redes',
+        title: 'Usar las redes con más conciencia',
+      ),
+    );
+    await open(
+      tester,
+      EunoraShell(
+        dependencies: AppDependencies(
+          homeRepository: DemoHomeRepository(),
+          intentionRepository: repository,
+          api: server.api,
+          reminders: reminders,
+        ),
+      ),
+    );
+    await tap(tester, find.byKey(const ValueKey('home_current_intention')));
+    final demo = find.byKey(const Key('defense-demo-notification'));
+    expect(demo, AppConfig.defenseMode ? findsOneWidget : findsNothing);
+    expect(
+      find.byKey(const Key('test-intervention-notification')),
+      AppConfig.defenseMode ? findsNothing : findsOneWidget,
+    );
+    if (AppConfig.defenseMode) {
+      await tap(tester, demo);
+      expect(native.demos, hasLength(1));
+      expect(
+        find.textContaining('No pudimos mostrar la notificación'),
+        findsOneWidget,
+      );
+      expect(find.byType(EunoraMiIntencionPage), findsOneWidget);
+      native.permission = 'granted';
+      // Let the blocked-notice message expire before testing the next request.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await tap(tester, demo);
+      expect(native.demos, hasLength(2));
+      expect(
+        native.demos.last['notification_copy'],
+        'eunora.social_media.mindful_use.v1',
+      );
+      expect(native.demos.last['id'], isNot(native.demos.first['id']));
+      expect(find.byType(EunoraMiIntencionPage), findsOneWidget);
+    }
+    expect(server.requestedInterventions, isEmpty);
+    expect(server.writes, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('interventions can enable phone delivery for existing accounts', (
+    tester,
+  ) async {
+    final server = SettingsServer();
+    await server.api.sessions.connect();
+    final native = RecordingReminders();
+    final reminders = remindersFor(server, native);
+    addTearDown(reminders.dispose);
+    await open(
+      tester,
+      EunoraNotificationsPage(settings: server.settings, reminders: reminders),
+    );
+    const title = 'Intervenciones en el teléfono';
+    final control = find.descendant(
+      of: row(title),
+      matching: find.byType(Switch),
+    );
+    expect(toggle(tester, title).value, isFalse);
+    await tap(tester, control);
+    expect(server.preferences['notifications_enabled'], isTrue);
+    expect(toggle(tester, title).value, isTrue);
+    await tap(tester, control);
+    expect(toggle(tester, title).value, isFalse);
+    final saved = await LocalContent(server.api).read('reminders', 'settings');
+    expect(saved['interventions'], isFalse);
+    expect(saved['postponed'], isFalse);
+    expect(
+      server.preferences['notifications_enabled'],
+      isTrue,
+      reason: 'Other reminder categories must remain enabled.',
+    );
+  });
+
+  testWidgets(
     'notifications keep category choices and delegate Android access to Permissions',
     (tester) async {
       final server = SettingsServer();
@@ -137,7 +348,7 @@ void main() {
       await open(tester, page());
       expect(find.text('No concedido'), findsOneWidget);
       expect(find.textContaining('Tus horarios se conservan'), findsOneWidget);
-      expect(find.byType(Switch), findsNWidgets(4));
+      expect(find.byType(Switch), findsNWidgets(5));
       expect(find.text('Resumen semanal'), findsNothing);
       expect(find.text('Avisos de la sesión'), findsNothing);
       await tap(tester, find.text('Agenda'));
@@ -624,7 +835,16 @@ void main() {
               .onPressed!;
           retry();
           retry(); // Repeated input before the disabled button has rebuilt.
-          await tester.pump();
+          // Let the asynchronous API reconciliation reach the native gate
+          // before inspecting the loading state; no real-time sleeps.
+          for (
+            var i = 0;
+            i < 10 &&
+                h.native.calls.where((c) => c == 'replace').length == attempts;
+            i++
+          ) {
+            await tester.pump();
+          }
           expect(find.byType(LinearProgressIndicator), findsOneWidget);
           expect(master().onChanged, isNull);
           expect(

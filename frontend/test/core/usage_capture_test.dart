@@ -251,6 +251,44 @@ void main() {
     expect(confirmations, 1);
   });
 
+  test('native background channel syncs only while the controller is attached and hidden', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final h = FocusHarness(FocusServer());
+    await h.sessions.start(focusPlan());
+    final platform = UsagePlatform();
+    var synced = 0;
+    final controller = UsageCaptureController(
+      settings: CaptureSettings(h.api),
+      focus: h.sessions,
+      platform: platform,
+      onBackgroundSync: () async {
+        synced++;
+      },
+    );
+    addTearDown(controller.dispose);
+    controller.attach();
+    await controller.refresh();
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final call = const StandardMethodCodec().encodeMethodCall(
+      const MethodCall('sync'),
+    );
+    Future<void> tick() => messenger.handlePlatformMessage(
+      AndroidUsageCapture.backgroundChannel.name,
+      call,
+      null,
+    );
+    await tick();
+    expect(synced, 0);
+    controller.lifecycle(false);
+    await tick();
+    expect(synced, 1);
+    controller.detach();
+    await tick();
+    expect(synced, 1);
+  });
+
   Future<(FocusHarness, CaptureSettings, UsagePlatform, UsageCaptureController)>
   setup({bool start = true, FocusServer? server}) async {
     final h = FocusHarness(server ?? FocusServer());

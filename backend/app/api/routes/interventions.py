@@ -9,11 +9,20 @@ from app.api.dependencies import CurrentAnonymousSession, CurrentProfile, Databa
 from app.api.pagination import PAGINATION_RESPONSES, Pagination, paginate_collection
 from app.api.rate_limits import profile_limit
 from app.api.responses import error_responses
-from app.core.errors import NotFoundError
+from app.core.config import settings
+from app.core.errors import AppError, ConflictError, NotFoundError
+from app.domain.enums import ConsentType, DetectionContextType, InterventionStatus
+from app.domain.requested_interventions import (
+    MANUAL_PREFIX,
+    MANUAL_STRATEGY,
+    MANUAL_VERSION,
+    PRESET_MESSAGES,
+)
 from app.models import (
     Intervention,
     InterventionFeedback,
     InterventionResponseEvent,
+    UsageMetric,
 )
 from app.schemas.mvp import (
     FeedbackCreate,
@@ -21,7 +30,9 @@ from app.schemas.mvp import (
     InterventionRead,
     InterventionResponse,
     InterventionResponseEventRead,
+    RequestedInterventionCreate,
 )
+from app.services.consents import latest_consent_event, require_usage_metrics_consent
 from app.services.intervention_delivery import (
     DeliveryChannel,
     delivery_reads,
@@ -97,6 +108,80 @@ async def list_interventions(
     if deliverable_only:
         return await delivery_reads(db, rows, preference, now, delivery_channel)
     return [InterventionRead.model_validate(row) for row in rows]
+
+
+@router.post(
+    "/requested",
+    response_model=InterventionRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[profile_limit("intervention-requested", 12)],
+    responses=error_responses(401, 403, 409, 422, 429, 503),
+)
+async def request_intervention(
+    payload: RequestedInterventionCreate,
+    profile: CurrentProfile,
+    session: CurrentAnonymousSession,
+    db: DatabaseSession,
+) -> InterventionRead:
+    # Link an existing general-use metric without changing its detector evidence.
+    # The owner/session lock serializes requests with metric ingestion.
+    await lock_active_session(db, profile.id, session.id)
+    await require_usage_metrics_consent(db, profile.id)
+    reason = MANUAL_PREFIX + payload.statement_key
+    existing = await db.get(Intervention, payload.client_request_id)
+    if existing is not None:
+        if (
+            existing.profile_id != profile.id
+            or existing.strategy_name != MANUAL_STRATEGY
+            or existing.reason_code != reason
+        ):
+            raise ConflictError("Request identifier already in use")
+        result = InterventionRead.model_validate(existing)
+        await db.commit()
+        return result
+    now = datetime.now(UTC)
+    consent = await latest_consent_event(db, profile.id, ConsentType.USAGE_METRICS_PROCESSING)
+    assert consent is not None
+    if consent.notice_version != settings.usage_metrics_general_notice_version:
+        raise AppError(403, "usage_metrics_consent_required", "General usage consent required")
+    metric = await db.scalar(
+        select(UsageMetric)
+        .where(
+            UsageMetric.profile_id == profile.id,
+            UsageMetric.context_type == DetectionContextType.GENERAL_USAGE_V1,
+            UsageMetric.coverage_complete.is_(True),
+            UsageMetric.divergence_detected.is_(False),
+            UsageMetric.observed_duration_seconds > 0,
+            UsageMetric.window_end <= now,
+            UsageMetric.window_start >= consent.occurred_at,
+            ~select(Intervention.id).where(Intervention.usage_metric_id == UsageMetric.id).exists(),
+        )
+        .order_by(UsageMetric.window_end.desc(), UsageMetric.id.desc())
+        .limit(1)
+    )
+    if metric is None:
+        raise AppError(409, "no_available_usage_metric", "No available unused usage metric")
+    row = Intervention(
+        id=payload.client_request_id,
+        profile_id=profile.id,
+        usage_metric_id=metric.id,
+        strategy_name=MANUAL_STRATEGY,
+        strategy_version=MANUAL_VERSION,
+        score=0.0,
+        reason_code=reason,
+        message=PRESET_MESSAGES[payload.statement_key],
+        explanation=(
+            "Solicitaste una sugerencia para la intención que elegiste. "
+            "Se vinculó a un registro de uso existente, sin evaluar tu conducta."
+        ),
+        status=InterventionStatus.PENDING,
+        generated_at=now,
+    )
+    db.add(row)
+    await db.flush()
+    result = InterventionRead.model_validate(row)
+    await db.commit()
+    return result
 
 
 @router.get(

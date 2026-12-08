@@ -68,6 +68,7 @@ class _EunoraAnalyticsInterventionsPageState
   static const teal = Color(0xFF176B66);
   late int filter;
   bool loading = true, failed = false;
+  bool _checkingAvailable = false;
   @override
   void initState() {
     super.initState();
@@ -329,12 +330,246 @@ class _EunoraAnalyticsInterventionsPageState
     ],
   );
 
-  Future<void> _detail(EunoraIntervention item) async {
+  Future<void> _openAvailable() async {
+    if (_checkingAvailable) return;
+    final repository = widget.repository;
+    setState(() => _checkingAvailable = true);
+    try {
+      final candidates = await repository.loadDeliverableInterventions();
+      if (!mounted || !identical(repository, widget.repository)) return;
+      final selected = await showModalBottomSheet<EunoraIntervention>(
+        context: context,
+        showDragHandle: true,
+        useSafeArea: true,
+        isScrollControlled: true,
+        backgroundColor: const Color(0xFFF7FAF9),
+        constraints: const BoxConstraints(maxWidth: 440),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        builder: (sheetContext) => _availableSheet(sheetContext, candidates),
+      );
+      if (!mounted ||
+          !identical(repository, widget.repository) ||
+          selected == null) {
+        return;
+      }
+      final fresh = await repository.loadDeliverableIntervention(selected.id);
+      if (!mounted || !identical(repository, widget.repository)) return;
+      if (fresh == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('La sugerencia ya no está disponible.')),
+        );
+        return;
+      }
+      await _detail(fresh, requireCurrentDelivery: true);
+    } catch (_) {
+      if (mounted && identical(repository, widget.repository)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'No pudimos consultar las sugerencias. Inténtalo nuevamente.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _checkingAvailable = false);
+    }
+  }
+
+  Widget _availableIcon(String asset, {double size = 44}) => Container(
+    width: size,
+    height: size,
+    padding: EdgeInsets.all(size * .22),
+    decoration: const BoxDecoration(
+      color: EunoraTokens.purple100,
+      shape: BoxShape.circle,
+    ),
+    child: Image.asset(
+      asset,
+      color: EunoraTokens.purple700,
+      colorBlendMode: BlendMode.srcIn,
+    ),
+  );
+
+  Widget _availableSheet(
+    BuildContext sheetContext,
+    List<EunoraIntervention> candidates,
+  ) => SafeArea(
+    top: false,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(sheetContext).height * .76,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+        child: Column(
+          key: const ValueKey('available_interventions_sheet'),
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: _availableIcon(
+                'assets/icons/features/intervention.png',
+                size: 48,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Sugerencias disponibles',
+              textAlign: TextAlign.center,
+              style: _text(18, weight: FontWeight.w600),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              candidates.isEmpty
+                  ? 'Cuando tengas una sugerencia vigente, podrás verla aquí.'
+                  : 'Elige una sugerencia para revisarla y decidir cómo continuar.',
+              textAlign: TextAlign.center,
+              style: _text(11, color: muted),
+            ),
+            const SizedBox(height: 16),
+            Flexible(
+              child: candidates.isEmpty
+                  ? SingleChildScrollView(
+                      child: _detailSurface([
+                        Center(
+                          child: Image.asset(
+                            'assets/icons/decorative/lotus.png',
+                            width: 36,
+                            height: 36,
+                            color: EunoraTokens.teal700,
+                            colorBlendMode: BlendMode.srcIn,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'No tienes sugerencias disponibles ahora.',
+                          textAlign: TextAlign.center,
+                          style: _text(13, weight: FontWeight.w600),
+                        ),
+                      ]),
+                    )
+                  : ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: candidates.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 10),
+                      itemBuilder: (_, index) {
+                        final item = candidates[index];
+                        return _availableCard(
+                          item,
+                          () => Navigator.pop(sheetContext, item),
+                        );
+                      },
+                    ),
+            ),
+            const SizedBox(height: 14),
+            FilledButton(
+              key: const ValueKey('available_interventions_close'),
+              style: FilledButton.styleFrom(
+                backgroundColor: teal,
+                foregroundColor: Colors.white,
+                minimumSize: const Size.fromHeight(48),
+              ),
+              onPressed: () => Navigator.pop(sheetContext),
+              child: const Text('Cerrar'),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _availableCard(EunoraIntervention item, VoidCallback onTap) {
+    final entry = PauseHistoryEntry(suggestion: item);
+    return Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: EunoraTokens.purple200),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: ValueKey('available_intervention_${item.id}'),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              _availableIcon(item.iconAsset),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(item.title, style: _text(13, weight: FontWeight.w600)),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 5,
+                      runSpacing: 4,
+                      children: [
+                        _chip(entry.origin, EunoraTokens.purple700),
+                        _chip(item.status.label, teal),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(_date(entry), style: _text(9, color: muted)),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              RotatedBox(
+                quarterTurns: 2,
+                child: Image.asset(
+                  'assets/icons/actions/back.png',
+                  width: 20,
+                  height: 20,
+                  color: EunoraTokens.purple700,
+                  colorBlendMode: BlendMode.srcIn,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _availableButton() => Padding(
+    padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
+    child: OutlinedButton.icon(
+      key: const Key('interventions_available'),
+      onPressed: _checkingAvailable ? null : _openAvailable,
+      style: OutlinedButton.styleFrom(
+        foregroundColor: EunoraTokens.purple700,
+        side: const BorderSide(color: EunoraTokens.purple400),
+        minimumSize: const Size.fromHeight(48),
+        shape: const StadiumBorder(),
+      ),
+      icon: Image.asset(
+        'assets/icons/features/intervention.png',
+        width: 20,
+        height: 20,
+        color: _checkingAvailable ? muted : EunoraTokens.purple700,
+        colorBlendMode: BlendMode.srcIn,
+      ),
+      label: Text(
+        _checkingAvailable ? 'Consultando…' : 'Ver sugerencias disponibles',
+      ),
+    ),
+  );
+
+  Future<void> _detail(
+    EunoraIntervention item, {
+    bool requireCurrentDelivery = false,
+  }) async {
     await Navigator.push<void>(
       context,
       MaterialPageRoute(
         builder: (_) => EunoraAnalyticsInterventionDetailPage(
           intervention: item,
+          requireCurrentDelivery: requireCurrentDelivery,
           repository: widget.repository,
           pauseExecutions: widget.pauseExecutions,
           onTabSelected: widget.onTabSelected,
@@ -391,6 +626,8 @@ class _EunoraAnalyticsInterventionsPageState
                   child: Column(
                     children: [
                       _header(),
+                      if (widget.repository.usesServerInterventions)
+                        _availableButton(),
                       Expanded(
                         child: loading
                             ? const Center(child: CircularProgressIndicator())
@@ -520,7 +757,7 @@ class _EunoraAnalyticsInterventionsPageState
             child: Row(
               children: [
                 _counter(
-                  'Sugeridas',
+                  'Automáticas',
                   history.suggested(now).toString(),
                   'assets/icons/decorative/lotus.png',
                   purple,
@@ -528,7 +765,7 @@ class _EunoraAnalyticsInterventionsPageState
                 ),
                 const VerticalDivider(width: 1),
                 _counter(
-                  'Aceptadas',
+                  'Automáticas aceptadas',
                   history.accepted(now).toString(),
                   'assets/icons/features/intervention.png',
                   teal,
@@ -546,6 +783,14 @@ class _EunoraAnalyticsInterventionsPageState
                 ),
               ],
             ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Voluntarias: ${history.requested(now)} · '
+            'Aceptadas: ${history.requestedAccepted(now)}',
+            key: const ValueKey('history_requested_counts'),
+            textAlign: TextAlign.center,
+            style: _text(10, color: muted),
           ),
         ],
       ),

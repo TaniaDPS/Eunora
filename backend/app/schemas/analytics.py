@@ -28,6 +28,8 @@ class AnalyticsBucket(ApiSchema):
     pause_unknown_executions: int = 0
     interventions_generated: int = 0
     intervention_responses: dict[str, int] = Field(default_factory=dict)
+    interventions_requested: int = 0
+    requested_intervention_responses: dict[str, int] = Field(default_factory=dict)
     habits_completed: int | None = None
     goals_completed_events: int = 0
     goals_reopened_events: int = 0

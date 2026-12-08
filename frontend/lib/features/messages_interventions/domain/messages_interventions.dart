@@ -67,8 +67,10 @@ class EunoraIntervention {
     this.helped = false,
     this.postponedUntil,
     this.respondedAt,
+    this.reasonCode,
     this.strategyName,
     this.strategyVersion,
+    this.recommendedExerciseId,
     this.feedbackRating,
     this.falsePositive = false,
     this.history = const [],
@@ -80,7 +82,8 @@ class EunoraIntervention {
   final List<String> usedInformation;
   final bool helped;
   final DateTime? postponedUntil, respondedAt;
-  final String? strategyName, strategyVersion, feedbackRating;
+  final String? reasonCode, strategyName, strategyVersion, feedbackRating;
+  final String? recommendedExerciseId;
   final bool falsePositive;
   final List<InterventionReply> history;
 
@@ -129,8 +132,10 @@ class EunoraIntervention {
     helped: helped,
     postponedUntil: postponedUntil ?? this.postponedUntil,
     respondedAt: respondedAt,
+    reasonCode: reasonCode,
     strategyName: strategyName,
     strategyVersion: strategyVersion,
+    recommendedExerciseId: recommendedExerciseId,
     feedbackRating: feedbackRating,
     falsePositive: falsePositive,
     history: history,
@@ -159,6 +164,8 @@ abstract class MessagesInterventionsRepository extends ChangeNotifier {
   Future<EunoraIntervention> loadIntervention(String id) async =>
       (await loadInterventions()).firstWhere((item) => item.id == id);
   Future<List<EunoraIntervention>> loadDeliverableInterventions() async => [];
+  Future<EunoraIntervention?> loadDeliverableIntervention(String id) async =>
+      null;
   Future<void> saveInterventionFeedback(
     String id,
     String rating,

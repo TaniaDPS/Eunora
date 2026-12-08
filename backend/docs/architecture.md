@@ -198,10 +198,10 @@ Pausa, horario, límite alcanzado o ausencia de preferencias impiden crear una i
 | `observed_usage_seconds` | Suma de `observed_duration_seconds` de métricas cuyo `window_end` cae en el intervalo. Se incluye su duración completa; no se prorratea una ventana que cruza el inicio. |
 | `focus_sessions_started` | Focos cuyo `started_at` cae en el intervalo, cualquiera sea su resultado actual. |
 | `focus_sessions_completed` | Focos con `outcome=completed` cuyo `ended_at` cae en el intervalo, aunque se iniciaran antes. |
-| `interventions_generated` | Intervenciones cuyo `generated_at` cae en el intervalo, sin filtrar estado actual. |
-| `interventions_accepted` | Eventos de respuesta `accepted` cuyo `responded_at` cae en el intervalo. No cuenta por el estado actual de la intervención. |
-| `intentional_use_responses` | Eventos `intentional_use` por `responded_at` dentro del intervalo. |
-| `feedback_false_positives` | Filas de feedback actualmente marcadas `false_positive=true` cuyo `created_at` cae en el intervalo. No usa la fecha de actualización. |
+| `interventions_generated` | Intervenciones automáticas cuyo `generated_at` cae en el intervalo, sin filtrar estado actual. |
+| `interventions_accepted` | Eventos `accepted` de intervenciones automáticas cuyo `responded_at` cae en el intervalo. No cuenta por el estado actual. |
+| `intentional_use_responses` | Eventos `intentional_use` de intervenciones automáticas por `responded_at` dentro del intervalo. |
+| `feedback_false_positives` | Feedback de intervenciones automáticas actualmente marcado `false_positive=true` por `created_at`. No usa la fecha de actualización. |
 | `data_note` | Nota que distingue métricas aportadas por Android y respuestas del usuario, sin conclusión clínica ni causal. |
 
 Cada consulta se filtra por propietario. Los contadores sin datos son cero. Como inicio y finalización usan fechas distintas, completadas puede superar iniciadas en el mismo intervalo; no constituyen un porcentaje directamente. Actualizar un feedback conserva su `created_at`, por lo que el resumen puede cambiar según el valor actual del registro. No cuenta actividades/intenciones como colección propia ni mide retorno efectivo al foco, y no produce reflexión IA.

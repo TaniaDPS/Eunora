@@ -109,6 +109,7 @@ PROTECTED_OPERATIONS = [
     ("POST", "/usage-metrics", "metric"),
     ("GET", "/usage-metrics", None),
     ("GET", "/interventions", None),
+    ("POST", "/interventions/requested", "requested_intervention"),
     ("GET", "/interventions/{intervention_id}", None),
     ("GET", "/interventions/{intervention_id}/feedback", None),
     ("POST", "/interventions/{intervention_id}/responses", "response"),
@@ -137,6 +138,10 @@ PROTECTED_OPERATIONS = [
 
 def payload(kind):
     return {
+        "requested_intervention": {
+            "client_request_id": str(uuid4()),
+            "statement_key": "eunora.social_media.mindful_use.v1",
+        },
         "display_name": {"display_name": "Apodo"},
         "account": {"email": "persona@example.org", "password": "Una clave privada de 16"},
         "email_code_request": {"email": "persona@example.org"},

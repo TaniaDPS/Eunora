@@ -2,7 +2,8 @@
 
 `GET /api/v1/analytics/report` requiere Bearer y deriva el propietario de la sesión.
 No recibe identificadores de perfil ni texto personal. `/summaries/weekly` conserva
-su ventana móvil UTC y su contrato anterior; no se usa para etiquetar semanas locales.
+su ventana móvil UTC y sus campos; los indicadores de detección excluyen solicitudes
+voluntarias. No se usa para etiquetar semanas locales.
 
 ## Rango y calendario
 
@@ -30,7 +31,7 @@ cobertura completa comparable y denominador positivo; en otro caso es null.
 | Fronteras | No se reparte uniformemente un agregado entre medianoches u horas: no conocemos su distribución. Puede existir un total de periodo conocido y distribución diaria/horaria incompleta. |
 | Foco | Unión y recorte de intervalos `work` de `focus-v1`, reutilizando el contrato de eventos. Pausas/descansos no cuentan. Sesiones antiguas o sin eventos conservan duración desconocida y se informan aparte. |
 | Pausas | Completadas/abandonadas por instante de fin. Solo se suman segundos efectivos medidos de ejecuciones íntegramente atribuibles; se informan fronteras y duraciones desconocidas. Aceptar una intervención no completa una pausa. |
-| Intervenciones | Generaciones por `generated_at`; respuestas por sus eventos históricos, sin reinterpretar el estado actual. |
+| Intervenciones | `interventions_generated` y `intervention_responses` cuentan solo intervenciones automáticas. `interventions_requested` y `requested_intervention_responses` cuentan las voluntarias (`user_requested`). Generaciones por `generated_at`; respuestas por `responded_at` y estrategia de la intervención original, aunque se haya generado antes del rango. |
 | Hábitos | Cumplimientos conservados por `completed_on`, la fecha calendario registrada por la persona. No se reinterpreta su zona histórica desde la configuración actual ni se inventa programación pasada. El contador horario es null. |
 | Objetivos/tareas | Estado actual separado de finalizaciones/reaperturas registradas en `progress_events`. Una repetición sin cambio no añade eventos. Se registran en la misma transacción y con el mismo instante de cambio. |
 
@@ -50,6 +51,18 @@ para acotar la consulta, sin truncar silenciosamente. Las lecturas son del estad
 retenido actual: envíos tardíos, correcciones y retención pueden cambiar un reporte
 posterior. No se promete una fotografía histórica inmutable ni aislamiento serializable.
 El armado del reporte se ejecuta fuera del event loop; no hay consulta por cada hora.
+
+## Origen de las sugerencias
+
+La separación se aplica a `period`, `comparison`, `daily` y `hourly`. Los campos
+nuevos son aditivos; los contadores anteriores representan exclusivamente el
+detector. No se borran registros ni se filtra el historial de intervenciones.
+Las demostraciones locales no llegan al servidor. El resumen móvil separa las
+respuestas terminales; los aplazamientos siguen en el reporte de eventos pero
+no cuentan como respuestas definitivas. Progreso personal conserva las
+aceptaciones reales de ambos orígenes. El resumen semanal de siete días también
+excluye las solicitudes de sus contadores de detección, incluyendo falsos positivos.
+No se deduce una tasa de aceptación dividiendo eventos de fechas distintas.
 
 ## Flutter y bienestar local
 

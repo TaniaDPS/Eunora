@@ -7,6 +7,19 @@ typedef UsageJson = Map<String, dynamic>;
 class AndroidUsageCapture {
   const AndroidUsageCapture();
   static const channel = MethodChannel('eunora/usage_capture');
+  static const backgroundChannel = MethodChannel('eunora/usage_background');
+
+  /// Driven by the existing foreground Android capture service, not a widget.
+  void onBackgroundTick(Future<void> Function()? sync) {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    backgroundChannel.setMethodCallHandler(
+      sync == null
+          ? null
+          : (call) async {
+              if (call.method == 'sync') await sync();
+            },
+    );
+  }
 
   void onConfirmationNeeded(Future<void> Function()? confirm) {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;

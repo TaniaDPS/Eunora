@@ -13,6 +13,7 @@ from sqlalchemy.sql import Select
 from app.core.errors import AppError
 from app.db.base import utc_now
 from app.domain.enums import FocusOutcome
+from app.domain.requested_interventions import MANUAL_STRATEGY
 from app.models import (
     AnonymousProfile,
     FocusEvent,
@@ -92,7 +93,7 @@ class Sources:
     focus_work: list[Interval]
     pauses: list[ExerciseExecution]
     interventions: list[Intervention]
-    responses: list[InterventionResponseEvent]
+    responses: list[tuple[InterventionResponseEvent, str]]
     habits: list[HabitCompletion]
     progress: list[ProgressEvent]
     goals: list[Goal]
@@ -150,13 +151,21 @@ def bucket(
     if durations:
         result.pause_effective_seconds = sum(p.effective_seconds or 0 for p in durations)
     result.pause_boundary_executions = sum(utc(p.started_at) < start for p in finished)
-    result.interventions_generated = sum(
-        start <= utc(i.generated_at) < end for i in data.interventions
-    )
-    for response in data.responses:
+    for intervention in data.interventions:
+        if start <= utc(intervention.generated_at) < end:
+            if intervention.strategy_name == MANUAL_STRATEGY:
+                result.interventions_requested += 1
+            else:
+                result.interventions_generated += 1
+    for response, strategy in data.responses:
         if start <= utc(response.responded_at) < end:
             action = response.action.value
-            result.intervention_responses[action] = result.intervention_responses.get(action, 0) + 1
+            counts = (
+                result.requested_intervention_responses
+                if strategy == MANUAL_STRATEGY
+                else result.intervention_responses
+            )
+            counts[action] = counts.get(action, 0) + 1
     if habit_dates is not None:
         result.habits_completed = sum(
             habit_dates[0] <= h.completed_on <= habit_dates[1] for h in data.habits
@@ -329,14 +338,28 @@ async def report(
             Intervention.generated_at < end,
         ),
     )
-    responses = await rows(
-        db,
-        select(InterventionResponseEvent).where(
-            InterventionResponseEvent.profile_id == owner,
-            InterventionResponseEvent.responded_at >= lower,
-            InterventionResponseEvent.responded_at < end,
-        ),
+    # Responses can belong to interventions generated before the report range.
+    # Resolve the original strategy by ID and owner, independently of generated_at.
+    responses = list(
+        (
+            await db.execute(
+                select(InterventionResponseEvent, Intervention.strategy_name)
+                .join(
+                    Intervention,
+                    (Intervention.id == InterventionResponseEvent.intervention_id)
+                    & (Intervention.profile_id == InterventionResponseEvent.profile_id),
+                )
+                .where(
+                    InterventionResponseEvent.profile_id == owner,
+                    InterventionResponseEvent.responded_at >= lower,
+                    InterventionResponseEvent.responded_at < end,
+                )
+                .limit(MAX_ROWS + 1)
+            )
+        ).tuples()
     )
+    if len(responses) > MAX_ROWS:
+        raise AppError(422, "analytics_volume_limit", "Narrow the analytics date range")
     habits = await rows(
         db,
         select(HabitCompletion).where(

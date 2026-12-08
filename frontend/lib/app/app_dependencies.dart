@@ -308,10 +308,11 @@ class AppDependencies {
       agendaStore: agenda,
       focusSessions: focus,
     );
+    final reminders = LocalReminders(api, focus);
     return AppDependencies(
       api: api,
       contextSupport: support,
-      reminders: LocalReminders(api, focus),
+      reminders: reminders,
       moodEnergyStore: mood,
       analyticsRepository: analytics,
       wellbeingRepository: MoodEnergyWellbeingRepository(
@@ -330,6 +331,7 @@ class AppDependencies {
         settings: settings,
         focus: focus,
         uploader: UsageMetricUploader(settings: settings, focus: focus),
+        onBackgroundSync: reminders.backgroundTick,
       ),
       focusPreparationRepository: ApiFocusPreparationRepository(
         api,

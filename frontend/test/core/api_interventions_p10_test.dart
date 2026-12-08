@@ -26,6 +26,9 @@ class InterventionServer {
   int? failure;
   String? retryAfter;
   bool loseResponse = false, loseFeedback = false, deliverable = true;
+  bool notificationsEnabled = true;
+  String snapshotChannel = 'in_app';
+  Duration snapshotLifetime = const Duration(seconds: 60);
   Completer<void>? readGate;
   Future<void> Function()? beforeWrite;
   InterventionServer() {
@@ -51,6 +54,32 @@ class InterventionServer {
     status,
     headers: {'content-type': 'application/json', 'retry-after': ?retryAfter},
   );
+  bool eligible(Json row, http.Request request) =>
+      deliverable &&
+      (request.url.queryParameters['delivery_channel'] != 'android' ||
+          notificationsEnabled) &&
+      (row['status'] == 'pending' ||
+          (row['status'] == 'postponed' &&
+              !DateTime.parse(row['postponed_until'] as String).isAfter(time)));
+
+  Json snapshot(Json row) {
+    final due = DateTime.parse(
+      row[row['status'] == 'postponed' ? 'postponed_until' : 'generated_at']
+          as String,
+    );
+    return {
+      ...row,
+      'delivery': {
+        'contract_version': 'intervention-delivery-v1',
+        'channel': snapshotChannel,
+        'checked_at': time.toIso8601String(),
+        'expires_at': time.add(snapshotLifetime).toIso8601String(),
+        'occurrence_key':
+            'intervention:${row['id']}:${due.millisecondsSinceEpoch}',
+      },
+    };
+  }
+
   Future<http.Response> send(http.Request request) async {
     requests.add(request);
     final path = request.url.path.replaceFirst('/api/v1/', '');
@@ -62,17 +91,10 @@ class InterventionServer {
     if (path == 'interventions') {
       var result = rows.values.toList();
       if (request.url.queryParameters['deliverable_only'] == 'true') {
-        result = deliverable
-            ? result
-                  .where(
-                    (r) =>
-                        r['status'] == 'pending' ||
-                        (r['status'] == 'postponed' &&
-                            !DateTime.parse(r['postponed_until'] as String)
-                                .isAfter(time)),
-                  )
-                  .toList()
-            : [];
+        result = result
+            .where((row) => eligible(row, request))
+            .map(snapshot)
+            .toList();
       }
       return json(result);
     }
@@ -85,6 +107,9 @@ class InterventionServer {
         return json(events.where((e) => e['intervention_id'] == id).toList());
       }
       if (path.endsWith('/feedback')) return json(feedback);
+      if (request.url.queryParameters['deliverable_only'] == 'true') {
+        return eligible(value, request) ? json(snapshot(value)) : json({}, 404);
+      }
       return json(value);
     }
     await beforeWrite?.call();
@@ -163,6 +188,25 @@ void main() {
     await h.start();
     return h;
   }
+
+  test(
+    'in-app detail requires a valid snapshot, not Android permission',
+    () async {
+      final h = await setup();
+      h.server.notificationsEnabled = false;
+      expect(await h.actions.list(deliverable: true), hasLength(1));
+      expect(await h.actions.deliverableDetail(interventionId), isNotNull);
+      h.server.snapshotChannel = 'android';
+      expect(await h.actions.deliverableDetail(interventionId), isNull);
+      h.server.snapshotChannel = 'in_app';
+      h.server.snapshotLifetime = Duration.zero;
+      expect(await h.actions.deliverableDetail(interventionId), isNull);
+      h.server.snapshotLifetime = const Duration(seconds: 60);
+      h.server.deliverable = false;
+      expect(await h.actions.deliverableDetail(interventionId), isNull);
+      expect(await h.actions.list(), hasLength(1));
+    },
+  );
 
   test('explicit discard requires a definitive rejection and absence of the response UUID', () async {
     final h = await setup();

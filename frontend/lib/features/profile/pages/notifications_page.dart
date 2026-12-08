@@ -399,6 +399,39 @@ class _EunoraNotificationsPageState extends State<EunoraNotificationsPage>
               style: EunoraTypography.secondaryStyle,
             ),
           ],
+          if (widget.settings != null && widget.reminders != null) ...[
+            _heading('Sugerencias de bienestar'),
+            _row(
+              title: 'Intervenciones en el teléfono',
+              subtitle: 'Recibe una notificación cuando Eunora tenga una sugerencia para ti.',
+              icon: _interventionIcon,
+              value:
+                  _preferences['notifications_enabled'] == true &&
+                  _choices['interventions'] == true,
+              onChanged: (value) => _commit(() async {
+                if (value && _preferences['notifications_enabled'] != true) {
+                  await widget.settings!.updatePreferences({
+                    'notifications_enabled': true,
+                  });
+                }
+                await widget.reminders!.saveChoices({
+                  ..._choices,
+                  'interventions': value,
+                  'postponed': value,
+                });
+              }),
+            ),
+            if (_access['permission'] == 'granted' &&
+                _access['intervention_heads_up'] != true)
+              TextButton(
+                onPressed: !_editable
+                    ? null
+                    : () => _commit(
+                        widget.reminders!.platform.openInterventionSettings,
+                      ),
+                child: const Text('Configurar avisos emergentes en Android'),
+              ),
+          ],
           _heading(
             'Recordatorios que programas',
             'Toca una opción para cambiar su horario.',

@@ -136,6 +136,23 @@ class UsageCaptureAndroidTest {
         shell("appops set ${context.packageName} GET_USAGE_STATS ignore")
     }
 
+    @Test fun activeCaptureRequestsBackgroundSyncAfterLeavingActivity() {
+        if (Build.VERSION.SDK_INT >= 33) shell("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS")
+        start(general = true)
+        shell("input keyevent KEYCODE_HOME")
+        instrumentation.waitForIdleSync()
+        val sync = CountDownLatch(1)
+        val previous = runtime.onBackgroundTick
+        try {
+            runtime.onBackgroundTick = { sync.countDown() }
+            assertTrue("Native capture must drive sync while the activity is hidden",
+                sync.await(USAGE_POLL_MS * 2, TimeUnit.MILLISECONDS))
+            assertTrue(call { runtime.status(owner) }["running"] == true)
+        } finally {
+            runtime.onBackgroundTick = previous
+        }
+    }
+
     @Test fun captureAndFocusShareOneNoticeWithoutCapturePauseAction() {
         if (Build.VERSION.SDK_INT >= 33) shell("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS")
         shell("appops set ${context.packageName} POST_NOTIFICATION allow")
