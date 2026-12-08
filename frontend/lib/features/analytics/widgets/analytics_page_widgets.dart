@@ -6,7 +6,7 @@ extension _AnalyticsPageWidgets on _EunoraAnalyticsPageState {
     return Padding(
       // En pantallas compactas eliminamos huecos decorativos: el scroll solo
       // aparece si el contenido real excede el área visible.
-      padding: EdgeInsets.fromLTRB(16, 0, 16, compact ? 0 : 14),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -36,7 +36,7 @@ extension _AnalyticsPageWidgets on _EunoraAnalyticsPageState {
             const SizedBox(height: 18),
             _patternsHeading(),
             const SizedBox(height: 8),
-            if (summary.patterns.isEmpty)
+            if ((_summaryPatterns ?? summary.patterns).isEmpty)
               Container(
                 key: const ValueKey('analytics_patterns_empty'),
                 padding: const EdgeInsets.all(12),
@@ -55,16 +55,15 @@ extension _AnalyticsPageWidgets on _EunoraAnalyticsPageState {
                 ),
               )
             else
-              for (var i = 0; i < summary.patterns.length; i++) ...[
-                _patternCard(summary.patterns[i]),
-                if (i != summary.patterns.length - 1) const SizedBox(height: 8),
+              for (
+                var i = 0;
+                i < (_summaryPatterns ?? summary.patterns).length;
+                i++
+              ) ...[
+                _patternCard((_summaryPatterns ?? summary.patterns)[i]),
+                if (i != (_summaryPatterns ?? summary.patterns).length - 1)
+                  const SizedBox(height: 8),
               ],
-            if (summary.usageChange != null ||
-                summary.focusChange != null ||
-                summary.bestDay != null) ...[
-              SizedBox(height: compact ? 14 : 24),
-              _comparison(summary),
-            ],
           ],
         ],
       ),
@@ -94,8 +93,8 @@ extension _AnalyticsPageWidgets on _EunoraAnalyticsPageState {
               const SizedBox(height: 7),
               Text(
                 demo
-                    ? 'Has mantenido un equilibrio entre tus objetivos, tu foco y tu bienestar.'
-                    : 'Consulta aquí la evolución de tus objetivos, tu foco y tu bienestar.',
+                    ? 'Un resumen de tus objetivos, tu foco y tu bienestar.'
+                    : 'Un resumen de tus objetivos, tu foco y tu bienestar.',
                 style: _style(
                   10,
                   FontWeight.w400,
@@ -156,15 +155,9 @@ extension _AnalyticsPageWidgets on _EunoraAnalyticsPageState {
         onTap: () => _openHistory(2),
         icon: 'assets/icons/features/intervention.png',
         tone: const Color(0xFFEEE8FF),
-        value: '${data.interventionsResponded ?? '—'}',
-        label: data.requestedInterventionsResponded != null
-            ? 'Automáticas respondidas'
-            : data.interventionsResponded == 1
-            ? 'Intervención respondida'
-            : 'Intervenciones respondidas',
-        detail: data.requestedInterventionsResponded == null
-            ? ''
-            : 'Voluntarias respondidas: ${data.requestedInterventionsResponded}',
+        value: '${data.totalInterventionsResponded ?? '—'}',
+        label: 'Intervenciones respondidas',
+        detail: '',
         valueFontSize: 24,
       ),
     ];
@@ -267,235 +260,73 @@ extension _AnalyticsPageWidgets on _EunoraAnalyticsPageState {
     ),
   );
 
-  void _openPatterns() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => EunoraAnalyticsPatternsPage(
-          repository: _wellbeingRepository,
-          summaryPatterns: _summary?.isDemo == false
-              ? _summary?.patterns
-              : null,
-          onTabSelected: (index) {
-            Navigator.of(context).popUntil((route) => route.isFirst);
-            widget.onTabSelected(index);
-          },
-        ),
-      ),
-    );
-  }
-
-  Widget _patternsHeading() => Row(
-    children: [
-      Expanded(
-        child: Text('Patrones relevantes', style: _style(14, FontWeight.w600)),
-      ),
-      TextButton(
-        key: const ValueKey('analytics_patterns_all'),
-        onPressed: _openPatterns,
-        style: TextButton.styleFrom(
-          foregroundColor: _EunoraAnalyticsPageState._teal,
-          minimumSize: const Size(58, 30),
-          padding: EdgeInsets.zero,
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        ),
-        child: Text(
-          'Ver patrones',
-          style: _style(
-            10,
-            FontWeight.w500,
-            color: _EunoraAnalyticsPageState._teal,
-          ),
-        ),
-      ),
-    ],
-  );
+  Widget _patternsHeading() =>
+      Text('Patrones relevantes', style: _style(14, FontWeight.w600));
 
   Widget _patternCard(AnalyticsPattern pattern) => Material(
     color: Colors.transparent,
-    child: InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: () => showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(pattern.title),
-          content: Text(pattern.description),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Entendido'),
-            ),
-          ],
-        ),
+    child: Container(
+      key: ValueKey('analytics_pattern_${pattern.id}'),
+      constraints: const BoxConstraints(minHeight: 56),
+      padding: const EdgeInsets.fromLTRB(12, 7, 12, 7),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _EunoraAnalyticsPageState._border),
       ),
-      child: Container(
-        key: ValueKey('analytics_pattern_${pattern.id}'),
-        constraints: const BoxConstraints(minHeight: 56),
-        padding: const EdgeInsets.fromLTRB(12, 7, 12, 7),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: _EunoraAnalyticsPageState._border),
-        ),
-        child: Row(
-          children: [
-            // El círculo pastel pertenece a Flutter. El PNG contiene SOLO el
-            // símbolo original de Figma (fondo alfa/transparente).
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: switch (pattern.id) {
-                  'best-focus-hours' => const Color(0xFFFFF0D4),
-                  'rest' => const Color(0xFFE7F0FC),
-                  'mood' => const Color(0xFFFCEAF5),
-                  _ => const Color(0xFFF0FBF8),
-                },
-                shape: BoxShape.circle,
-              ),
-              alignment: Alignment.center,
-              child: Image.asset(
-                pattern.iconAsset,
-                key: ValueKey('analytics_pattern_icon_${pattern.id}'),
-                width: 22,
-                height: 22,
-                fit: BoxFit.contain,
-                errorBuilder: (_, _, _) => const Icon(
-                  Icons.broken_image_outlined,
-                  size: 20,
-                  color: _EunoraAnalyticsPageState._muted,
-                ),
+      child: Row(
+        children: [
+          // El círculo pastel pertenece a Flutter. El PNG contiene SOLO el
+          // símbolo original de Figma (fondo alfa/transparente).
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: switch (pattern.id) {
+                'best-focus-hours' => const Color(0xFFFFF0D4),
+                'rest' => const Color(0xFFE7F0FC),
+                'mood' => const Color(0xFFFCEAF5),
+                _ => const Color(0xFFF0FBF8),
+              },
+              shape: BoxShape.circle,
+            ),
+            alignment: Alignment.center,
+            child: Image.asset(
+              pattern.iconAsset,
+              key: ValueKey('analytics_pattern_icon_${pattern.id}'),
+              width: 22,
+              height: 22,
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) => const Icon(
+                Icons.broken_image_outlined,
+                size: 20,
+                color: _EunoraAnalyticsPageState._muted,
               ),
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(pattern.title, style: _style(11, FontWeight.w600)),
-                  const SizedBox(height: 2),
-                  Text(
-                    pattern.description,
-                    style: _style(
-                      9,
-                      FontWeight.w400,
-                      color: _EunoraAnalyticsPageState._muted,
-                    ),
-                    softWrap: true,
-                  ),
-                ],
-              ),
-            ),
-            const Icon(
-              Icons.chevron_right,
-              color: _EunoraAnalyticsPageState._teal,
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-
-  Widget _comparison(AnalyticsSummary data) => Container(
-    key: const ValueKey('analytics_comparison'),
-    constraints: const BoxConstraints(minHeight: 95),
-    padding: const EdgeInsets.fromLTRB(15, 7, 12, 6),
-    decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: .94),
-      border: Border.all(color: _EunoraAnalyticsPageState._border),
-      borderRadius: BorderRadius.circular(16),
-    ),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          data.comparisonKind == AnalyticsComparisonKind.previousWeek
-              ? 'Comparado con la semana anterior'
-              : 'Comparado con el periodo anterior de igual duración',
-          style: _style(
-            9,
-            FontWeight.w500,
-            color: _EunoraAnalyticsPageState._muted,
           ),
-        ),
-        const SizedBox(height: 7),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: _comparisonValue(
-                data.usageChange ?? '—',
-                data.usageKind == AnalyticsUsageKind.observed
-                    ? 'Uso observado'
-                    : 'Tiempo recreativo',
-              ),
-            ),
-            const SizedBox(width: 5),
-            Expanded(
-              child: _comparisonValue(
-                data.focusChange ?? '—',
-                'Variación de enfoque',
-              ),
-            ),
-            const SizedBox(width: 5),
-            Expanded(child: _comparisonValue(data.bestDay ?? '—', 'Mejor día')),
-          ],
-        ),
-        if (data.usageKind == AnalyticsUsageKind.recreational) ...[
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Image.asset(
-                'assets/icons/actions/check.png',
-                width: 14,
-                height: 14,
-                fit: BoxFit.contain,
-                color: _EunoraAnalyticsPageState._teal,
-                colorBlendMode: BlendMode.srcIn,
-              ),
-              const SizedBox(width: 4),
-              Flexible(
-                child: Text(
-                  'Apps productivas no cuentan como tiempo recreativo.',
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(pattern.title, style: _style(11, FontWeight.w600)),
+                const SizedBox(height: 2),
+                Text(
+                  pattern.description,
                   style: _style(
-                    8,
+                    9,
                     FontWeight.w400,
                     color: _EunoraAnalyticsPageState._muted,
                   ),
-                  textAlign: TextAlign.center,
+                  softWrap: true,
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
-      ],
+      ),
     ),
-  );
-
-  Widget _comparisonValue(String value, String label) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Text(
-        value,
-        style: _style(
-          18,
-          FontWeight.bold,
-          color: _EunoraAnalyticsPageState._teal,
-        ),
-      ),
-      const SizedBox(height: 1),
-      Text(
-        label,
-        style: _style(
-          9,
-          FontWeight.w400,
-          color: _EunoraAnalyticsPageState._muted,
-        ),
-      ),
-    ],
   );
 
   Widget _messageState(String message, String action, VoidCallback callback) =>

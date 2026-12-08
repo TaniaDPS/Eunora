@@ -112,7 +112,7 @@ void main() {
       (tester) async {
         viewport(tester);
         final server = AgendaServer();
-        final habit = server.habit(1);
+        final habit = server.habit(1, time: '09:00');
         server.habits[habit['id'] as String] = habit;
         final store = agendaStore(server);
         await store.local.write('habits', habit['client_habit_id'] as String, {
@@ -141,10 +141,13 @@ void main() {
         await tap(tester, find.byKey(ValueKey('home_activity_$id')));
         expect(server.completions, hasLength(1));
         await tap(tester, find.text('Ver todo'));
+        expect(find.text('Caminar'), findsOneWidget);
         await tap(tester, find.text('Sin horario'));
+        expect(find.text('Caminar'), findsNothing);
+        await tap(tester, find.text('Agenda'));
         expect(find.text('Caminar'), findsOneWidget);
         expect(store.items.single.completed, isTrue);
-        await tap(tester, find.byKey(ValueKey('agenda_complete_$id')));
+        await tap(tester, find.byKey(ValueKey('agenda_toggle_$id')));
         await tap(tester, find.byKey(const ValueKey('agenda_back')));
         expect(find.text('Caminar'), findsOneWidget);
         expect(server.completions, isEmpty);

@@ -69,6 +69,7 @@ class _EunoraAnalyticsPageState extends State<EunoraAnalyticsPage> {
   static const _border = Color(0xFFE4E9F0);
 
   AnalyticsSummary? _summary;
+  List<AnalyticsPattern>? _summaryPatterns;
   bool _loading = true;
   bool _failed = false;
   int _request = 0;
@@ -90,12 +91,31 @@ class _EunoraAnalyticsPageState extends State<EunoraAnalyticsPage> {
     setState(() {
       _loading = true;
       _failed = false;
+      _summaryPatterns = null;
     });
     try {
       final summary = await widget.repository.loadSummary();
+      var patterns = summary.patterns;
+      // La tarjeta de Resumen puede aprovechar los registros reales de
+      // bienestar para mostrar patrones adicionales. Esto queda limitado a
+      // esta pantalla; el detalle conserva su propio flujo de carga.
+      if (!summary.isDemo && widget.wellbeingRepository != null) {
+        try {
+          final records = await widget.wellbeingRepository!.loadRecords();
+          final derived = WellbeingAnalysis(records)
+              .patterns(records)
+              .map(_toAnalyticsPattern)
+              .toList();
+          patterns = _mergePatterns(patterns, derived);
+        } catch (_) {
+          // Las métricas principales siguen siendo útiles aunque el historial
+          // de bienestar no esté disponible en este momento.
+        }
+      }
       if (!mounted || request != _request) return;
       setState(() {
         _summary = summary;
+        _summaryPatterns = patterns;
         _loading = false;
       });
     } catch (_) {
@@ -105,6 +125,33 @@ class _EunoraAnalyticsPageState extends State<EunoraAnalyticsPage> {
         _loading = false;
       });
     }
+  }
+
+  AnalyticsPattern _toAnalyticsPattern(WellbeingPattern pattern) =>
+      AnalyticsPattern(
+        id: pattern.id,
+        title: pattern.title,
+        description: pattern.description,
+        iconAsset: pattern.iconAsset,
+      );
+
+  List<AnalyticsPattern> _mergePatterns(
+    List<AnalyticsPattern> base,
+    List<AnalyticsPattern> derived,
+  ) {
+    final merged = <String, AnalyticsPattern>{
+      for (final pattern in base) pattern.id: pattern,
+    };
+    for (final pattern in derived) {
+      // La API y el análisis de bienestar nombran de forma distinta el
+      // mismo patrón horario; evita mostrarlo dos veces en el resumen.
+      if (pattern.id == 'best-focus-hours' &&
+          merged.containsKey('focus-time-of-day')) {
+        continue;
+      }
+      merged.putIfAbsent(pattern.id, () => pattern);
+    }
+    return merged.values.toList(growable: false);
   }
 
   Future<void> _openGoals() async {

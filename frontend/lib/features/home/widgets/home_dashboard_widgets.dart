@@ -9,12 +9,9 @@ extension _HomeDashboardWidgets on _EunoraHomePageState {
   ) {
     final intention = dashboard.currentIntention;
     final metrics = dashboard.metrics;
-    // La agenda resumida del inicio solo muestra actividades con horario.
-    // Las actividades sin hora siguen disponibles en la agenda completa.
+    // Inicio muestra todos los elementos con hora y oculta los que no tienen.
     final scheduledActivities = activities
-        // Las actividades de agenda sin hora no ocupan el resumen de Inicio.
-        // Los hábitos, en cambio, siguen visibles para poder marcarlos hoy.
-        .where((activity) => activity.hasFixedTime || !activity.isAgendaItem)
+        .where((activity) => activity.hasFixedTime)
         .toList(growable: false);
     final extraHeight = intentionHeight - 96;
     return Stack(

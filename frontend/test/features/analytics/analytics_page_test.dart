@@ -147,14 +147,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final comparison = find.byKey(const ValueKey('analytics_comparison'));
-      await tester.ensureVisible(comparison);
-      await tester.pump();
-      expect(comparison, findsOneWidget);
-      expect(find.text('Tiempo recreativo'), findsOneWidget);
-      expect(find.text('Comparado con la semana anterior'), findsOneWidget);
+      expect(find.byKey(const ValueKey('analytics_comparison')), findsNothing);
+      expect(find.text('Patrones relevantes'), findsOneWidget);
       expect(
-        find.text('Apps productivas no cuentan como tiempo recreativo.'),
+        find.byKey(const ValueKey('analytics_pattern_mood')),
         findsOneWidget,
       );
       expect(find.text('Uso observado'), findsNothing);
@@ -217,16 +213,14 @@ void main() {
         matching: find.byType(Scrollable),
       ),
     );
-    // El diseño renovado tiene más contenido real que la altura visible.
-    // Un scroll positivo permite llegar a la comparación inferior.
     expect(scroll.position.maxScrollExtent, greaterThanOrEqualTo(0));
-    final comparison = find.byKey(const ValueKey('analytics_comparison'));
-    await tester.ensureVisible(comparison);
-    expect(comparison, findsOneWidget);
+    final lastPattern = find.byKey(const ValueKey('analytics_pattern_mood'));
+    await tester.ensureVisible(lastPattern);
+    expect(lastPattern, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Texto ampliado no superpone tarjetas ni oculta comparación', (
+  testWidgets('Texto ampliado no superpone tarjetas ni oculta patrones', (
     tester,
   ) async {
     viewport(tester, const Size(320, 640));
@@ -245,7 +239,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.ensureVisible(
-      find.byKey(const ValueKey('analytics_comparison')),
+      find.byKey(const ValueKey('analytics_pattern_mood')),
     );
     await tester.pump();
     expect(tester.takeException(), isNull);

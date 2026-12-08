@@ -9,10 +9,9 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/eunora_typography.dart';
 import '../../../shared/widgets/eunora_bottom_nav.dart';
-import 'analytics_patterns_page.dart';
+import 'analytics_advice_page.dart';
 import '../../goals/pages/analytics_progress_page.dart';
 import '../../goals/domain/progress_data.dart';
-import 'analytics_focus_pattern_page.dart';
 import '../domain/wellbeing_data.dart';
 import '../data/mood_energy_store.dart';
 import '../widgets/wellbeing_entry_card.dart';
@@ -212,17 +211,6 @@ class _WellbeingState extends State<EunoraAnalyticsWellbeingPage> {
       MaterialPageRoute<bool>(
         builder: (_) => EunoraRegistrarAnimoEnergiaPage(
           store: store,
-          onTabSelected: widget.onTabSelected,
-        ),
-      ),
-    );
-  }
-
-  void _openAllPatterns() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => EunoraAnalyticsPatternsPage(
-          repository: widget.repository,
           onTabSelected: widget.onTabSelected,
         ),
       ),

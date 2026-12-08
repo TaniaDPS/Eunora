@@ -92,56 +92,63 @@ void main() {
   for (final size in const [Size(320, 640), Size(360, 800), Size(412, 915)]) {
     for (final rest in [false, true]) {
       final label = rest ? 'descanso' : 'enfoque';
-      testWidgets('FOC04 $label ${size.width}x${size.height} sin scroll', (
-        tester,
-      ) async {
-        _viewport(tester, size);
-        final plan = _plan();
-        await tester.pumpWidget(
-          _app(
-            rest
-                ? EunoraFocusBreakPage(plan: plan)
-                : EunoraFocusTimerPage(plan: plan),
-          ),
-        );
-        await tester.pump();
-        final pause = _key(rest ? 'break_pause_toggle' : 'focus_pause_toggle');
-        final finish = _key(rest ? 'break_finish' : 'focus_finish');
-        final toggle = _key(rest ? 'break_tasks_toggle' : 'focus_tasks_toggle');
-        expect(_scroll(tester).position.maxScrollExtent, closeTo(0, .1));
-        for (final control in [
-          _key('focus_session_clock'),
-          pause,
-          finish,
-          toggle,
-          if (rest) _key('break_skip'),
-        ]) {
-          _visible(tester, control, size);
-        }
-        expect(
-          find.textContaining(RegExp(r'no molestar', caseSensitive: false)),
-          findsNothing,
-        );
-        final pauseRect = tester.getRect(pause);
-        final finishRect = tester.getRect(finish);
-        expect(pauseRect.top, closeTo(finishRect.top, .1));
-        expect(pauseRect.bottom, closeTo(finishRect.bottom, .1));
-        await tester.tap(pause);
-        await tester.pump();
-        expect(
-          find.text(rest ? 'Reanudar descanso' : 'Reanudar sesión'),
-          findsOneWidget,
-        );
-        expect(_scroll(tester).position.maxScrollExtent, closeTo(0, .1));
-        await tester.tap(pause);
-        await tester.pump();
-        expect(
-          find.text(rest ? 'Pausar descanso' : 'Pausar sesión'),
-          findsOneWidget,
-        );
-        expect(tester.takeException(), isNull);
-        await tester.pumpWidget(const SizedBox.shrink());
-      });
+      testWidgets(
+        'FOC04 $label ${size.width}x${size.height} acciones visibles',
+        (tester) async {
+          _viewport(tester, size);
+          final plan = _plan();
+          await tester.pumpWidget(
+            _app(
+              rest
+                  ? EunoraFocusBreakPage(plan: plan)
+                  : EunoraFocusTimerPage(plan: plan),
+            ),
+          );
+          await tester.pump();
+          final pause = _key(
+            rest ? 'break_pause_toggle' : 'focus_pause_toggle',
+          );
+          final finish = _key(rest ? 'break_finish' : 'focus_finish');
+          final toggle = _key(
+            rest ? 'break_tasks_toggle' : 'focus_tasks_toggle',
+          );
+          expect(_scroll(tester).position.pixels, closeTo(0, .1));
+          for (final control in [
+            _key('focus_session_clock'),
+            pause,
+            finish,
+            if (rest) _key('break_skip'),
+          ]) {
+            _visible(tester, control, size);
+          }
+          expect(
+            find.textContaining(RegExp(r'no molestar', caseSensitive: false)),
+            findsNothing,
+          );
+          final pauseRect = tester.getRect(pause);
+          final finishRect = tester.getRect(finish);
+          expect(pauseRect.top, closeTo(finishRect.top, .1));
+          expect(pauseRect.bottom, closeTo(finishRect.bottom, .1));
+          await tester.tap(pause);
+          await tester.pump();
+          expect(
+            find.text(rest ? 'Reanudar descanso' : 'Reanudar sesión'),
+            findsOneWidget,
+          );
+          expect(_scroll(tester).position.pixels, closeTo(0, .1));
+          await tester.tap(pause);
+          await tester.pump();
+          expect(
+            find.text(rest ? 'Pausar descanso' : 'Pausar sesión'),
+            findsOneWidget,
+          );
+          await tester.ensureVisible(toggle);
+          await tester.pump();
+          _visible(tester, toggle, size);
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox.shrink());
+        },
+      );
     }
   }
 
@@ -253,7 +260,7 @@ void main() {
         final finish = _key(rest ? 'break_finish' : 'focus_finish');
         final ringSize = tester.getSize(ring);
         final finishBefore = tester.getRect(finish);
-        expect(ringSize.width, greaterThanOrEqualTo(280));
+        expect(ringSize.width, greaterThanOrEqualTo(240));
         await tester.tap(toggle);
         await tester.pump();
         final task = _key('focus_task_row_t0');

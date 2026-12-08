@@ -66,4 +66,19 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Tocar un consejo abre una lectura completa', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(home: EunoraAnalyticsAdvicePage(onTabSelected: (_) {})),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('advice_card_sleep')));
+    await tester.tap(find.byKey(const ValueKey('advice_card_sleep')));
+    await tester.pumpAndSettle();
+    expect(find.byType(EunoraAdviceDetailPage), findsOneWidget);
+    expect(find.text('¿Sabías que?'), findsOneWidget);
+    expect(find.text('Cómo puedes probarlo'), findsOneWidget);
+    expect(find.byKey(const ValueKey('advice_detail_scroll')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

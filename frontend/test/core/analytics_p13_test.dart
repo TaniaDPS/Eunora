@@ -228,6 +228,7 @@ void main() {
       final summary = await h.analytics.loadSummary();
       expect(summary.interventionsResponded, 1);
       expect(summary.requestedInterventionsResponded, 3);
+      expect(summary.totalInterventionsResponded, 4);
       final progress = await ApiProgressRepository(h.analytics).loadOverview();
       expect(progress.interventionsTaken, 3);
     },
@@ -291,27 +292,8 @@ void main() {
         );
         await tester.pumpAndSettle();
         final comparison = find.byKey(const ValueKey('analytics_comparison'));
-        if (changes.usage == null && changes.focus == null) {
-          expect(comparison, findsNothing);
-          expect(find.textContaining('Comparado con'), findsNothing);
-          expect(find.text('0%'), findsNothing);
-        } else {
-          await tester.ensureVisible(comparison);
-          await tester.pump();
-          expect(find.text('Uso observado'), findsOneWidget);
-          expect(
-            find.text('Comparado con el periodo anterior de igual duración'),
-            findsOneWidget,
-          );
-          expect(
-            find.descendant(of: comparison, matching: find.text('—')),
-            findsNWidgets(
-              1 +
-                  (changes.usage == null ? 1 : 0) +
-                  (changes.focus == null ? 1 : 0),
-            ),
-          );
-        }
+        expect(comparison, findsNothing);
+        expect(find.textContaining('Comparado con'), findsNothing);
         expect(find.text('Tiempo recreativo'), findsNothing);
         expect(find.text('Comparado con la semana anterior'), findsNothing);
         expect(

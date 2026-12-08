@@ -757,16 +757,17 @@ class _EunoraAnalyticsInterventionsPageState
             child: Row(
               children: [
                 _counter(
-                  'Automáticas',
-                  history.suggested(now).toString(),
+                  'Intervenciones',
+                  (history.suggested(now) + history.requested(now)).toString(),
                   'assets/icons/decorative/lotus.png',
                   purple,
                   'suggested',
                 ),
                 const VerticalDivider(width: 1),
                 _counter(
-                  'Automáticas aceptadas',
-                  history.accepted(now).toString(),
+                  'Intervenciones aceptadas',
+                  (history.accepted(now) + history.requestedAccepted(now))
+                      .toString(),
                   'assets/icons/features/intervention.png',
                   teal,
                   'accepted',

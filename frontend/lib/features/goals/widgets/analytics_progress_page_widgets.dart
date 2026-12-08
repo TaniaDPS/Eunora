@@ -39,8 +39,6 @@ extension _AnalyticsProgressPageWidgets on _EunoraAnalyticsProgressPageState {
             const SizedBox(height: 5),
             _interventions(progress ?? ProgressOverview.empty),
           ],
-          const SizedBox(height: 12),
-          _generalAdvice(),
         ],
       );
     }
@@ -144,8 +142,6 @@ extension _AnalyticsProgressPageWidgets on _EunoraAnalyticsProgressPageState {
           _emptyText('Aún no hay mensajes registrados.')
         else
           _message(progress.messages.first),
-        const SizedBox(height: 7),
-        _generalAdvice(),
       ],
     );
   }
@@ -561,58 +557,6 @@ extension _AnalyticsProgressPageWidgets on _EunoraAnalyticsProgressPageState {
           ),
         ),
       ],
-    ),
-  );
-
-  Widget _generalAdvice() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      _sectionHeading(
-        'Eunora te sugiere',
-        'Más consejos',
-        const ValueKey('progress_more_tips'),
-        () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => EunoraAnalyticsAdvicePage(
-              onTabSelected: (index) {
-                Navigator.of(context).popUntil((route) => route.isFirst);
-                widget.onTabSelected(index);
-              },
-            ),
-          ),
-        ),
-      ),
-      const SizedBox(height: 5),
-      _suggestion(
-        'Consejo general · ${eunoraGeneralAdvices.first.description}',
-      ),
-    ],
-  );
-
-  Widget _suggestion(String suggestion) => Container(
-    key: ValueKey('progress_suggestion_$suggestion'),
-    constraints: const BoxConstraints(minHeight: 77),
-    padding: const EdgeInsets.fromLTRB(17, 14, 17, 14),
-    decoration: BoxDecoration(
-      color: const Color(0xFFFFF3CE),
-
-      image: const DecorationImage(
-        image: AssetImage('assets/images/banners/analytic_yellow_banner.png'),
-
-        fit: BoxFit.fill,
-      ),
-      border: Border.all(color: const Color(0xFFFECF79)),
-      borderRadius: BorderRadius.circular(10),
-    ),
-    child: Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 15),
-        child: Text(
-          suggestion,
-          textAlign: TextAlign.center,
-          style: _style(12, weight: FontWeight.w500, color: Colors.black),
-        ),
-      ),
     ),
   );
 

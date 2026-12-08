@@ -112,9 +112,11 @@ void main() {
 
       now = DateTime(2026, 11, 2, 0, 1);
       final activity = find.byKey(const ValueKey('home_activity_habit:daily'));
-      await tester.ensureVisible(activity);
-      await tester.tap(activity);
-      await tester.pumpAndSettle();
+      expect(activity, findsNothing);
+      await home.setActivityCompleted(
+        activityId: 'habit:daily',
+        completed: true,
+      );
 
       expect((await habits.loadHabits()).single.isCompletedOn(nextDay), isTrue);
       expect(tester.takeException(), isNull);

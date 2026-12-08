@@ -44,6 +44,21 @@ class AnalyticsSummary {
 
   /// Null for older servers that do not distinguish the origin.
   final int? requestedInterventionsResponded;
+
+  /// Total de respuestas terminales, sin distinguir si la intervención fue
+  /// automática o solicitada voluntariamente.
+  ///
+  /// Los campos de origen se conservan por separado para las pantallas que
+  /// necesitan mostrar ese detalle, pero el resumen presenta una sola cifra.
+  int? get totalInterventionsResponded {
+    if (interventionsResponded == null &&
+        requestedInterventionsResponded == null) {
+      return null;
+    }
+    return (interventionsResponded ?? 0) +
+        (requestedInterventionsResponded ?? 0);
+  }
+
   final int? goalsCompleted;
   final int? goalsThisWeek;
   final String? focusTotal;

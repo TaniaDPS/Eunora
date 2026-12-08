@@ -201,9 +201,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('03.3 también abre el detalle desde la tarjeta de foco', (
-    tester,
-  ) async {
+  testWidgets('03.3 no duplica patrones en Bienestar', (tester) async {
     viewport(tester, const Size(360, 800));
 
     await tester.pumpWidget(
@@ -217,17 +215,12 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    final focusCard = find.byKey(
-      const ValueKey('wellbeing_pattern_best-focus-hours'),
+    expect(find.text('Bienestar y patrones'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('wellbeing_pattern_best-focus-hours')),
+      findsNothing,
     );
-
-    await tester.ensureVisible(focusCard);
-    await tester.pumpAndSettle();
-
-    await tester.tap(focusCard);
-    await tester.pumpAndSettle();
-
-    expect(find.byType(EunoraAnalyticsFocusPatternPage), findsOneWidget);
+    expect(find.byType(EunoraAnalyticsFocusPatternPage), findsNothing);
 
     expect(tester.takeException(), isNull);
   });

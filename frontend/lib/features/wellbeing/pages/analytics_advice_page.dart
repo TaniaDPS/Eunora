@@ -27,6 +27,8 @@ class EunoraAdvice {
     required this.description,
     required this.category,
     this.detail,
+    this.didYouKnow,
+    this.steps = const [],
   });
 
   final String id;
@@ -34,6 +36,8 @@ class EunoraAdvice {
   final String description;
   final EunoraAdviceCategory category;
   final String? detail;
+  final String? didYouKnow;
+  final List<String> steps;
 
   String get iconAsset => switch (id) {
     'pause' => 'assets/icons/decorative/lotus.png',
@@ -52,21 +56,41 @@ const eunoraGeneralAdvices = <EunoraAdvice>[
     title: 'Date un momento para pausar',
     description: 'Prueba una pausa breve antes de empezar otra actividad.',
     category: EunoraAdviceCategory.wellbeing,
-    detail: 'Puedes elegir una pausa consciente de Eunora o simplemente descansar un momento. Retoma tu actividad cuando quieras.',
+    detail: 'Una pausa no tiene que ser larga ni perfecta. La idea es crear un pequeño cambio de ritmo antes de pasar a otra actividad, para que puedas volver con más claridad y elegir qué hacer a continuación.',
+    didYouKnow: 'Cambiar de contexto durante unos minutos puede ayudarte a notar cómo estás y a reducir la sensación de hacer todo de corrido. No reemplaza el descanso necesario ni funciona igual para todas las personas.',
+    steps: [
+      'Detén la actividad cuando termines un bloque o notes que tu atención bajó.',
+      'Aléjate un momento de la pantalla: estírate, respira o mira por una ventana.',
+      'Decide con calma si quieres retomar, cambiar de tarea o descansar más.',
+    ],
   ),
   EunoraAdvice(
     id: 'focus',
     title: 'Reserva un momento de enfoque',
     description: 'Elige una actividad y un tiempo que te resulte cómodo.',
     category: EunoraAdviceCategory.focus,
-    detail: 'Prueba un bloque de enfoque y decide después si prefieres mantener su duración o ajustarla.',
+    detail: 'Reservar un momento de enfoque significa proteger un espacio pequeño para una sola actividad. Empieza con una duración que puedas sostener y úsala como referencia, no como una exigencia.',
+    didYouKnow: 'Las interrupciones obligan a reconstruir el contexto de lo que estabas haciendo. Agrupar avisos y elegir una sola tarea puede facilitar que vuelvas al punto en que estabas.',
+    steps: [
+      'Elige una tarea concreta y define qué sería un avance suficiente.',
+      'Selecciona un bloque breve, por ejemplo 10, 25 o 30 minutos.',
+      'Deja a mano una nota para anotar ideas que aparezcan sin cambiar de tarea.',
+      'Al terminar, decide si continúas, haces una pausa o cierras por hoy.',
+    ],
   ),
   EunoraAdvice(
     id: 'steps',
     title: 'Haz visible el primer paso',
     description: 'Divide un objetivo en acciones pequeñas y concretas.',
     category: EunoraAdviceCategory.habits,
-    detail: 'Elige una tarea de tu objetivo y decide cuándo quieres realizarla. Puedes organizarla desde Agenda.',
+    detail: 'Un objetivo se vuelve más manejable cuando puedes ver cuál es el siguiente paso. No necesitas resolverlo completo hoy: basta con transformar la intención en una acción que puedas empezar.',
+    didYouKnow: 'Las acciones pequeñas reducen la fricción de empezar y hacen más visible el avance. El tamaño adecuado es el que te permite comenzar sin esperar a sentirte completamente preparado.',
+    steps: [
+      'Escribe el resultado que quieres conseguir en una frase sencilla.',
+      'Divide ese resultado en una acción observable y concreta.',
+      'Define cuándo o dónde podrías hacerla, sin llenar toda tu agenda.',
+      'Cuando la termines, revisa cuál sería el siguiente paso más amable.',
+    ],
   ),
   EunoraAdvice(
     id: 'sleep',
@@ -74,21 +98,42 @@ const eunoraGeneralAdvices = <EunoraAdvice>[
     description:
         'Reserva, si quieres, un momento sin pantallas antes de dormir.',
     category: EunoraAdviceCategory.wellbeing,
-    detail: 'Elige una actividad tranquila que disfrutes, como leer o escuchar música, sin exigirte seguir una rutina perfecta.',
+    detail: 'Cerrar el día consiste en bajar el ritmo de forma gradual. Puedes preparar una transición que te resulte agradable, sin convertirla en una regla rígida ni en una prueba que debas cumplir.',
+    didYouKnow: 'La luz intensa, el contenido estimulante y las notificaciones cerca de la hora de dormir pueden mantenerte más alerta. Un margen sin pantalla puede ayudar, aunque la duración adecuada depende de cada persona y de su rutina.',
+    steps: [
+      'Elige una hora aproximada para comenzar a cerrar tus pendientes.',
+      'Silencia avisos o deja el teléfono fuera del alcance si te ayuda.',
+      'Cambia a una actividad tranquila: leer, preparar el día siguiente o escuchar música.',
+      'Si una noche no resulta, retoma la idea sin castigarte ni abandonar todo.',
+    ],
   ),
   EunoraAdvice(
     id: 'wins',
     title: 'Reconoce los avances pequeños',
     description: 'Dedica un momento a revisar lo que pudiste hacer hoy.',
     category: EunoraAdviceCategory.habits,
-    detail: 'Puedes revisar tus objetivos y hábitos, reconocer un avance y elegir el próximo paso a tu ritmo.',
+    detail: 'Revisar un avance no es presumir ni calificarte. Es una forma de reconocer qué sí ocurrió, aprender de lo que fue difícil y elegir un próximo paso realista.',
+    didYouKnow: 'Registrar avances concretos puede hacer más visible el esfuerzo que suele pasar desapercibido. También ayuda a ajustar un plan antes de que se vuelva demasiado exigente.',
+    steps: [
+      'Anota una cosa que sí pudiste hacer, aunque haya sido pequeña.',
+      'Observa qué condición te ayudó: horario, lugar, compañía o pausa.',
+      'Elige un ajuste sencillo para el próximo intento.',
+      'Cierra la revisión sin convertirla en una lista de reproches.',
+    ],
   ),
   EunoraAdvice(
     id: 'single-task',
     title: 'Una actividad a la vez',
     description: 'Elige una tarea y deja las demás para otro momento.',
     category: EunoraAdviceCategory.focus,
-    detail: 'Antes de iniciar una sesión, anota las otras tareas pendientes en tu agenda si te resulta útil.',
+    detail: 'Hacer una actividad a la vez no significa ignorar todo lo demás. Significa dejar las otras tareas en un lugar confiable para que no tengas que resolverlas mentalmente mientras avanzas.',
+    didYouKnow: 'Cada cambio de tarea tiene un costo de reinicio: necesitas recordar qué estabas haciendo y qué faltaba. Reducir esos cambios puede dejar más energía para el trabajo importante.',
+    steps: [
+      'Escoge una sola tarea para este bloque.',
+      'Anota las demás en Agenda o en una lista breve.',
+      'Trabaja hasta una pausa natural, sin perseguir la perfección.',
+      'Revisa la lista después y elige conscientemente qué sigue.',
+    ],
   ),
 ];
 
@@ -491,32 +536,227 @@ class _AdvicePageState extends State<EunoraAnalyticsAdvicePage> {
   );
 
   void _showDetail(EunoraAdvice item) {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: Colors.white,
-      builder: (_) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(22, 8, 22, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(item.title, style: _style(16, weight: FontWeight.w600)),
-              const SizedBox(height: 10),
-              Text(
-                item.detail ?? item.description,
-                style: _style(12, color: _muted),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Idea general de Eunora. Puedes probarla si te resulta útil; no es una obligación.',
-                style: _style(10, color: _muted),
-              ),
-            ],
-          ),
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => EunoraAdviceDetailPage(
+          advice: item,
+          onTabSelected: widget.onTabSelected,
         ),
       ),
     );
   }
+}
+
+/// Lectura completa de un consejo general. No usa datos personales ni
+/// pretende sustituir orientación profesional.
+class EunoraAdviceDetailPage extends StatelessWidget {
+  const EunoraAdviceDetailPage({
+    super.key,
+    required this.advice,
+    required this.onTabSelected,
+  });
+
+  final EunoraAdvice advice;
+  final ValueChanged<int> onTabSelected;
+
+  static const _bg = Color(0xFFF7FAF9);
+  static const _ink = Color(0xFF102A31);
+  static const _muted = Color(0xFF667980);
+  static const _teal = Color(0xFF176B66);
+  static const _border = Color(0xFFD7E4E0);
+
+  String get _categoryLabel => switch (advice.category) {
+    EunoraAdviceCategory.focus => 'ENFOQUE',
+    EunoraAdviceCategory.wellbeing => 'BIENESTAR',
+    EunoraAdviceCategory.habits => 'HÁBITOS Y OBJETIVOS',
+  };
+
+  TextStyle _style(
+    double size, {
+    FontWeight weight = FontWeight.w400,
+    Color? color,
+  }) => EunoraTypography.bodyStyle.copyWith(
+    fontSize: size,
+    fontWeight: weight,
+    color: color ?? _ink,
+    height: 1.38,
+  );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: _bg,
+    body: Stack(
+      fit: StackFit.expand,
+      children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: Opacity(
+              opacity: .18,
+              child: Image.asset(
+                'assets/images/backgrounds/02_botanical_background_analytic.png',
+                fit: BoxFit.cover,
+                alignment: Alignment.topCenter,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        ),
+        SafeArea(
+          child: Column(
+            children: [
+              _header(context),
+              Expanded(
+                child: SingleChildScrollView(
+                  key: const ValueKey('advice_detail_scroll'),
+                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 440),
+                      child: _content(),
+                    ),
+                  ),
+                ),
+              ),
+              SizedBox(
+                height: 56,
+                child: EunoraBottomNav(
+                  selectedIndex: 2,
+                  onDestinationSelected: onTabSelected,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _header(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(18, 20, 18, 14),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 28,
+          height: 34,
+          child: InkWell(
+            key: const ValueKey('advice_detail_back'),
+            onTap: () => Navigator.of(context).maybePop(),
+            child: Image.asset(
+              'assets/icons/actions/back.png',
+              width: 22,
+              height: 22,
+              fit: BoxFit.contain,
+              colorBlendMode: BlendMode.srcIn,
+              errorBuilder: (_, _, _) => const Icon(Icons.arrow_back, size: 22),
+            ),
+          ),
+        ),
+        const SizedBox(width: 17),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Consejo de Eunora',
+                style: _style(20, weight: FontWeight.w600),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                'Una idea para probar a tu propio ritmo.',
+                style: _style(14, color: _muted),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _content() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(
+        _categoryLabel,
+        style: _style(11, weight: FontWeight.w600, color: _teal),
+      ),
+      const SizedBox(height: 5),
+      Text(advice.title, style: _style(24, weight: FontWeight.w700)),
+      const SizedBox(height: 10),
+      Text(
+        advice.detail ?? advice.description,
+        style: _style(15, color: _muted),
+      ),
+      if (advice.didYouKnow != null) ...[
+        const SizedBox(height: 18),
+        _highlight('¿Sabías que?', advice.didYouKnow!),
+      ],
+      if (advice.steps.isNotEmpty) ...[
+        const SizedBox(height: 20),
+        Text(
+          'Cómo puedes probarlo',
+          style: _style(17, weight: FontWeight.w600),
+        ),
+        const SizedBox(height: 10),
+        for (var i = 0; i < advice.steps.length; i++) ...[
+          _step(i + 1, advice.steps[i]),
+          if (i != advice.steps.length - 1) const SizedBox(height: 9),
+        ],
+      ],
+      const SizedBox(height: 20),
+      _highlight(
+        'Recuerda',
+        'Es una orientación general, no una obligación ni una evaluación personal. Quédate con lo que te resulte útil y adapta la idea a tu realidad.',
+        soft: true,
+      ),
+    ],
+  );
+
+  Widget _highlight(String title, String text, {bool soft = false}) =>
+      Container(
+        padding: const EdgeInsets.all(15),
+        decoration: BoxDecoration(
+          color: soft ? Colors.white : const Color(0xFFEEE9FF),
+          border: Border.all(color: soft ? _border : const Color(0xFFDED6FF)),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: _style(
+                14,
+                weight: FontWeight.w600,
+                color: soft ? _teal : const Color(0xFF7165BE),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(text, style: _style(13, color: _muted)),
+          ],
+        ),
+      );
+
+  Widget _step(int number, String text) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Container(
+        width: 28,
+        height: 28,
+        alignment: Alignment.center,
+        decoration: const BoxDecoration(
+          color: Color(0xFFDDF4ED),
+          shape: BoxShape.circle,
+        ),
+        child: Text(
+          '$number',
+          style: _style(12, weight: FontWeight.w700, color: _teal),
+        ),
+      ),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Text(text, style: _style(14, color: _ink)),
+      ),
+    ],
+  );
 }

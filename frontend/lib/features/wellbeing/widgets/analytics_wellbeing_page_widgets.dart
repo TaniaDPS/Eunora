@@ -7,14 +7,6 @@ extension _AnalyticsWellbeingPageWidgets on _WellbeingState {
   Widget _body() {
     final records = _records;
 
-    // Los patrones son históricos: a diferencia del gráfico no cambian al
-    // seleccionar Hoy/Semana/Mes. Tarjeta y detalle usan la MISMA fuente.
-    final patternRecords = _all;
-    final patterns = WellbeingAnalysis(patternRecords)
-        .patterns(patternRecords)
-        .take(5)
-        .toList();
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -50,47 +42,78 @@ extension _AnalyticsWellbeingPageWidgets on _WellbeingState {
             _chartControls(),
           ],
           const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Patrones que te ayudan',
-                  style: _style(14, weight: FontWeight.w600),
-                ),
-              ),
-              TextButton(
-                key: const ValueKey('wellbeing_view_all'),
-                onPressed: _openAllPatterns,
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  minimumSize: const Size(0, 24),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  visualDensity: VisualDensity.compact,
-                ),
-                child: Text(
-                  'Ver todos',
-                  style: _style(10, color: _WellbeingState._teal),
-                ),
-              ),
-            ],
-          ),
           const SizedBox(height: 4),
-          Text(
-            'Los patrones consideran todo tu historial, no solo el período del gráfico.',
-            style: _style(9, color: _WellbeingState._muted),
-          ),
-          const SizedBox(height: 4),
-          if (patterns.isEmpty)
-            _info('Aún no hay registros suficientes para identificar patrones.')
-          else
-            for (final pattern in patterns) ...[
-              _pattern(pattern, patternRecords),
-              const SizedBox(height: 10),
-            ],
+          _generalAdvice(),
         ],
       ],
     );
   }
+
+  Widget _generalAdvice() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Eunora te sugiere',
+              style: _style(14, weight: FontWeight.w600),
+            ),
+          ),
+          TextButton(
+            key: const ValueKey('wellbeing_more_tips'),
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute<void>(
+                builder: (_) => EunoraAnalyticsAdvicePage(
+                  onTabSelected: (index) {
+                    Navigator.of(context).popUntil((route) => route.isFirst);
+                    widget.onTabSelected(index);
+                  },
+                ),
+              ),
+            ),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              minimumSize: const Size(0, 24),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: VisualDensity.compact,
+            ),
+            child: Text(
+              'Más consejos',
+              style: _style(10, color: _WellbeingState._teal),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 5),
+      Container(
+        key: const ValueKey('wellbeing_suggestion'),
+        constraints: const BoxConstraints(minHeight: 77),
+        padding: const EdgeInsets.fromLTRB(17, 14, 17, 14),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFF3CE),
+          image: const DecorationImage(
+            image: AssetImage(
+              'assets/images/banners/analytic_yellow_banner.png',
+            ),
+            fit: BoxFit.fill,
+          ),
+          border: Border.all(color: const Color(0xFFFECF79)),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 15),
+            child: Text(
+              'Consejo general · ${eunoraGeneralAdvices.first.description}',
+              textAlign: TextAlign.center,
+              style: _style(12, weight: FontWeight.w500, color: Colors.black),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
 
   Widget _chartControls() {
     if (widget.moodEnergyStore == null) return _metricSwitch();
@@ -706,115 +729,6 @@ extension _AnalyticsWellbeingPageWidgets on _WellbeingState {
               ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _pattern(
-    WellbeingPattern pattern,
-    List<WellbeingRecord> patternRecords,
-  ) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: pattern.id == 'best-focus-hours'
-            ? () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => EunoraAnalyticsFocusPatternPage(
-                    records: patternRecords,
-                    pattern: pattern,
-                    onTabSelected: (index) {
-                      Navigator.of(context).popUntil((route) => route.isFirst);
-                      widget.onTabSelected(index);
-                    },
-                  ),
-                ),
-              )
-            : null,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          key: ValueKey('wellbeing_pattern_${pattern.id}'),
-          constraints: const BoxConstraints(minHeight: 56),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            border: Border.all(color: _WellbeingState._border),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: _patternColor(pattern.id),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Image.asset(
-                    pattern.iconAsset,
-                    fit: BoxFit.contain,
-                    color: Color(pattern.iconColorValue),
-                    colorBlendMode: BlendMode.srcIn,
-                    errorBuilder: (_, _, _) => Icon(
-                      _patternFallback(pattern.id),
-                      color: Color(pattern.iconColorValue),
-                      size: 22,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      pattern.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: _style(10, weight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      pattern.description,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: _style(9, color: _WellbeingState._muted),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Color _patternColor(String id) => switch (id) {
-    'best-focus-hours' => const Color(0xFFFFEDCC),
-    'rest' => const Color(0xFFE5F0FF),
-    'meditation' => const Color(0xFFEEE5FF),
-    _ => const Color(0xFFFFEAF2),
-  };
-
-  IconData _patternFallback(String id) => switch (id) {
-    'best-focus-hours' => Icons.star_border,
-    'rest' => Icons.nightlight_outlined,
-    'meditation' => Icons.spa_outlined,
-    _ => Icons.favorite_border,
-  };
-
-  Widget _info(String message) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 20),
-      child: Text(
-        message,
-        style: _style(11, color: _WellbeingState._muted),
-        textAlign: TextAlign.center,
       ),
     );
   }

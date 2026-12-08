@@ -122,14 +122,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('progress_empty')), findsOneWidget);
     expect(find.text('3/5'), findsNothing);
-    final tips = find.byKey(const ValueKey('progress_more_tips'));
-    await tester.ensureVisible(tips);
-    await tester.tap(tips);
-    await tester.pumpAndSettle();
-    expect(find.text('Consejos generales'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('advice_back')));
-    await tester.pumpAndSettle();
-    expect(find.text('Cuidar mi salud mental'), findsNothing);
+    expect(find.byKey(const ValueKey('progress_more_tips')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

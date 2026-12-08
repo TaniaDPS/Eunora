@@ -9,7 +9,6 @@ import '../../habits/domain/habit_repository.dart';
 import '../../habits/pages/mis_habitos_page.dart';
 import '../../home/domain/home_repository.dart';
 import 'analytics_goals_page.dart';
-import '../../wellbeing/pages/analytics_advice_page.dart';
 import '../../messages_interventions/pages/analytics_messages_page.dart';
 import '../../messages_interventions/pages/analytics_interventions_page.dart';
 import '../../messages_interventions/domain/messages_interventions.dart';

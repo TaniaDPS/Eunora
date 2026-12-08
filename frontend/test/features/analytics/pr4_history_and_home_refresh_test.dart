@@ -75,14 +75,17 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('PR4: tarjeta y detalle de foco usan el historial completo', (
+  testWidgets('PR4: Bienestar mantiene su gráfico sin duplicar patrones', (
     tester,
   ) async {
     setViewport(tester);
     final records = await DemoWellbeingRepository().loadRecords();
-    final pattern = WellbeingAnalysis(records)
-        .patterns(records)
-        .firstWhere((item) => item.id == 'best-focus-hours');
+    expect(
+      WellbeingAnalysis(records)
+          .patterns(records)
+          .any((item) => item.id == 'best-focus-hours'),
+      isTrue,
+    );
 
     await tester.pumpWidget(
       MaterialApp(
@@ -96,28 +99,12 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('wellbeing_period_0')));
     await tester.pumpAndSettle();
+    expect(find.text('Bienestar y patrones'), findsOneWidget);
     expect(
-      find.text(
-        'Los patrones consideran todo tu historial, no solo el período del gráfico.',
-      ),
-      findsOneWidget,
+      find.byKey(const ValueKey('wellbeing_pattern_best-focus-hours')),
+      findsNothing,
     );
-    expect(find.text(pattern.description), findsOneWidget);
-
-    final card = find.byKey(
-      const ValueKey('wellbeing_pattern_best-focus-hours'),
-    );
-    await tester.ensureVisible(card);
-    await tester.pumpAndSettle();
-    await tester.tap(card);
-    await tester.pumpAndSettle();
-    expect(find.byType(EunoraAnalyticsFocusPatternPage), findsOneWidget);
-    // La descripción de la tarjeta y la conclusión del detalle deben indicar
-    // la misma hora, incluso después de elegir el período Hoy en el gráfico.
-    final hour = RegExp(r'(\d{2}):00')
-        .firstMatch(pattern.description)!
-        .group(1)!;
-    expect(find.textContaining('alrededor de las $hour:00'), findsWidgets);
+    expect(find.byType(EunoraAnalyticsFocusPatternPage), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

@@ -55,7 +55,7 @@ class GoalsBackedProgressRepository implements ProgressRepository {
             id: g.id,
             title: g.title,
             category: switch (g.category) {
-              GoalCategory.wellbeing => 'Cuidado personal',
+              GoalCategory.wellbeing => 'Bienestar',
               GoalCategory.study => 'Estudio',
               GoalCategory.personal => 'Personal',
               GoalCategory.work => 'Trabajo',

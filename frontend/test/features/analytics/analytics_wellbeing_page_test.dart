@@ -158,9 +158,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('03.3 muestra los cinco patrones sin ocultar ninguno', (
-    tester,
-  ) async {
+  testWidgets('03.3 muestra solo Eunora te sugiere', (tester) async {
     viewport(tester, const Size(360, 800));
     await tester.pumpWidget(
       MaterialApp(
@@ -172,21 +170,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    for (final id in [
-      'best-focus-hours',
-      'rest',
-      'mood',
-      'meditation',
-      'social',
-    ]) {
-      expect(find.byKey(ValueKey('wellbeing_pattern_$id')), findsOneWidget);
-    }
-    expect(find.byKey(const ValueKey('wellbeing_view_all')), findsOneWidget);
+    expect(find.text('Patrones que te ayudan'), findsNothing);
+    expect(find.byKey(const ValueKey('wellbeing_more_tips')), findsOneWidget);
+    expect(find.byKey(const ValueKey('wellbeing_suggestion')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets(
-    '03.3 los patrones no cambian al alternar ánimo, energía o período',
+    '03.3 Eunora te sugiere permanece al alternar ánimo, energía o período',
     (tester) async {
       viewport(tester, const Size(360, 800));
       await tester.pumpWidget(
@@ -199,24 +190,33 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final socialPattern = find.byKey(
-        const ValueKey('wellbeing_pattern_social'),
+      expect(
+        find.byKey(const ValueKey('wellbeing_suggestion')),
+        findsOneWidget,
       );
-      expect(socialPattern, findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('wellbeing_metric_energy')));
       await tester.pumpAndSettle();
-      expect(socialPattern, findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('wellbeing_suggestion')),
+        findsOneWidget,
+      );
 
       await tester.tap(find.byKey(const ValueKey('wellbeing_period_0')));
       await tester.pumpAndSettle();
-      expect(socialPattern, findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('wellbeing_suggestion')),
+        findsOneWidget,
+      );
 
       await tester.tap(find.byKey(const ValueKey('wellbeing_period_1')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('wellbeing_metric_mood')));
       await tester.pumpAndSettle();
-      expect(socialPattern, findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('wellbeing_suggestion')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );
@@ -397,7 +397,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Ver todos abre la pantalla 03.4 de patrones', (tester) async {
+  testWidgets('Más consejos abre la pantalla de consejos', (tester) async {
     viewport(tester, const Size(360, 800));
     await tester.pumpWidget(
       MaterialApp(
@@ -410,14 +410,12 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.ensureVisible(
-      find.byKey(const ValueKey('wellbeing_view_all')),
+      find.byKey(const ValueKey('wellbeing_more_tips')),
     );
-    await tester.tap(find.byKey(const ValueKey('wellbeing_view_all')));
+    await tester.tap(find.byKey(const ValueKey('wellbeing_more_tips')));
     await tester.pumpAndSettle();
 
-    expect(find.byType(EunoraAnalyticsPatternsPage), findsOneWidget);
-    expect(find.byKey(const ValueKey('patterns_page_title')), findsOneWidget);
-    expect(find.byKey(const ValueKey('patterns_card_social')), findsOneWidget);
+    expect(find.text('Consejos generales'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -467,11 +465,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Sin registros para este período.'), findsOneWidget);
-    expect(find.textContaining('registros suficientes'), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('wellbeing_pattern_best-focus-hours')),
-      findsNothing,
-    );
+    expect(find.text('Patrones que te ayudan'), findsNothing);
+    expect(find.byKey(const ValueKey('wellbeing_suggestion')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

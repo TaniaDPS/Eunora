@@ -228,7 +228,7 @@ void main() {
     expect(view.activities.single.completed, isTrue);
   });
 
-  testWidgets('PR4: hábito sin horario se puede marcar desde Inicio', (
+  testWidgets('PR4: hábito sin horario no aparece en el resumen de Inicio', (
     tester,
   ) async {
     viewport(tester, const Size(360, 800));
@@ -247,12 +247,12 @@ void main() {
       MaterialApp(home: EunoraHomePage(repository: home)),
     );
     await tester.pumpAndSettle();
-    final label = find.text('Hábito de prueba');
-    await tester.ensureVisible(label);
-    await tester.pumpAndSettle();
-    expect(find.text('Sin hora'), findsOneWidget);
-    await tester.tap(label);
-    await tester.pumpAndSettle();
+    expect(find.text('Hábito de prueba'), findsNothing);
+    expect(find.text('Sin hora'), findsNothing);
+    await home.setActivityCompleted(
+      activityId: 'habit:widget-water',
+      completed: true,
+    );
     expect(
       (await habits.loadHabits()).single.isCompletedOn(DateTime.now()),
       isTrue,
