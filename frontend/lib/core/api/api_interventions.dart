@@ -32,6 +32,13 @@ class ApiInterventions {
     _ => throw const FormatException('Unknown intervention state'),
   };
 
+  String? _recommendedExercise(Json row) {
+    final action = row['recommended_action'];
+    if (action is! Map || action['kind'] != 'open_exercise') return null;
+    final id = action['exercise_id'];
+    return id == 'screenBreak' || id == 'breathing' ? id as String : null;
+  }
+
   EunoraIntervention decode(
     Json row, {
     Json? feedback,
@@ -48,8 +55,10 @@ class ApiInterventions {
     usedInformation: const [],
     postponedUntil: DateTime.tryParse(row['postponed_until'] as String? ?? ''),
     respondedAt: DateTime.tryParse(row['responded_at'] as String? ?? ''),
+    reasonCode: row['reason_code'] as String?,
     strategyName: row['strategy_name'] as String,
     strategyVersion: row['strategy_version'] as String,
+    recommendedExerciseId: _recommendedExercise(row),
     feedbackRating: feedback?['rating'] as String?,
     falsePositive: feedback?['false_positive'] == true,
     helped: feedback?['rating'] == 'useful',
@@ -87,10 +96,61 @@ class ApiInterventions {
   Future<List<EunoraIntervention>> list({bool deliverable = false}) async {
     final profile = await _profile();
     final rows = await api.list(
-      'interventions${deliverable ? '?deliverable_only=true' : ''}',
+      deliverable
+          ? 'interventions?deliverable_only=true&delivery_channel=in_app'
+          : 'interventions',
     );
     await _sameProfile(profile);
     return rows.map(decode).toList();
+  }
+
+  /// History is not delivery authority. Obtain a fresh in-app snapshot by ID.
+  Future<EunoraIntervention?> deliverableDetail(String id) async {
+    final profile = await _profile();
+    _key(profile, id);
+    final elapsed = Stopwatch()..start();
+    Json row;
+    try {
+      row = await api.request(
+        'GET',
+        'interventions/$id?deliverable_only=true&delivery_channel=in_app',
+        expectedProfileId: profile,
+      ) as Json;
+    } on ApiException catch (error) {
+      await _sameProfile(profile);
+      if (error.status == 404) return null;
+      rethrow;
+    }
+    await _sameProfile(profile);
+    final delivery = row['delivery'];
+    if (row['id'] != id ||
+        delivery is! Map ||
+        delivery['contract_version'] != 'intervention-delivery-v1' ||
+        delivery['channel'] != 'in_app' ||
+        !['pending', 'postponed'].contains(row['status'])) {
+      return null;
+    }
+    DateTime? parse(Object? value) =>
+        value is String ? DateTime.tryParse(value)?.toUtc() : null;
+    final checked = parse(delivery['checked_at']);
+    final expires = parse(delivery['expires_at']);
+    final due = parse(
+      row[row['status'] == 'postponed' ? 'postponed_until' : 'generated_at'],
+    );
+    if (checked == null ||
+        expires == null ||
+        due == null ||
+        due.isAfter(checked)) {
+      return null;
+    }
+    final lifetime = expires.difference(checked);
+    if (lifetime <= elapsed.elapsed ||
+        lifetime > const Duration(seconds: 60) ||
+        delivery['occurrence_key'] !=
+            'intervention:$id:${due.millisecondsSinceEpoch}') {
+      return null;
+    }
+    return decode(row);
   }
 
   Future<EunoraIntervention> detail(String id) async {

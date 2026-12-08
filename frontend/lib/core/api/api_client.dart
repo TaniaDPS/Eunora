@@ -60,6 +60,11 @@ class ApiTransport {
   }) async {
     final request = http.Request(method, Uri.parse('$baseUrl/$path'));
     request.headers['Accept'] = 'application/json';
+    if (method == 'GET' &&
+        (path.startsWith('interventions') ||
+            path == 'profiles/me/intervention-preferences')) {
+      request.headers['Cache-Control'] = 'no-store';
+    }
     if (ifMatch != null) request.headers['If-Match'] = '"$ifMatch"';
     if (deletionKey != null) request.headers['X-Deletion-Key'] = deletionKey;
     if (token != null) request.headers['Authorization'] = 'Bearer $token';
@@ -157,8 +162,12 @@ class ApiTransport {
         response.statusCode,
         'No pudimos completar la operación (${response.statusCode}).',
         code:
-            path.startsWith('wellbeing-check-ins/') &&
-                code == 'wellbeing_consent_required'
+            method == 'POST' &&
+                path == 'interventions/requested' &&
+                code is String
+            ? code
+            : path.startsWith('wellbeing-check-ins/') &&
+                  code == 'wellbeing_consent_required'
             ? 'wellbeing_consent_required'
             : null,
         retryAfter: _retryAfter(response.headers['retry-after']),

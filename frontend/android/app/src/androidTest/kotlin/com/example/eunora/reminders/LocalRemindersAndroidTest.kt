@@ -53,6 +53,16 @@ class LocalRemindersAndroidTest {
         .put("owner", owner).put("zone", "UTC").put("expires_ms", now + LocalReminders.HOUR)
         .put("quiet_start", -1).put("quiet_end", -1).put("max_interventions_per_24_hours", 4)
         .put("items", JSONArray().put(JSONObject().put("key", key).put("kind", kind).put("at_ms", at)))
+    private fun eligibleSnapshot(label: String, kind: String = "intervention", owner: String = "server#profile", at: Long = now - 1000): JSONObject {
+        val id = java.util.UUID.nameUUIDFromBytes(label.toByteArray()).toString()
+        val value = snapshot("intervention:$id:$at", kind, owner, at)
+        val elapsed = android.os.SystemClock.elapsedRealtime()
+        value.getJSONArray("items").getJSONObject(0)
+            .put("intervention_id", id)
+            .put("delivery_deadline_elapsed_ms", elapsed + 60_000L)
+            .put("delivery_clock_offset_ms", now - elapsed)
+        return value
+    }
     private fun saved() = JSONObject(prefs.getString("snapshot", null)!!)
     private fun dispatch(key: String, generation: String, at: Long) = runtime.deliver(key, generation, at)
     private fun visible() = notifications.activeNotifications.filter { it.tag?.startsWith("eunora-reminder:") == true }
@@ -73,12 +83,52 @@ class LocalRemindersAndroidTest {
     }
     @After fun cleanup() { runtime.clear(); assertTrue(prefs.edit().clear().commit()) }
 
-    @Test fun confirmedDueInterventionDeliversDuringReplaceWithoutWaitingForAnAlarm() {
+    @Test fun confirmedInterventionPostsWhenAnotherApplicationIsVisible() {
+        shell("input keyevent KEYCODE_WAKEUP")
+        shell("input keyevent 82")
+        shell("am start -a android.settings.SETTINGS")
+        instrumentation.waitForIdleSync()
         val at = now - 1000
-        runtime.replace(snapshot(key = "intervention:live", kind = "intervention", at = at))
+        runtime.replace(eligibleSnapshot("background-app", at = at))
         assertVisible(1)
         val first = visible().single().postTime
-        runtime.replace(snapshot(key = "intervention:live", kind = "intervention", at = at))
+        runtime.replace(eligibleSnapshot("background-app", at = at))
+        assertEquals(first, visible().single().postTime)
+    }
+
+    @Test fun oldSkippedReceiptDoesNotSuppressFreshAuthorizedIntervention() {
+        val at = now - 1000
+        val value = eligibleSnapshot("retry", at = at)
+        val item = value.getJSONArray("items").getJSONObject(0)
+        val identity = java.security.MessageDigest.getInstance("SHA-256")
+            .digest("server#profile\n${item.getString("key")}".toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        val ledger = JSONObject().put(identity, JSONObject().put("sent", false)
+            .put("owner", "server#profile").put("channel", "intervention").put("at", now))
+        assertTrue(prefs.edit().putString("delivered", ledger.toString()).commit())
+        runtime.replace(value)
+        assertVisible(1)
+        assertTrue(JSONObject(prefs.getString("delivered", "{}")!!).getJSONObject(identity).getBoolean("sent"))
+    }
+
+    @Test fun diagnosticUsesSameAudibleChannelWithoutConsumingQuota() {
+        try {
+            assertTrue(runtime.testIntervention("eunora.rest.recover_energy.v1"))
+            val until = android.os.SystemClock.elapsedRealtime() + 3000
+            while (notifications.activeNotifications.none { it.id == LocalReminders.TEST_INTERVENTION_ID } && android.os.SystemClock.elapsedRealtime() < until) android.os.SystemClock.sleep(25)
+            val notice = notifications.activeNotifications.single { it.id == LocalReminders.TEST_INTERVENTION_ID }.notification
+            assertEquals(InterventionNoticeCopy.message("eunora.rest.recover_energy.v1"), notice.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+            if (Build.VERSION.SDK_INT >= 26) assertEquals(LocalReminders.INTERVENTION_CHANNEL, notice.channelId)
+            assertEquals(0, JSONObject(prefs.getString("delivered", "{}")!!).length())
+        } finally { notifications.cancel(LocalReminders.TEST_INTERVENTION_ID) }
+    }
+
+    @Test fun confirmedDueInterventionDeliversDuringReplaceWithoutWaitingForAnAlarm() {
+        val at = now - 1000
+        runtime.replace(eligibleSnapshot("live", at = at))
+        assertVisible(1)
+        val first = visible().single().postTime
+        runtime.replace(eligibleSnapshot("live", at = at))
         assertEquals(first, visible().single().postTime)
         assertEquals(1, JSONObject(prefs.getString("delivered", "{}")!!).length())
         runtime.clear()
@@ -158,6 +208,17 @@ class LocalRemindersAndroidTest {
         assertNull(prefs.getString("snapshot", null))
     }
 
+    @Test fun expiredOrLegacyInterventionCannotPublishOrRestore() {
+        runtime.replace(snapshot(kind = "intervention", at = now - 1000))
+        assertVisible(0)
+        val expired = eligibleSnapshot("expired")
+        expired.getJSONArray("items").getJSONObject(0)
+            .put("delivery_deadline_elapsed_ms", android.os.SystemClock.elapsedRealtime() - 1)
+        runtime.replace(expired)
+        runtime.restore()
+        assertVisible(0)
+    }
+
     @Test fun bootAndTimezoneRecoveryRetainInstantAndRecheckQuietHoursAtDelivery() {
         val at = now + 60_000
         val value = snapshot(kind = "intervention", at = at)
@@ -205,15 +266,12 @@ class LocalRemindersAndroidTest {
     }
 
     @Test fun ownerChangeAndDailyInterventionQuotaDoNotMixProfiles() {
-        val at = now + 60_000
-        runtime.replace(snapshot("one", "intervention", at = at).put("max_interventions_per_24_hours", 1))
-        dispatch("one", saved().getString("generation"), at)
+        val at = now - 1000
+        runtime.replace(eligibleSnapshot("one", at = at).put("max_interventions_per_24_hours", 1))
         assertVisible(1)
-        runtime.replace(snapshot("two", "postponed", at = at).put("max_interventions_per_24_hours", 1))
-        dispatch("two", saved().getString("generation"), at)
+        runtime.replace(eligibleSnapshot("two", "postponed", at = at).put("max_interventions_per_24_hours", 1))
         assertVisible(0)
-        runtime.replace(snapshot("two", "postponed", owner = "other-server#other-profile", at = at).put("max_interventions_per_24_hours", 1))
-        dispatch("two", saved().getString("generation"), at)
+        runtime.replace(eligibleSnapshot("two", "postponed", owner = "other-server#other-profile", at = at).put("max_interventions_per_24_hours", 1))
         assertVisible(1)
     }
 
@@ -234,36 +292,67 @@ class LocalRemindersAndroidTest {
             assertEquals(NotificationManager.IMPORTANCE_NONE, notifications.getNotificationChannel(blocked).importance)
             val intent = runtime.interventionSettingsIntent()
             assertEquals(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, intent.action)
-            assertEquals("eunora_intervention", intent.getStringExtra(Settings.EXTRA_CHANNEL_ID))
+            assertEquals(LocalReminders.INTERVENTION_CHANNEL, intent.getStringExtra(Settings.EXTRA_CHANNEL_ID))
             assertEquals(context.packageName, intent.getStringExtra(Settings.EXTRA_APP_PACKAGE))
         } finally {
             for (id in listOf(fresh, legacy, blocked)) notifications.deleteNotificationChannel(id)
         }
     }
 
+    @Test fun personalizedNoticeUsesPrivateCopyAndExplicitResponseActions() {
+        val at = now - 1000
+        val value = eligibleSnapshot("personalized", at = at)
+        val item = value.getJSONArray("items").getJSONObject(0)
+        val key = item.getString("key")
+        val code = "eunora.rest.recover_energy.v1"
+        item.put("notification_copy", code)
+        runtime.replace(value)
+        assertVisible(1)
+        val notification = visible().single().notification
+        assertEquals(InterventionNoticeCopy.message(code),
+            notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+        assertEquals(listOf("Ver sugerencia", "En 10 min", "Ahora no"),
+            notification.actions.map { it.title.toString() })
+        assertEquals(3, notification.actions.map { it.actionIntent }.distinct().size)
+        assertEquals("Tienes una sugerencia opcional.",
+            notification.publicVersion.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+        val ledger = JSONObject(prefs.getString("delivered", "{}")!!)
+        val record = ledger.getJSONObject(ledger.keys().next())
+        val nonce = record.getString("response_nonce")
+        assertTrue(runtime.validResponseIntent("server#profile", key, nonce))
+        assertFalse(runtime.validResponseIntent("other#profile", key, nonce))
+        assertFalse(runtime.validResponseIntent("server#profile", key, "forged"))
+        assertFalse(runtime.validResponseIntent("server#profile", key, null))
+        assertEquals(InterventionNoticeCopy.message("generic"), InterventionNoticeCopy.message("private free text"))
+    }
+
     @Test fun interventionAndPostponedDeliverOneGenericHeadsUpEligibleNotification() {
         for (kind in listOf("intervention", "postponed")) {
             runtime.clear()
-            val at = now + 60_000
-            runtime.replace(snapshot(key = kind, kind = kind, at = at))
+            val at = now - 1000
+            runtime.replace(eligibleSnapshot(kind, kind, at = at))
             val generation = saved().getString("generation")
-            dispatch(kind, generation, at)
+            val key = saved().getJSONArray("items").getJSONObject(0).getString("key")
             assertVisible(1)
             val shown = visible().single()
             val notification = shown.notification
             if (Build.VERSION.SDK_INT >= 26) {
-                assertEquals("eunora_intervention", notification.channelId)
+                assertEquals(LocalReminders.INTERVENTION_CHANNEL, notification.channelId)
                 assertEquals(NotificationManager.IMPORTANCE_HIGH, notifications.getNotificationChannel(notification.channelId).importance)
+                assertEquals(com.example.eunora.focus.FocusOngoingService.softSound(context), notifications.getNotificationChannel(notification.channelId).sound)
             } else {
                 @Suppress("DEPRECATION")
                 assertEquals(Notification.PRIORITY_HIGH, notification.priority)
-                assertTrue(notification.defaults and Notification.DEFAULT_SOUND != 0)
+                assertEquals(com.example.eunora.focus.FocusOngoingService.softSound(context), notification.sound)
             }
             assertTrue(runtime.status()["intervention_heads_up"] as Boolean)
             assertEquals(Notification.VISIBILITY_PRIVATE, notification.visibility)
+            assertEquals(Notification.CATEGORY_REMINDER, notification.category)
+            assertEquals(if (kind == "postponed") "¿Retomamos tu sugerencia?" else "Un momento para ti",
+                notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
             assertNull(notification.fullScreenIntent)
             assertFalse(notification.extras.toString().contains("server#profile"))
-            dispatch(kind, generation, at + 1000)
+            dispatch(key, generation, at + 1000)
             assertEquals(shown.postTime, visible().single().postTime)
         }
         if (Build.VERSION.SDK_INT < 26) {

@@ -65,6 +65,9 @@ class EunoraOnboardingAccompanimentPage extends StatefulWidget {
     this.intentionOnly = false,
     this.intentionSaving = false,
     this.intentionError,
+    this.onPreviewIntention,
+    this.onDemoIntention,
+    this.previewBusy = false,
   });
 
   final EunoraAccompanimentFinished? onFinished;
@@ -78,6 +81,9 @@ class EunoraOnboardingAccompanimentPage extends StatefulWidget {
   final bool intentionOnly;
   final bool intentionSaving;
   final String? intentionError;
+  final ValueChanged<IntentionSelection>? onPreviewIntention;
+  final ValueChanged<IntentionSelection>? onDemoIntention;
+  final bool previewBusy;
 
   static const purple = Color(0xFF8A78C7);
   static const title = Color(0xFF26385A);
@@ -375,6 +381,58 @@ class _EunoraOnboardingAccompanimentPageState
                                 ],
                               ],
                               if (widget.intentionOnly &&
+                                  (widget.onPreviewIntention != null ||
+                                      widget.onDemoIntention != null)) ...[
+                                const SizedBox(height: 4),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: OutlinedButton.icon(
+                                    key: Key(
+                                      widget.onDemoIntention != null
+                                          ? 'defense-demo-notification'
+                                          : 'test-intervention-notification',
+                                    ),
+                                    onPressed:
+                                        widget.previewBusy ||
+                                            widget.intentionSaving ||
+                                            _preferences.selection == null
+                                        ? null
+                                        : () =>
+                                              (widget.onDemoIntention ??
+                                              widget.onPreviewIntention)!(
+                                                _preferences.selection!,
+                                              ),
+                                    icon: const Icon(
+                                      Icons.notifications_none_rounded,
+                                      size: 19,
+                                    ),
+                                    label: Text(
+                                      widget.previewBusy
+                                          ? 'Enviando…'
+                                          : widget.onDemoIntention != null
+                                          ? 'Demostración local'
+                                          : 'Solicitar sugerencia',
+                                    ),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: EunoraTokens.purple600,
+                                      minimumSize: const Size.fromHeight(48),
+                                      side: const BorderSide(
+                                        color: EunoraTokens.purple600,
+                                      ),
+                                      shape: const StadiumBorder(),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  widget.onDemoIntention != null
+                                      ? 'Prueba de defensa sin métricas reales ni registro en el servidor.'
+                                      : 'Solicita una sugerencia para la intención elegida.',
+                                  textAlign: TextAlign.center,
+                                  style: EunoraTypography.captionStyle,
+                                ),
+                              ],
+                              if (widget.intentionOnly &&
                                   widget.intentionError != null) ...[
                                 const SizedBox(height: 8),
                                 Text(
@@ -409,6 +467,7 @@ class _EunoraOnboardingAccompanimentPageState
                                       : widget.onConfirm
                                 : widget.intentionOnly
                                 ? widget.intentionSaving ||
+                                          widget.previewBusy ||
                                           _intentionTitle == null
                                       ? null
                                       : () => widget.onFinished?.call(

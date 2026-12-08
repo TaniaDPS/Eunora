@@ -116,6 +116,7 @@ async def iter_candidate_rows(
                 and_(
                     Intervention.usage_metric_id == UsageMetric.id,
                     Intervention.profile_id == UsageMetric.profile_id,
+                    Intervention.strategy_name != "user_requested",
                 ),
             )
             .outerjoin(

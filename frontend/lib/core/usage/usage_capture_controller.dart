@@ -15,12 +15,14 @@ class UsageCaptureController extends ChangeNotifier {
     required this.focus,
     this.platform = const AndroidUsageCapture(),
     this.uploader,
+    this.onBackgroundSync,
     DateTime Function()? now,
   }) : now = now ?? DateTime.now;
   final ApiSettings settings;
   final ApiFocusSessions focus;
   final AndroidUsageCapture platform;
   final UsageMetricUploader? uploader;
+  final Future<void> Function()? onBackgroundSync;
   final DateTime Function() now;
   UsageJson snapshot = {
     'state': 'checking',
@@ -36,6 +38,7 @@ class UsageCaptureController extends ChangeNotifier {
   String? _owner;
   String? error;
   Future<void>? _refreshing;
+  bool _backgroundRunning = false;
   int? _refreshRevision;
 
   // Debug-only, no identifiers, credentials, app names or usage events.
@@ -53,6 +56,7 @@ class UsageCaptureController extends ChangeNotifier {
     _attached = true;
     _trace("Controlador conectado; foreground=$foreground");
     platform.onConfirmationNeeded(refresh);
+    platform.onBackgroundTick(backgroundTick);
     uploader?.addListener(_uploadChanged);
     uploader?.attach();
     focus.addListener(_focusChanged);
@@ -73,6 +77,7 @@ class UsageCaptureController extends ChangeNotifier {
     if (!_attached) return;
     _attached = false;
     platform.onConfirmationNeeded(null);
+    platform.onBackgroundTick(null);
     _timer?.cancel();
     uploader?.removeListener(_uploadChanged);
     focus.removeListener(_focusChanged);
@@ -120,6 +125,30 @@ class UsageCaptureController extends ChangeNotifier {
   void lifecycle(bool visible) {
     foreground = visible;
     if (visible) refresh();
+  }
+
+  /// The native service invokes this after collecting an aggregate window.
+  /// The uploader still verifies current consent, profile and rate limits.
+  Future<void> backgroundTick() async {
+    if (!_attached || _disposed || foreground || _backgroundRunning) return;
+    _backgroundRunning = true;
+    final revision = _revision;
+    try {
+      await poll();
+      if (_attached && !_disposed && !foreground && revision == _revision) {
+        await uploader?.refresh();
+      }
+    } finally {
+      try {
+        // Delivery has its own current profile/consent checks. A concurrent
+        // capture policy renewal must not starve a pending intervention.
+        if (_attached && !_disposed && !foreground) {
+          await onBackgroundSync?.call();
+        }
+      } finally {
+        _backgroundRunning = false;
+      }
+    }
   }
 
   void _uploadChanged() {

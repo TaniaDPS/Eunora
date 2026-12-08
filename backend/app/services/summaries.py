@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.enums import FocusOutcome, InterventionStatus
+from app.domain.requested_interventions import MANUAL_STRATEGY
 from app.models import (
     FocusSession,
     Intervention,
@@ -75,6 +76,7 @@ async def build_weekly_summary(
     interventions = await db.scalar(
         select(func.count(Intervention.id)).where(
             Intervention.profile_id == profile_id,
+            Intervention.strategy_name != MANUAL_STRATEGY,
             Intervention.generated_at >= period_start,
             Intervention.generated_at < period_end,
         )
@@ -93,16 +95,30 @@ async def build_weekly_summary(
                     InterventionResponseEvent.action == InterventionStatus.INTENTIONAL_USE,
                 )
                 .label("intentional_use_responses"),
-            ).where(
+            )
+            .join(
+                Intervention,
+                (Intervention.id == InterventionResponseEvent.intervention_id)
+                & (Intervention.profile_id == InterventionResponseEvent.profile_id),
+            )
+            .where(
                 InterventionResponseEvent.profile_id == profile_id,
+                Intervention.strategy_name != MANUAL_STRATEGY,
                 InterventionResponseEvent.responded_at >= period_start,
                 InterventionResponseEvent.responded_at < period_end,
             )
         )
     ).one()
     false_positives = await db.scalar(
-        select(func.count(InterventionFeedback.id)).where(
+        select(func.count(InterventionFeedback.id))
+        .join(
+            Intervention,
+            (Intervention.id == InterventionFeedback.intervention_id)
+            & (Intervention.profile_id == InterventionFeedback.profile_id),
+        )
+        .where(
             InterventionFeedback.profile_id == profile_id,
+            Intervention.strategy_name != MANUAL_STRATEGY,
             InterventionFeedback.created_at >= period_start,
             InterventionFeedback.created_at < period_end,
             InterventionFeedback.false_positive.is_(True),

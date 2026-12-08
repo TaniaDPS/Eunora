@@ -178,6 +178,7 @@ void main() {
     expect(summary.goalsThisWeek, 1);
     expect(summary.pausesCompleted, 1);
     expect(summary.interventionsResponded, 2);
+    expect(summary.requestedInterventionsResponded, isNull);
     expect(summary.patterns, isEmpty);
     expect(summary.wellbeingStatus, 'Ánimo 4/5');
     expect(summary.usageChange, isNull);
@@ -211,6 +212,26 @@ void main() {
     expect(summary.interventionsResponded, 5);
     expect(summary.pausesCompleted, 3);
   });
+
+  test(
+    'P2 separates terminal responses and retains personal progress',
+    () async {
+      final h = AnalyticsHarness();
+      await h.api.sessions.connect();
+      final period = h.fixture['period'] as Json;
+      period['intervention_responses'] = {'accepted': 1, 'postponed': 2};
+      period['requested_intervention_responses'] = {
+        'accepted': 2,
+        'rejected': 1,
+        'postponed': 4,
+      };
+      final summary = await h.analytics.loadSummary();
+      expect(summary.interventionsResponded, 1);
+      expect(summary.requestedInterventionsResponded, 3);
+      final progress = await ApiProgressRepository(h.analytics).loadOverview();
+      expect(progress.interventionsTaken, 3);
+    },
+  );
 
   test('ANA01: patrones de tiempo requieren cuatro días y máximo único', () {
     final fixture = reportFixture();

@@ -14,6 +14,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/api_product_p06_test.dart'
     show ProductHarness, ProductServer;
 
+class _ServerSuggestionRepository extends EmptyMessagesInterventionsRepository {
+  int deliveryReads = 0;
+  @override
+  bool get usesServerInterventions => true;
+  @override
+  Future<List<EunoraIntervention>> loadDeliverableInterventions() async {
+    deliveryReads++;
+    return const [];
+  }
+}
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -23,6 +34,28 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
   }
+
+  testWidgets(
+    'the shell does not mount or poll the in-app intervention alert',
+    (tester) async {
+      setDesignViewport(tester);
+      final repository = _ServerSuggestionRepository();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EunoraShell(
+            dependencies: AppDependencies(
+              homeRepository: DemoHomeRepository(),
+              messagesInterventionsRepository: repository,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(minutes: 1));
+      expect(find.byKey(const Key('intervention-inbox-open')), findsNothing);
+      expect(repository.deliveryReads, 0);
+    },
+  );
 
   testWidgets('Inicio -> Enfoque -> Inicio con navegación inferior', (
     tester,

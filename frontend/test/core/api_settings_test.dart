@@ -38,6 +38,7 @@ class SettingsServer {
   final consentEvents = <String, Json>{};
   final stale = <String>{};
   final writes = <Json>[];
+  final requestedInterventions = <Json>[];
   List<String> areas = [];
   String version = 'consent-v1';
   String wellbeingVersion = 'wellbeing-v2';
@@ -107,6 +108,12 @@ class SettingsServer {
           throw http.ClientException('response lost');
         }
         return json(body, 201);
+      }
+      if (path.endsWith('/interventions/requested') &&
+          request.method == 'POST') {
+        final body = jsonDecode(request.body) as Json;
+        requestedInterventions.add(body);
+        return json({'id': body['client_request_id']}, 201);
       }
       if (path.endsWith('/intervention-preferences')) {
         if (request.method == 'GET' && preferencesReadStatus != null) {
@@ -216,6 +223,22 @@ void main() {
     );
     expect(server.writes, isEmpty);
   });
+
+  test(
+    'onboarding does not silently enable global phone notifications',
+    () async {
+      final server = SettingsServer();
+      await server.api.sessions.connect();
+      await server.settings.prepareOnboarding({
+        ...dataDraft(owner: 'profile', usage: false),
+        'notifications_enabled': true,
+      });
+      await server.settings.finishPreparedOnboarding(
+        (await server.settings.pendingOnboarding())!,
+      );
+      expect(server.preferences['notifications_enabled'], isFalse);
+    },
+  );
 
   test(
     'automatic onboarding loads preference version before durable write',

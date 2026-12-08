@@ -4,7 +4,7 @@ Generado desde `app.main.app.openapi()`. No editar manualmente.
 Regenerar: `python -m scripts.export_api_inventory`.
 Comprobar sin escribir: `python -m scripts.export_api_inventory --check`.
 
-Operaciones: **100**. Autenticación requerida: **92**. Públicas: **7**. Autenticación opcional: **1**.
+Operaciones: **101**. Autenticación requerida: **93**. Públicas: **7**. Autenticación opcional: **1**.
 
 Solo incluye operaciones publicadas en OpenAPI. `/metrics` es una ruta operativa
 adicional con autenticación propia, excluida del esquema; documentación y rutas
@@ -78,6 +78,7 @@ Este inventario no acredita integración Android ni porcentaje de la aplicación
 | GET | `/api/v1/intentions/{intention_id}` | Requerida | 200, 401, 404, 422 | `get_intention_api_v1_intentions__intention_id__get` |
 | PATCH | `/api/v1/intentions/{intention_id}` | Requerida | 200, 401, 404, 422 | `update_intention_api_v1_intentions__intention_id__patch` |
 | GET | `/api/v1/interventions` | Requerida | 200, 401, 422 | `list_interventions_api_v1_interventions_get` |
+| POST | `/api/v1/interventions/requested` | Requerida | 201, 401, 403, 409, 422, 429, 503 | `request_intervention_api_v1_interventions_requested_post` |
 | GET | `/api/v1/interventions/{intervention_id}` | Requerida | 200, 401, 404, 422 | `get_intervention_api_v1_interventions__intervention_id__get` |
 | GET | `/api/v1/interventions/{intervention_id}/feedback` | Requerida | 200, 401, 404, 422 | `get_feedback_api_v1_interventions__intervention_id__feedback_get` |
 | PUT | `/api/v1/interventions/{intervention_id}/feedback` | Requerida | 200, 401, 404, 422, 429, 503 | `save_feedback_api_v1_interventions__intervention_id__feedback_put` |

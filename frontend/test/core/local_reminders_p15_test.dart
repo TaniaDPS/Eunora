@@ -8,7 +8,9 @@ import 'package:eunora/core/api/local_content.dart';
 import 'package:eunora/core/reminders/android_reminders.dart';
 import 'package:eunora/core/reminders/local_reminders.dart';
 import 'package:eunora/core/reminders/reminder_plan.dart';
+import 'package:eunora/core/reminders/intervention_delivery.dart';
 import 'package:eunora/core/reminders/reminder_widgets.dart';
+import 'package:eunora/features/intentions/domain/intention_catalog.dart';
 import 'package:eunora/features/focus/data/in_memory_focus_task_completion_store.dart';
 import 'package:eunora/features/focus/pages/prepare_focus_page.dart';
 import 'package:eunora/features/goals/data/shared_goals_repository.dart';
@@ -24,6 +26,7 @@ import '../features/focus/prepare_focus_lifecycle_test.dart'
     show PendingPreparationRepository;
 
 final instant = DateTime.utc(2026, 11, 11, 12);
+const suggestionId = '86b28409-1e62-4f87-a42b-e51675891af0';
 Json preferences() => {
   'notifications_enabled': true,
   'suggestions_enabled': true,
@@ -67,13 +70,29 @@ Json day({Json? item}) => {
   'totals': {'scheduled_items': 1, 'scheduled_habits': 1},
 };
 Json intervention({String status = 'pending'}) => {
-  'id': 'intervention',
+  'id': suggestionId,
   'status': status,
   'generated_at': instant
       .subtract(const Duration(minutes: 1))
       .toIso8601String(),
   'postponed_until': instant.add(const Duration(minutes: 15)).toIso8601String(),
 };
+Json eligibleIntervention() {
+  final row = intervention();
+  final due = DateTime.parse(row['generated_at'] as String);
+  return {
+    ...row,
+    'delivery': {
+      'contract_version': 'intervention-delivery-v1',
+      'channel': 'android',
+      'occurrence_key':
+          'intervention:$suggestionId:${due.millisecondsSinceEpoch}',
+      'checked_at': instant.toIso8601String(),
+      'expires_at': instant.add(const Duration(seconds: 60)).toIso8601String(),
+    },
+  };
+}
+
 Json plan({
   Json? pref,
   Json? choice,
@@ -97,6 +116,7 @@ class RecordingReminders extends AndroidReminders {
   Future<void> Function()? beforeReplace;
   final calls = <String>[];
   final snapshots = <Json>[];
+  final previewKeys = <String>[];
   Json? current;
   String permission = 'granted';
   bool headsUp = false;
@@ -109,6 +129,13 @@ class RecordingReminders extends AndroidReminders {
       snapshots.add(arguments!);
     }
     if (method == 'clear') current = null;
+    if (method == 'testIntervention') {
+      previewKeys.add(arguments?['notification_copy'] as String);
+      return {'posted': permission == 'granted'};
+    }
+    if (method == 'deliveryClock') {
+      return {'elapsed_ms': 1000, 'wall_ms': instant.millisecondsSinceEpoch};
+    }
     if (method == 'authorized') {
       return {
         'items': current?['owner'] == arguments?['owner']
@@ -150,6 +177,13 @@ class ReminderServer {
         if (offline) throw http.ClientException('offline');
         if (path.endsWith('/usage-metrics')) return reply({}, 201);
         if (path.endsWith('/intervention-preferences')) return reply(pref);
+        if (path.endsWith('/guiding-intentions/current')) {
+          return reply({
+            'area': 'social_media',
+            'statement_kind': 'preset',
+            'statement_key': 'eunora.social_media.mindful_use.v1',
+          });
+        }
         if (path.endsWith('/privacy/consents')) {
           await beforeConsents?.call();
           return reply([consent]);
@@ -161,7 +195,28 @@ class ReminderServer {
         }
         if (path.endsWith('/interventions')) {
           await beforeInterventions?.call();
-          return reply([intervention()]);
+          // This fake server also runs during WidgetTester.pump. Validate
+          // the wire contract without entering Flutter's guarded test API
+          // from a concurrently executing network callback.
+          if (request.url.queryParameters['deliverable_only'] != 'true' ||
+              request.url.queryParameters['delivery_channel'] != 'android') {
+            throw StateError(
+              'Missing Android delivery authorization parameters',
+            );
+          }
+          return reply(consent['is_current'] == true ? [intervention()] : []);
+        }
+        if (path.endsWith('/interventions/$suggestionId')) {
+          // This fake server also runs during WidgetTester.pump. Validate
+          // the wire contract without entering Flutter's guarded test API
+          // from a concurrently executing network callback.
+          if (request.url.queryParameters['deliverable_only'] != 'true' ||
+              request.url.queryParameters['delivery_channel'] != 'android') {
+            throw StateError(
+              'Missing Android delivery authorization parameters',
+            );
+          }
+          return reply(eligibleIntervention());
         }
         if (request.method == 'PATCH' &&
             path.endsWith('/agenda/items/activity')) {
@@ -228,7 +283,7 @@ class ReminderServer {
 }
 
 void main() {
-  test('general interventions cannot be scheduled from legacy history', () {
+  test('no interventions can be scheduled from legacy history', () {
     final result = plan(
       interventions: [
         {...intervention(), 'strategy_version': 'rules-general-v1'},
@@ -240,14 +295,158 @@ void main() {
       ],
     );
     final keys = items(result).map((row) => row['key'] as String);
-    expect(keys.any((key) => key.startsWith('intervention:legacy:')), isTrue);
+    expect(keys.any((key) => key.startsWith('intervention:legacy:')), isFalse);
     expect(
-      keys.any((key) => key.startsWith('intervention:intervention:')),
+      keys.any((key) => key.startsWith('intervention:$suggestionId:')),
       isFalse,
     );
   });
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test('all 15 presets and five areas select only known notification copy', () {
+    final row = eligibleIntervention();
+    for (final area in intentionApiAreas.entries) {
+      for (final key in intentionPresetKeys[area.key]!) {
+        expect(
+          interventionNotificationCopy(row, {
+            'area': area.value,
+            'statement_kind': 'preset',
+            'statement_key': key,
+          }),
+          key,
+        );
+      }
+      expect(
+        interventionNotificationCopy(row, {
+          'area': area.value,
+          'statement_kind': 'custom_local',
+          'statement_key': 'private free text',
+        }),
+        area.value,
+      );
+    }
+    expect(interventionNotificationCopy(row, null), 'generic');
+    expect(
+      interventionNotificationCopy(
+        {...row, 'reason_code': 'recreational_daily_limit_reached'},
+        {
+          'area': 'rest',
+          'statement_kind': 'preset',
+          'statement_key': 'eunora.rest.make_space.v1',
+        },
+      ),
+      'social_media',
+    );
+    expect(
+      interventionNotificationCopy({
+        ...row,
+        'reason_code': 'rest_usage_minimum_reached',
+      }, null),
+      'rest',
+    );
+    expect(
+      interventionNotificationCopy(row, {
+        'area': 'rest',
+        'statement_kind': 'preset',
+        'statement_key': 'eunora.social_media.mindful_use.v1',
+      }),
+      'rest',
+    );
+  });
+
+  test(
+    'Android authorization uses individual occurrence and bounded lifetime',
+    () {
+      final row = eligibleIntervention();
+      Json? item(Json value) => interventionDeliveryItem(
+        value,
+        id: suggestionId,
+        startedElapsedMs: 1000,
+        startedWallMs: instant.millisecondsSinceEpoch,
+      );
+      expect(item(row)?['delivery_deadline_elapsed_ms'], 61000);
+      final requested = item({
+        ...row,
+        'strategy_name': 'user_requested',
+        'reason_code': 'user_requested:eunora.rest.recover_energy.v1',
+      });
+      expect(requested?['user_requested'], isTrue);
+      expect(requested?['notification_copy'], 'eunora.rest.recover_energy.v1');
+      expect(item(row)?.containsKey('user_requested'), isFalse);
+      expect(
+        item({
+          ...row,
+          'reason_code': 'recreational_daily_limit_reached',
+        })?['notification_reason'],
+        'recreational_limit',
+      );
+      expect(
+        item({
+          ...row,
+          'reason_code': 'rest_usage_minimum_reached',
+        })?['notification_reason'],
+        'rest_period',
+      );
+      expect(item({...row, 'delivery': null}), isNull);
+      expect(item({...row, 'status': 'accepted'}), isNull);
+      expect(item({...row, 'status': 'postponed'}), isNull);
+      final delivery = row['delivery'] as Json;
+      expect(
+        item({
+          ...row,
+          'delivery': {...delivery, 'channel': 'in_app'},
+        }),
+        isNull,
+      );
+      expect(
+        item({
+          ...row,
+          'delivery': {...delivery, 'occurrence_key': 'wrong'},
+        }),
+        isNull,
+      );
+      expect(
+        item({
+          ...row,
+          'delivery': {...delivery, 'expires_at': instant.toIso8601String()},
+        }),
+        isNull,
+      );
+      expect(
+        item({
+          ...row,
+          'delivery': {
+            ...delivery,
+            'expires_at': instant
+                .add(const Duration(seconds: 61))
+                .toIso8601String(),
+          },
+        }),
+        isNull,
+      );
+    },
+  );
+
+  test(
+    'recovery revalidates each suggestion before handing it to Android',
+    () async {
+      final h = ReminderServer();
+      addTearDown(h.controller.dispose);
+      await h.start();
+      final item = items(h.native.current!)
+          .singleWhere((row) => row['kind'] == 'intervention');
+      expect(item['intervention_id'], suggestionId);
+      expect(item['notification_copy'], 'eunora.social_media.mindful_use.v1');
+      expect(item['delivery_deadline_elapsed_ms'], 61000);
+      expect(
+        h.requests.any(
+          (r) => r.url.path.endsWith('/interventions/$suggestionId'),
+        ),
+        isTrue,
+      );
+    },
+  );
 
   test('daily reminders respect pending items and their switches', () {
     Json buildDaily({bool enabled = true, bool completed = false}) =>
@@ -312,7 +511,7 @@ void main() {
     expect(items(buildDaily(completed: true)), isEmpty);
   });
 
-  test('agenda, daily habit, focus and postponement use actual dates and stable IDs', () {
+  test('agenda, daily habit and focus keep dates without scheduling historical suggestions', () {
     final value = plan(
       interventions: [
         intervention(),
@@ -330,8 +529,6 @@ void main() {
       'agenda',
       'habit',
       'focus',
-      'intervention',
-      'postponed',
     });
     expect(
       items(value).singleWhere((i) => i['kind'] == 'agenda')['at_ms'],
@@ -396,7 +593,7 @@ void main() {
   );
 
   test(
-    'overnight silence, pause and stale consent block intervention delivery',
+    'history never authorizes suggestions, regardless of reminder preferences',
     () {
       for (final kind in ['focus', 'rest']) {
         final focus = {
@@ -415,13 +612,7 @@ void main() {
 
         expect(
           withoutSilence.map((item) => item['kind']),
-          unorderedEquals([
-            'agenda',
-            'habit',
-            kind,
-            'intervention',
-            'postponed',
-          ]),
+          unorderedEquals(['agenda', 'habit', kind]),
         );
 
         final withSilence = items(
@@ -595,6 +786,63 @@ void main() {
         authorized: {scheduled['key'] as String: scheduled['at_ms'] as int},
       );
       expect(items(expired), isEmpty);
+    },
+  );
+
+  test(
+    'background service tick finds a new suggestion without a metric POST',
+    () async {
+      final h = ReminderServer();
+      addTearDown(h.controller.dispose);
+      h.pref = {...h.pref, 'notifications_enabled': false};
+      await h.start();
+      expect(h.native.current, isNull);
+      h.controller.foreground = false;
+      h.pref = preferences();
+      await h.controller.backgroundTick();
+      expect(
+        items(h.native.current!).any((i) => i['kind'] == 'intervention'),
+        isTrue,
+      );
+      expect(
+        h.requests.any(
+          (r) =>
+              r.url.path.endsWith('/interventions/$suggestionId') &&
+              r.url.queryParameters['delivery_channel'] == 'android',
+        ),
+        isTrue,
+      );
+      final reads = h.requests.length;
+      await h.controller.backgroundTick();
+      expect(h.requests.length, reads, reason: 'Background polling is bounded');
+    },
+  );
+
+  test(
+    'a background metric upload does not cancel a delivery GET already running',
+    () async {
+      final h = ReminderServer();
+      addTearDown(h.controller.dispose);
+      h.pref = {...h.pref, 'notifications_enabled': false};
+      await h.start();
+      h.controller.foreground = false;
+      h.pref = preferences();
+      final entered = Completer<void>(), release = Completer<void>();
+      h.beforeInterventions = () async {
+        if (!entered.isCompleted) entered.complete();
+        await release.future;
+      };
+      final check = h.controller.backgroundTick();
+      await entered.future;
+      await h.api.request('POST', 'usage-metrics', body: {});
+      // The normal debounce would have invalidated the original GET.
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      release.complete();
+      await check;
+      expect(
+        items(h.native.current!).any((i) => i['kind'] == 'intervention'),
+        isTrue,
+      );
     },
   );
 

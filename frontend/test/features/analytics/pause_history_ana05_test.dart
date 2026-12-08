@@ -32,12 +32,14 @@ EunoraIntervention suggestion(
   String id,
   DateTime now, {
   EunoraInterventionStatus status = EunoraInterventionStatus.accepted,
+  String? strategyName,
 }) => EunoraIntervention(
   id: id,
   title: 'Sugerencia $id',
   status: status,
   occurredAt: now,
   respondedAt: now,
+  strategyName: strategyName,
   durationMinutes: 0,
   reason: 'Prueba',
   response: status.label,
@@ -134,6 +136,30 @@ void main() {
       expect(history.accepted(now), 0);
     },
   );
+
+  test('P2 separates voluntary suggestions without losing linked history', () {
+    final history = PauseHistory(
+      [
+        suggestion('auto', now, strategyName: 'rules'),
+        suggestion('manual', now, strategyName: 'user_requested'),
+        suggestion('demo', now, strategyName: 'defense_demo'),
+      ],
+      [pause('linked', now, link: 'manual')],
+    );
+    expect(history.suggested(now), 1);
+    expect(history.accepted(now), 1);
+    expect(history.requested(now), 1);
+    expect(history.requestedAccepted(now), 1);
+    expect(history.completed(now), 1);
+    expect(
+      history.filtered(2).map((entry) => entry.origin),
+      unorderedEquals([
+        'Sugerencia automática',
+        'Sugerencia voluntaria',
+        'Demostración',
+      ]),
+    );
+  });
 
   test('ANA05 uses finish and response dates for weekly counts', () {
     final older = DateTime(2026, 12, 6, 23);

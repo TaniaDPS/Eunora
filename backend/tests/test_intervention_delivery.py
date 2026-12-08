@@ -86,6 +86,31 @@ async def test_android_preference_is_additional_to_internal_eligibility(h):
     assert (await eligible(h, alert, delivery_channel="push")).status_code == 422
 
 
+async def test_in_app_response_with_notifications_disabled(h):
+    h.pref.notifications_enabled = False
+    alert = (await submit(h, seconds=300))["intervention"]
+    assert (await eligible(h, alert, delivery_channel="android")).status_code == 404
+    available = await h.client.get(
+        PATH,
+        headers=h.owner.headers,
+        params={"deliverable_only": True, "delivery_channel": "in_app"},
+    )
+    assert available.status_code == 200
+    assert [row["id"] for row in available.json()] == [alert["id"]]
+    assert (await eligible(h, alert, delivery_channel="in_app")).status_code == 200
+    response = await h.client.post(
+        f"{PATH}/{alert['id']}/responses",
+        headers=h.owner.headers,
+        json={"client_response_id": str(uuid4()), "action": "accepted"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "accepted"
+    assert (await eligible(h, alert, delivery_channel="in_app")).status_code == 404
+    history = await h.client.get(f"{PATH}/{alert['id']}", headers=h.owner.headers)
+    assert history.json()["status"] == "accepted"
+    assert h.pref.notifications_enabled is False
+
+
 @pytest.mark.parametrize(
     "restriction",
     ["flag", "revoke", "downgrade", "regrant", "config", "style", "pause", "quiet", "stale"],

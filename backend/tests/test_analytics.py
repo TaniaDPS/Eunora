@@ -1,12 +1,28 @@
 from datetime import UTC, date, datetime, timedelta
+from unittest.mock import AsyncMock
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
+from sqlalchemy import create_engine, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session
 
-from app.models import AnonymousProfile, FocusSession, UsageMetric
+from app.db.base import Base
+from app.domain.enums import DetectionContextType, FeedbackRating, InterventionStatus
+from app.domain.requested_interventions import MANUAL_STRATEGY
+from app.models import (
+    AnonymousProfile,
+    FocusSession,
+    Intervention,
+    InterventionFeedback,
+    InterventionResponseEvent,
+    UsageMetric,
+)
 from app.models.exercise_executions import ExerciseExecution
+from app.services import analytics
 from app.services.analytics import Sources, bucket, render, union_seconds, usage_windows
+from app.services.summaries import build_weekly_summary
 
 
 def empty():
@@ -172,3 +188,123 @@ def test_ana02_controlled_usage_categories_and_replay():
     assert result.usage_by_category == {"social": 120, "video": 60, "study": 90}
     assert result.usage_windows == 1
     assert bucket(data, end, end + timedelta(minutes=5), "empty").usage_seconds is None
+
+
+async def test_intervention_origins_keep_history_and_separate_detector_indicators(monkeypatch):
+    """Execute real aggregate queries in disposable SQLite, with no external database."""
+    start = datetime(2026, 12, 6, tzinfo=UTC)
+    end = start + timedelta(days=1)
+    instant = start + timedelta(hours=12)
+    monkeypatch.setattr(analytics, "utc_now", lambda: end)
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    try:
+        with Session(engine, expire_on_commit=False) as store:
+            profile = AnonymousProfile(created_at=start - timedelta(days=20))
+            other = AnonymousProfile(created_at=start - timedelta(days=20))
+            store.add_all([profile, other])
+            store.flush()
+
+            def seed(owner, strategy, generated, action, *, feedback=False):
+                metric = UsageMetric(
+                    profile_id=owner.id,
+                    client_metric_id=uuid4(),
+                    context_type=DetectionContextType.NONE,
+                    observed_category="social",
+                    category_taxonomy_version="categories-provisional-v1",
+                    window_start=generated - timedelta(minutes=1),
+                    window_end=generated,
+                    window_duration_seconds=60,
+                    observed_duration_seconds=30,
+                    payload_fingerprint=uuid4().hex * 2,
+                    strategy_name="rules",
+                    strategy_version="rules-v1.1",
+                    divergence_detected=False,
+                    detection_score=0,
+                    detection_reason="test",
+                )
+                store.add(metric)
+                store.flush()
+                item = Intervention(
+                    profile_id=owner.id,
+                    usage_metric_id=metric.id,
+                    strategy_name=strategy,
+                    strategy_version="test-v1",
+                    score=0,
+                    reason_code="test",
+                    message="Test suggestion",
+                    explanation="Test explanation",
+                    status=action,
+                    generated_at=generated,
+                    responded_at=instant,
+                )
+                store.add(item)
+                store.flush()
+                store.add(
+                    InterventionResponseEvent(
+                        profile_id=owner.id,
+                        client_response_id=uuid4(),
+                        intervention_id=item.id,
+                        action=action,
+                        responded_at=instant,
+                    )
+                )
+                if feedback:
+                    store.add(
+                        InterventionFeedback(
+                            profile_id=owner.id,
+                            intervention_id=item.id,
+                            rating=FeedbackRating.INCORRECT,
+                            false_positive=True,
+                            created_at=instant,
+                        )
+                    )
+                return item
+
+            automatic = seed(profile, "rules", instant, InterventionStatus.ACCEPTED, feedback=True)
+            manual = seed(
+                profile, MANUAL_STRATEGY, instant, InterventionStatus.ACCEPTED, feedback=True
+            )
+            # Generated before both the selected and comparison intervals, but answered now.
+            old_manual = seed(
+                profile,
+                MANUAL_STRATEGY,
+                start - timedelta(days=10),
+                InterventionStatus.INTENTIONAL_USE,
+            )
+            seed(
+                profile,
+                "rules",
+                start - timedelta(days=10),
+                InterventionStatus.INTENTIONAL_USE,
+            )
+            seed(other, MANUAL_STRATEGY, instant, InterventionStatus.ACCEPTED, feedback=True)
+            seed(other, "rules", instant, InterventionStatus.ACCEPTED, feedback=True)
+            store.commit()
+            db = AsyncMock(spec=AsyncSession)
+            for method in ("execute", "scalar", "scalars"):
+                getattr(db, method).side_effect = getattr(store, method)
+            report = await analytics.report(db, profile, start.date(), start.date(), "UTC")
+            for result in (report.period, report.daily[0], report.hourly[12]):
+                assert result.interventions_generated == 1
+                assert result.interventions_requested == 1
+                assert result.intervention_responses == {"accepted": 1, "intentional_use": 1}
+                assert result.requested_intervention_responses == {
+                    "accepted": 1,
+                    "intentional_use": 1,
+                }
+            assert report.comparison.interventions_requested == 0
+            assert report.comparison.requested_intervention_responses == {}
+            weekly = await build_weekly_summary(db, profile.id, period_end=end)
+            assert weekly.interventions_generated == 1
+            assert weekly.interventions_accepted == 1
+            assert weekly.intentional_use_responses == 1
+            assert weekly.feedback_false_positives == 1
+            ids = set(
+                store.scalars(select(Intervention.id).where(Intervention.profile_id == profile.id))
+            )
+            assert {automatic.id, manual.id, old_manual.id}.issubset(ids)
+            assert len(list(store.scalars(select(InterventionResponseEvent)))) == 6
+            assert len(list(store.scalars(select(InterventionFeedback)))) == 4
+    finally:
+        engine.dispose()

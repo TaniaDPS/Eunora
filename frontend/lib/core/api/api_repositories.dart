@@ -894,6 +894,10 @@ class ApiMessagesRepository extends MessagesInterventionsRepository {
       interventions.list(deliverable: true);
 
   @override
+  Future<EunoraIntervention?> loadDeliverableIntervention(String id) =>
+      interventions.deliverableDetail(id);
+
+  @override
   Future<EunoraIntervention> loadIntervention(String id) =>
       interventions.detail(id);
 

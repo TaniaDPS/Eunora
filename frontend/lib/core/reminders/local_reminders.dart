@@ -10,6 +10,7 @@ import '../api/api_settings.dart';
 import '../api/local_content.dart';
 import 'android_reminders.dart';
 import 'reminder_plan.dart';
+import 'intervention_delivery.dart';
 import 'focus_system_notice.dart';
 
 /// Reconciles this device's bounded schedule with the current API/profile.
@@ -35,6 +36,9 @@ class LocalReminders extends ChangeNotifier {
   int _revision = 0;
   int _inFlightMutations = 0;
   Timer? _timer, _debounce;
+  int _activeRefreshes = 0;
+  bool _queuedBackgroundRefresh = false;
+  DateTime? _lastBackgroundCheck;
   Future<void> _nativeTail = Future.value();
 
   void attach() {
@@ -47,7 +51,11 @@ class LocalReminders extends ChangeNotifier {
     api.sessions.addListener(_sessionChanged);
     focus.addListener(_focusChanged);
     _timer = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (foreground) changed();
+      if (foreground) {
+        changed();
+      } else {
+        unawaited(backgroundTick());
+      }
     });
     changed();
   }
@@ -57,6 +65,8 @@ class LocalReminders extends ChangeNotifier {
     _revision++;
     _timer?.cancel();
     _debounce?.cancel();
+    _queuedBackgroundRefresh = false;
+    _lastBackgroundCheck = null;
     api.beforeReminderWrite = null;
     api.afterReminderWrite = null;
     api.sessions.beforeRevoke = null;
@@ -81,6 +91,8 @@ class LocalReminders extends ChangeNotifier {
   Future<void> invalidate() async {
     _revision++;
     _debounce?.cancel();
+    _queuedBackgroundRefresh = false;
+    _lastBackgroundCheck = null;
     await _native(platform.clear);
   }
 
@@ -121,13 +133,45 @@ class LocalReminders extends ChangeNotifier {
 
   void changed() {
     if (!_attached) return;
+    if (_activeRefreshes > 0) {
+      // Metric POSTs can arrive while the previous delivery GET is running.
+      // Finish that fresh check rather than repeatedly invalidating it.
+      _queuedBackgroundRefresh = true;
+      return;
+    }
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 150), refresh);
   }
 
   void lifecycle(bool visible) {
     foreground = visible;
-    if (visible) changed();
+    if (visible) {
+      _lastBackgroundCheck = null;
+      changed();
+    } else {
+      unawaited(backgroundTick());
+    }
+  }
+
+  /// Also called by the Android usage service. Do not depend on the inbox
+  /// widget, and avoid overlapping or excessive network reconciliation.
+  Future<void> backgroundTick() async {
+    if (!_attached ||
+        foreground ||
+        _activeRefreshes > 0 ||
+        _inFlightMutations > 0 ||
+        (_debounce?.isActive ?? false)) {
+      return;
+    }
+    final current = now();
+    final previous = _lastBackgroundCheck;
+    if (previous != null &&
+        current.difference(previous) >= Duration.zero &&
+        current.difference(previous) < const Duration(minutes: 1)) {
+      return;
+    }
+    _lastBackgroundCheck = current;
+    await refresh();
   }
 
   Future<void> requestPermission() async {
@@ -170,6 +214,20 @@ class LocalReminders extends ChangeNotifier {
 
   Future<void> refresh() async {
     if (!_attached) return;
+    _activeRefreshes++;
+    try {
+      await _refresh();
+    } finally {
+      _activeRefreshes--;
+      if (_activeRefreshes == 0 && _queuedBackgroundRefresh) {
+        _queuedBackgroundRefresh = false;
+        if (_inFlightMutations == 0) changed();
+      }
+    }
+  }
+
+  Future<void> _refresh() async {
+    if (!_attached || _inFlightMutations > 0) return;
     _debounce?.cancel();
     final revision = ++_revision;
     try {
@@ -225,6 +283,7 @@ class LocalReminders extends ChangeNotifier {
       ) as List).cast<Json>();
       final days = <Json>[];
       final interventions = <Json>[];
+      final deliveryItems = <Json>[];
       final goals = <Json>[];
       final daily = (configured['daily_reminder_draft'] as Map?)
           ?.cast<String, dynamic>();
@@ -272,7 +331,7 @@ class LocalReminders extends ChangeNotifier {
         for (var offset = 0; ; offset += 100) {
           final page = (await api.request(
             'GET',
-            'interventions?limit=100&offset=$offset',
+            'interventions?deliverable_only=true&delivery_channel=android&limit=100&offset=$offset',
             expectedProfileId: profile,
           ) as List).cast<Json>();
           interventions.addAll(page);
@@ -288,6 +347,83 @@ class LocalReminders extends ChangeNotifier {
           api.sessions.canStartNew) {
         return;
       }
+      // Recover candidates by ID, then individually revalidate. A metric POST
+      // already triggers changed() through ApiClient.afterReminderWrite.
+      if (kDebugMode) {
+        debugPrint(
+          '[EunoraInterventions] permiso=${access['permission']} '
+          'avisos=${preferences['notifications_enabled']} '
+          'sugerencias=${preferences['suggestions_enabled']} '
+          'local=${configured['interventions']} candidatos=${interventions.length} '
+          'foreground=$foreground',
+        );
+      }
+      final seen = <String>{};
+      final processing = consents
+          .where((row) => row['consent_type'] == 'usage_metrics_processing')
+          .firstOrNull;
+      if (processing?['is_active'] == true &&
+          processing?['is_current'] == true &&
+          preferences['suggestions_enabled'] == true &&
+          preferences['intention_deviation_enabled'] == true &&
+          preferences['support_style'] != 'disabled' &&
+          (preferences['max_per_24_hours'] as int) > 0 &&
+          access['permission'] == 'granted' &&
+          preferences['notifications_enabled'] == true &&
+          (configured['interventions'] == true ||
+              configured['postponed'] == true)) {
+        // Read the current guiding intention before the short-lived delivery GET.
+        // A missing/failed read only affects copy, never delivery authorization.
+        Json? guiding;
+        if (interventions.isNotEmpty) {
+          try {
+            guiding = await api.request(
+              'GET',
+              'guiding-intentions/current',
+              expectedProfileId: profile,
+            ) as Json;
+          } catch (_) {
+            // The reason-specific, non-personal fallback remains available.
+          }
+        }
+        for (final candidate in interventions) {
+          if (revision != _revision || _inFlightMutations > 0) return;
+          final id = candidate['id'];
+          if (id is! String || !isServerId(id) || !seen.add(id)) continue;
+          final clock = await platform.invoke('deliveryClock');
+          final started = clock['elapsed_ms'];
+          final wall = clock['wall_ms'];
+          if (started is! int || wall is! int) continue;
+          try {
+            final row = await api.request(
+              'GET',
+              'interventions/$id?deliverable_only=true&delivery_channel=android',
+              expectedProfileId: profile,
+            ) as Json;
+            final item = interventionDeliveryItem(
+              row,
+              id: id,
+              startedElapsedMs: started,
+              startedWallMs: wall,
+              guidingIntention: guiding,
+            );
+            if (item == null && kDebugMode) {
+              debugPrint(
+                '[EunoraInterventions] Autorización Android no válida',
+              );
+            }
+            if (item != null &&
+                configured[item['kind'] == 'postponed'
+                        ? 'postponed'
+                        : 'interventions'] ==
+                    true) {
+              deliveryItems.add(item);
+            }
+          } on ApiException catch (failure) {
+            if (failure.status != 404) rethrow;
+          }
+        }
+      }
       var authorized = <String, int>{};
       await _native(() async {
         if (revision != _revision || _inFlightMutations > 0) return;
@@ -301,7 +437,7 @@ class LocalReminders extends ChangeNotifier {
         choices: configured,
         days: days,
         goals: goals,
-        interventions: interventions,
+        interventions: const [],
         consents: consents,
         focus: focus.nativeNoticeActive ? null : focus.reminder,
         authorized: authorized,
@@ -310,7 +446,21 @@ class LocalReminders extends ChangeNotifier {
         if (revision != _revision || _inFlightMutations > 0) return;
         if (preferences['notifications_enabled'] == true &&
             access['permission'] == 'granted') {
+          if (await api.sessions.localProfileId() != profile ||
+              api.sessions.canStartNew ||
+              revision != _revision ||
+              _inFlightMutations > 0) {
+            return;
+          }
+          final items = (snapshot['items'] as List).cast<Json>();
+          snapshot['items'] = [...deliveryItems, ...items].take(180).toList();
           await platform.replace(snapshot);
+          if (kDebugMode && deliveryItems.isNotEmpty) {
+            debugPrint(
+              '[EunoraInterventions] Entrega Android solicitada '
+              '(${deliveryItems.length}); foreground=$foreground',
+            );
+          }
         } else {
           await platform.clear();
         }
@@ -320,7 +470,13 @@ class LocalReminders extends ChangeNotifier {
       status = access;
       error = null;
       notifyListeners();
-    } catch (_) {
+    } catch (failure) {
+      if (kDebugMode) {
+        final label = failure is ApiException
+            ? 'HTTP ${failure.status}'
+            : failure.runtimeType.toString();
+        debugPrint('[EunoraInterventions] Error de entrega: $label');
+      }
       if (revision != _revision) return;
       await _native(platform.clear);
       if (revision != _revision) return;
