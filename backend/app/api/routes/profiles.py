@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Header, Response
 
-from app.api.dependencies import CurrentProfile, DatabaseSession
+from app.api.dependencies import CurrentAnonymousSession, CurrentProfile, DatabaseSession
 from app.api.responses import error_responses
 from app.core.errors import AppError
 from app.models.accounts import Account
@@ -91,8 +91,8 @@ async def delete_profile(
 
 @router.get("/export", response_model=ProfileExport, responses=error_responses(401, 404, 413))
 async def personal_export(
-    profile: CurrentProfile, db: DatabaseSession, response: Response
+    session: CurrentAnonymousSession, db: DatabaseSession, response: Response
 ) -> ProfileExport:
     response.headers["Cache-Control"] = "no-store"
     response.headers["Content-Disposition"] = 'attachment; filename="eunora-profile.json"'
-    return await export_profile(db, profile.id)
+    return await export_profile(db, session.profile_id, session.id)

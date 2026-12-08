@@ -17,11 +17,11 @@ Este inventario no acredita integración Android ni porcentaje de la aplicación
 | GET | `/api/v1/agenda/conflicts` | Requerida | 200, 401, 404, 409, 422, 429, 503 | `conflicts_api_v1_agenda_conflicts_get` |
 | GET | `/api/v1/agenda/day` | Requerida | 200, 401, 422 | `day_api_v1_agenda_day_get` |
 | GET | `/api/v1/agenda/items` | Requerida | 200, 401, 422 | `list_items_api_v1_agenda_items_get` |
-| POST | `/api/v1/agenda/items` | Requerida | 200, 201, 401, 404, 409, 422, 429, 503 | `create_api_v1_agenda_items_post` |
+| POST | `/api/v1/agenda/items` | Requerida | 200, 201, 401, 403, 404, 409, 422, 429, 503 | `create_api_v1_agenda_items_post` |
 | GET | `/api/v1/agenda/items/{agenda_item_id}` | Requerida | 200, 401, 404, 422 | `detail_api_v1_agenda_items__agenda_item_id__get` |
-| PATCH | `/api/v1/agenda/items/{agenda_item_id}` | Requerida | 200, 401, 404, 409, 422, 429, 503 | `patch_api_v1_agenda_items__agenda_item_id__patch` |
+| PATCH | `/api/v1/agenda/items/{agenda_item_id}` | Requerida | 200, 401, 403, 404, 409, 422, 429, 503 | `patch_api_v1_agenda_items__agenda_item_id__patch` |
 | DELETE | `/api/v1/agenda/items/{agenda_item_id}` | Requerida | 204, 401, 404, 409, 422, 429, 503 | `archive_api_v1_agenda_items__agenda_item_id__delete` |
-| POST | `/api/v1/agenda/items/{agenda_item_id}/replace` | Requerida | 200, 201, 401, 404, 409, 422, 429, 503 | `replace_api_v1_agenda_items__agenda_item_id__replace_post` |
+| POST | `/api/v1/agenda/items/{agenda_item_id}/replace` | Requerida | 200, 201, 401, 403, 404, 409, 422, 429, 503 | `replace_api_v1_agenda_items__agenda_item_id__replace_post` |
 | GET | `/api/v1/agenda/range` | Requerida | 200, 401, 422 | `calendar_range_api_v1_agenda_range_get` |
 | POST | `/api/v1/agenda/replanning/apply` | Requerida | 200, 201, 401, 404, 409, 422, 429, 503 | `apply_api_v1_agenda_replanning_apply_post` |
 | POST | `/api/v1/agenda/replanning/preview` | Requerida | 200, 401, 404, 409, 422, 429, 503 | `preview_api_v1_agenda_replanning_preview_post` |
@@ -56,9 +56,9 @@ Este inventario no acredita integración Android ni porcentaje de la aplicación
 | PATCH | `/api/v1/goals/{goal_id}` | Requerida | 200, 401, 403, 404, 409, 422, 429, 503 | `patch_goal_api_v1_goals__goal_id__patch` |
 | DELETE | `/api/v1/goals/{goal_id}` | Requerida | 204, 401, 404, 409, 422, 429, 503 | `archive_api_v1_goals__goal_id__delete` |
 | GET | `/api/v1/goals/{goal_id}/tasks` | Requerida | 200, 401, 404, 422 | `list_tasks_api_v1_goals__goal_id__tasks_get` |
-| POST | `/api/v1/goals/{goal_id}/tasks` | Requerida | 200, 201, 401, 404, 409, 422, 429, 503 | `create_task_api_v1_goals__goal_id__tasks_post` |
+| POST | `/api/v1/goals/{goal_id}/tasks` | Requerida | 200, 201, 401, 403, 404, 409, 422, 429, 503 | `create_task_api_v1_goals__goal_id__tasks_post` |
 | GET | `/api/v1/goals/{goal_id}/tasks/{task_id}` | Requerida | 200, 401, 404, 422 | `get_task_api_v1_goals__goal_id__tasks__task_id__get` |
-| PATCH | `/api/v1/goals/{goal_id}/tasks/{task_id}` | Requerida | 200, 401, 404, 409, 422, 429, 503 | `patch_task_api_v1_goals__goal_id__tasks__task_id__patch` |
+| PATCH | `/api/v1/goals/{goal_id}/tasks/{task_id}` | Requerida | 200, 401, 403, 404, 409, 422, 429, 503 | `patch_task_api_v1_goals__goal_id__tasks__task_id__patch` |
 | DELETE | `/api/v1/goals/{goal_id}/tasks/{task_id}` | Requerida | 204, 401, 404, 409, 422, 429, 503 | `archive_task_api_v1_goals__goal_id__tasks__task_id__delete` |
 | GET | `/api/v1/guiding-intentions` | Requerida | 200, 401, 422 | `list_history_api_v1_guiding_intentions_get` |
 | POST | `/api/v1/guiding-intentions` | Requerida | 200, 201, 401, 404, 409, 422, 429, 503 | `activate_api_v1_guiding_intentions_post` |

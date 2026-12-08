@@ -24,7 +24,7 @@ from tests.test_guiding_intentions import payload
 pytestmark = pytest.mark.integration
 PATH = "/api/v1/guiding-intentions"
 OLD_HEAD = "20261025_0007"
-HEAD = "20261207_0030"
+HEAD = "20261207_0031"
 
 
 async def test_http_history_replay_preferences_owner_and_profile_deletion(client, session_factory):

@@ -24,7 +24,7 @@ from tests.test_habits import habit_payload
 pytestmark = pytest.mark.integration
 PATH = "/api/v1/goals"
 OLD_HEAD = "20261029_0009"
-HEAD = "20261207_0030"
+HEAD = "20261207_0031"
 
 
 async def new_goal(client, token, **changes):
@@ -286,6 +286,7 @@ def previous_snapshot(engine, tables):
                 c
                 for c in table.c
                 if not (name == "habits" and c.name == "goal_id")
+                and not (name == "habits" and c.name in {"category", "cleared_content_mask"})
                 and not (name == "usage_metrics" and c.name == "coverage_complete")
                 and not (name == "consent_events" and c.name == "client_event_id")
                 and not (name == "personal_messages" and c.name == "client_message_id")
@@ -337,7 +338,7 @@ def test_upgrade_0009_preserves_all_prior_data_habit_fingerprint_and_downgrade(m
     body = habit_payload()
     canonical = json.dumps(
         HabitCreate.model_validate(body).model_dump(
-            mode="json", exclude={"client_habit_id", "goal_id", "title"}
+            mode="json", exclude={"client_habit_id", "goal_id", "title", "category"}
         ),
         sort_keys=True,
         separators=(",", ":"),

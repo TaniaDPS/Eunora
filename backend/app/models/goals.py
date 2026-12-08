@@ -1,17 +1,19 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
     CheckConstraint,
+    Date,
     DateTime,
     Enum,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
     Integer,
+    SmallInteger,
     String,
     UniqueConstraint,
     Uuid,
@@ -20,6 +22,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin
 from app.domain.habits import HabitLabelKind
+from app.domain.synced_content import TimeframeMode, TimeframeValue, cleared_content_fields
 
 if TYPE_CHECKING:
     from app.models.entities import AnonymousProfile
@@ -35,6 +38,13 @@ class Goal(TimestampMixin, Base):
             "AND length(label_key) BETWEEN 1 AND 64) OR "
             "(label_kind = 'custom_local' AND label_key IS NULL)",
             name="ck_goal_label",
+        ),
+        CheckConstraint(
+            "(timeframe_mode IS NULL AND timeframe_date IS NULL) OR "
+            "(timeframe_mode IS NOT NULL AND ((timeframe_mode = 'date' AND "
+            "timeframe_date IS NOT NULL) OR (timeframe_mode IN "
+            "('thisWeek', 'thisMonth', 'noDate', 'continuous') AND timeframe_date IS NULL)))",
+            name="ck_goal_timeframe",
         ),
         Index(
             "ix_goals_profile_state_created",
@@ -64,6 +74,10 @@ class Goal(TimestampMixin, Base):
     )
     label_key: Mapped[str | None] = mapped_column(String(64))
     title: Mapped[str | None] = mapped_column(String(200))
+    category: Mapped[str | None] = mapped_column(String(16))
+    timeframe_mode: Mapped[TimeframeMode | None] = mapped_column(String(16))
+    timeframe_date: Mapped[date | None] = mapped_column(Date)
+    cleared_content_mask: Mapped[int | None] = mapped_column(SmallInteger)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -71,6 +85,21 @@ class Goal(TimestampMixin, Base):
     tasks: Mapped[list[GoalTask]] = relationship(
         back_populates="goal", cascade="all, delete-orphan", passive_deletes=True
     )
+
+    @property
+    def timeframe(self) -> TimeframeValue | None:
+        if self.timeframe_mode is None:
+            return None
+        return {"mode": self.timeframe_mode, "date": self.timeframe_date}
+
+    @timeframe.setter
+    def timeframe(self, value: TimeframeValue | None) -> None:
+        self.timeframe_mode = value["mode"] if value is not None else None
+        self.timeframe_date = value.get("date") if value is not None else None
+
+    @property
+    def cleared_content_fields(self) -> list[str]:
+        return cleared_content_fields(self.cleared_content_mask)
 
 
 class GoalTask(TimestampMixin, Base):
@@ -121,6 +150,7 @@ class GoalTask(TimestampMixin, Base):
         nullable=False,
     )
     label_key: Mapped[str | None] = mapped_column(String(64))
+    title: Mapped[str | None] = mapped_column(String(200))
     position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

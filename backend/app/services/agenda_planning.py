@@ -3,6 +3,7 @@ import hmac
 import json
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
+from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -36,6 +37,27 @@ MAX_HABITS = 100
 MAX_CONFLICTS = 1000
 PREVIEW_LIFETIME = timedelta(minutes=15)
 
+# Keep the pre-BE-15 signature shape, including the nested task, as the API evolves.
+ITEM_SNAPSHOT_FIELDS: dict[str, Any] = dict.fromkeys(
+    (
+        "source_kind goal_task_id label_kind label_key scheduled_date start_time end_time "
+        "time_zone position id client_agenda_item_id completed_at archived_at created_at updated_at"
+    ).split(),
+    True,
+)
+ITEM_SNAPSHOT_FIELDS["task"] = set(
+    (
+        "label_kind label_key position id client_task_id goal_id "
+        "completed_at archived_at created_at updated_at"
+    ).split()
+)
+HABIT_SNAPSHOT_FIELDS = set(
+    (
+        "label_kind label_key goal_id frequency_type days_of_week times_per_week scheduled_time "
+        "time_zone is_active id client_habit_id archived_at created_at updated_at"
+    ).split()
+)
+
 
 @dataclass
 class PlanningContext:
@@ -45,10 +67,12 @@ class PlanningContext:
 
     def snapshot(self) -> dict[str, object]:
         return {
-            "items": [item_read(item).model_dump() for item in self.items],
-            # Preserve the signature format and keep private titles out of planning state.
+            "items": [
+                item_read(item).model_dump(include=ITEM_SNAPSHOT_FIELDS) for item in self.items
+            ],
             "habits": [
-                HabitRead.model_validate(h).model_dump(exclude={"title"}) for h in self.habits
+                HabitRead.model_validate(h).model_dump(include=HABIT_SNAPSHOT_FIELDS)
+                for h in self.habits
             ],
             "completed_habits": self.completed_habits,
         }

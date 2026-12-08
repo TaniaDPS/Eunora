@@ -33,6 +33,11 @@ USAGE_ERROR = {
 }
 
 
+def is_profile_lock(statement, dialect):
+    sql = str(statement.compile(dialect=dialect))
+    return "FROM anonymous_profiles" in sql and sql.endswith("FOR UPDATE")
+
+
 @pytest.fixture(autouse=True)
 def frozen_consent_clock(monkeypatch):
     clock = Mock(wraps=datetime)
@@ -378,13 +383,11 @@ async def test_concurrent_requests_wait_for_profile_lock_and_preserve_history(
             add = session.add
 
             async def coordinated_scalar(statement, *args, **kwargs):
-                is_profile_lock = str(statement.compile(dialect=session.bind.dialect)).endswith(
-                    "FOR UPDATE"
-                )
-                if is_profile_lock and request_role == "second":
+                locks_profile = is_profile_lock(statement, session.bind.dialect)
+                if locks_profile and request_role == "second":
                     second_attempting.set()
                 result = await scalar(statement, *args, **kwargs)
-                if is_profile_lock:
+                if locks_profile:
                     assert result == profile_id
                     if request_role == "first":
                         first_locked.set()
@@ -519,13 +522,11 @@ async def test_metric_that_locks_first_commits_before_concurrent_revocation(
             commit = session.commit
 
             async def coordinated_scalar(statement, *args, **kwargs):
-                is_profile_lock = str(statement.compile(dialect=session.bind.dialect)).endswith(
-                    "FOR UPDATE"
-                )
-                if is_profile_lock and request_role == "revocation":
+                locks_profile = is_profile_lock(statement, session.bind.dialect)
+                if locks_profile and request_role == "revocation":
                     revocation_attempting.set()
                 result = await scalar(statement, *args, **kwargs)
-                if is_profile_lock:
+                if locks_profile:
                     assert result == profile_id
                     if request_role == "metric":
                         metric_locked.set()
@@ -643,13 +644,11 @@ async def test_revocation_that_locks_first_blocks_concurrent_metric(
             commit = session.commit
 
             async def coordinated_scalar(statement, *args, **kwargs):
-                is_profile_lock = str(statement.compile(dialect=session.bind.dialect)).endswith(
-                    "FOR UPDATE"
-                )
-                if is_profile_lock and request_role == "metric":
+                locks_profile = is_profile_lock(statement, session.bind.dialect)
+                if locks_profile and request_role == "metric":
                     metric_attempting.set()
                 result = await scalar(statement, *args, **kwargs)
-                if is_profile_lock:
+                if locks_profile:
                     assert result == profile_id
                     if request_role == "revocation":
                         revocation_locked.set()

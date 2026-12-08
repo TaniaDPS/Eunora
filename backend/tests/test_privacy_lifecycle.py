@@ -39,6 +39,7 @@ async def test_withdrawal_abstains_from_random_forest_until_private_review(
     h.strategy.version = "synthetic-test"
     h.db.scalar.side_effect = [
         h.profile.id,
+        h.session.id,
         h.consent,
         None,
         h.intention,

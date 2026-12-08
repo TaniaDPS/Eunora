@@ -1,5 +1,10 @@
 # ADR-0008: agenda local, proyecciones y privacidad
 
+[BE-15](../be15-synced-content.md) amplía este contrato para cuentas
+registradas con elección informada. El contenido de una tarea o hábito
+se lee desde su fuente. Una actividad personal puede guardar su título,
+categoría, objetivo y estimación cuando no existe intervalo.
+
 Fecha: 2026-11-02. Estado: aceptado para BE-S25.
 
 ## Contexto

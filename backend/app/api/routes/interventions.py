@@ -26,9 +26,10 @@ from app.services.intervention_delivery import (
     DeliveryChannel,
     delivery_reads,
     delivery_statement,
-    lock_delivery_context,
 )
 from app.services.interventions import record_intervention_response
+from app.services.ownership import lock_owner
+from app.services.sessions import lock_active_session
 
 router = APIRouter(prefix="/interventions")
 
@@ -82,7 +83,7 @@ async def list_interventions(
     statement = select(Intervention).where(Intervention.profile_id == profile.id)
     preference = None
     if deliverable_only:
-        await lock_delivery_context(db, profile.id, session.id)
+        await lock_active_session(db, profile.id, session.id)
     now = datetime.now(UTC)
     if deliverable_only:
         statement, preference = await delivery_statement(db, profile.id, now, delivery_channel)
@@ -122,7 +123,7 @@ async def get_intervention(
         return InterventionRead.model_validate(
             await _owned_intervention(db, profile.id, intervention_id)
         )
-    await lock_delivery_context(db, profile.id, session.id)
+    await lock_active_session(db, profile.id, session.id)
     now = datetime.now(UTC)
     statement, preference = await delivery_statement(db, profile.id, now, delivery_channel)
     intervention = await db.scalar(statement.where(Intervention.id == intervention_id))
@@ -158,12 +159,13 @@ async def get_feedback(
 async def respond_to_intervention(
     intervention_id: UUID,
     payload: InterventionResponse,
-    profile: CurrentProfile,
+    session: CurrentAnonymousSession,
     db: DatabaseSession,
-) -> Intervention:
+) -> InterventionRead:
     return await record_intervention_response(
         db=db,
-        profile_id=profile.id,
+        profile_id=session.profile_id,
+        session_id=session.id,
         intervention_id=intervention_id,
         payload=payload,
     )
@@ -210,7 +212,12 @@ async def save_feedback(
     payload: FeedbackCreate,
     profile: CurrentProfile,
     db: DatabaseSession,
-) -> InterventionFeedback:
+) -> FeedbackRead:
+    # The feedback insert references the owner through a foreign key.
+    try:
+        await lock_owner(db, profile.id)
+    except NotFoundError:
+        raise NotFoundError("Intervention") from None
     await _owned_intervention(
         db,
         profile.id,
@@ -228,9 +235,10 @@ async def save_feedback(
             profile_id=profile.id, intervention_id=intervention_id, **payload.model_dump()
         )
         db.add(feedback)
+        await db.flush()
     else:
         feedback.rating = payload.rating
         feedback.false_positive = payload.false_positive
+    response = FeedbackRead.model_validate(feedback)
     await db.commit()
-    await db.refresh(feedback)
-    return feedback
+    return response

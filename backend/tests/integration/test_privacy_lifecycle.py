@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import func, select, text
 
-from app.core.security import generate_session_token
+from app.core.security import generate_session_token, hash_session_token
 from app.domain.enums import FocusOutcome
 from app.models import (
     AnonymousProfile,
@@ -104,6 +104,11 @@ async def test_export_uses_one_postgres_snapshot_even_when_other_connection_comm
     async with session_factory() as db:
         profile = AnonymousProfile()
         db.add(profile)
+        await db.flush()
+        session = AnonymousSession(
+            profile_id=profile.id, token_hash=hash_session_token(generate_session_token())
+        )
+        db.add(session)
         await db.commit()
         identifier = profile.id
         original_execute = db.execute
@@ -128,7 +133,7 @@ async def test_export_uses_one_postgres_snapshot_even_when_other_connection_comm
             return await original_execute(statement, *args, **kwargs)
 
         db.execute = execute
-        result = await export_profile(db, identifier)
+        result = await export_profile(db, identifier, session.id)
         assert inserted
         assert result.data["wellbeing_check_ins"] == []
         assert (await db.scalar(text("SHOW transaction_read_only"))) == "on"
