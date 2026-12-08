@@ -300,4 +300,4 @@ sin duplicarla. Las ediciones y borrados de producto admiten `If-Match` con el
 
 ## Configuración de Google
 
-Para Docker Compose local, actualiza `EXPECTED_DB_REVISION=20261203_0026` en tu archivo `backend/.env` local e incorpora `GOOGLE_CLIENT_ID` con el ID OAuth Web de la app. No copies secretos de Railway. Las migraciones 0024 y 0025 agregan la identidad Google y el nombre de perfiles registrados, respectivamente. Ver [contrato de cuentas](docs/auth-email.md).
+Para Docker Compose local, usa `EXPECTED_DB_REVISION=20261207_0031` en tu archivo `backend/.env` local. Consulta el [contrato de BE-15 y su migración](docs/be15-synced-content.md). Para habilitar Google, configura `GOOGLE_CLIENT_ID` con el ID OAuth Web de la app según el [contrato de cuentas](docs/auth-email.md). Usa credenciales locales.

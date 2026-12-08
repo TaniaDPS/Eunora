@@ -249,7 +249,7 @@ async def test_title_validation_and_error_redaction(client, caplog, path, payloa
         assert (await client.patch(detail, headers=owner, json=body)).status_code == 422
     if path == GOALS:
         rejected = await client.post(
-            detail + "/tasks", headers=owner, json=task_payload(title=marker)
+            detail + "/tasks", headers=owner, json=task_payload(title=marker + "\0")
         )
         assert rejected.status_code == 422 and marker not in rejected.text
     assert (await client.get(detail, headers=owner)).json() == row
@@ -291,7 +291,11 @@ def test_title_migration_preserves_rows_and_downgrade_discards_only_titles(migra
     with database.engine.begin() as db:
         for table, original in zip((goals, habits), before, strict=True):
             after = reflect(database.engine, table.name)
-            assert db.execute(sa.select(after)).one() == (*original, None)
+            original_columns = [after.c[column.name] for column in table.c]
+            assert db.execute(sa.select(*original_columns, after.c.title)).one() == (
+                *original,
+                None,
+            )
             db.execute(after.update().values(title="Mañana"))
 
     command.downgrade(database.config, "20261207_0029")
@@ -302,4 +306,8 @@ def test_title_migration_preserves_rows_and_downgrade_discards_only_titles(migra
     with database.engine.connect() as db:
         for table, original in zip((goals, habits), before, strict=True):
             after = reflect(database.engine, table.name)
-            assert db.execute(sa.select(after)).one() == (*original, None)
+            original_columns = [after.c[column.name] for column in table.c]
+            assert db.execute(sa.select(*original_columns, after.c.title)).one() == (
+                *original,
+                None,
+            )

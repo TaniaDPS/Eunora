@@ -21,7 +21,7 @@ from tests.test_habits import habit_payload
 pytestmark = pytest.mark.integration
 PATH = "/api/v1/habits"
 OLD_HEAD = "20261029_0008"
-HEAD = "20261207_0030"
+HEAD = "20261207_0031"
 
 
 async def new_habit(client, token, **changes):
@@ -254,6 +254,7 @@ def snapshot(engine, tables):
                 c
                 for c in table.c
                 if not (name == "usage_metrics" and c.name == "coverage_complete")
+                and not (name == "habits" and c.name in {"category", "cleared_content_mask"})
                 and not (name == "consent_events" and c.name == "client_event_id")
                 and not (name == "personal_messages" and c.name == "client_message_id")
             ]

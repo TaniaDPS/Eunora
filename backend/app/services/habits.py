@@ -22,7 +22,14 @@ from app.schemas.habits import (
 )
 from app.services.goals import available_goal
 from app.services.ownership import lock_owner as lock_owner
-from app.services.synced_titles import apply_title_patch, require_title_account
+from app.services.synced_titles import (
+    apply_content_changes,
+    content_changes,
+    present_content,
+    require_content_account,
+)
+
+HABIT_CONTENT = frozenset({"title", "category"})
 
 
 async def owned_habit(
@@ -53,8 +60,9 @@ async def create_habit(
     # BE-S23 fingerprints predate goal_id. Omitted/null must preserve that canonical payload.
     if original["goal_id"] is None:
         original.pop("goal_id")
-    if payload.title is None:
-        original.pop("title")
+    content = present_content(payload, HABIT_CONTENT)
+    for field in HABIT_CONTENT - content.keys():
+        original.pop(field)
     canonical = json.dumps(
         original,
         sort_keys=True,
@@ -62,8 +70,8 @@ async def create_habit(
     )
     fingerprint = hashlib.sha256(canonical.encode()).hexdigest()
     await lock_owner(db, profile_id)
-    if payload.title is not None:
-        await require_title_account(db, profile_id)
+    if content:
+        await require_content_account(db, profile_id)
     previous = await db.scalar(
         select(Habit).where(
             Habit.profile_id == profile_id, Habit.client_habit_id == payload.client_habit_id
@@ -80,11 +88,13 @@ async def create_habit(
         client_habit_id=payload.client_habit_id,
         creation_fingerprint=fingerprint,
         title=payload.title,
+        category=payload.category,
         **config_values(payload),
     )
     db.add(habit)
-    await db.commit()
+    await db.flush()
     await db.refresh(habit)
+    await db.commit()
     return habit, False
 
 
@@ -104,12 +114,14 @@ async def update_habit(
         ) from exc
     if config.goal_id is not None and config.goal_id != habit.goal_id:
         await available_goal(db, profile_id, config.goal_id)
-    await apply_title_patch(db, habit, payload, has_if_match=has_if_match)
+    changes = await content_changes(db, habit, payload, HABIT_CONTENT, has_if_match=has_if_match)
+    apply_content_changes(habit, changes)
     if payload.model_fields_set:
         for field, value in config_values(config).items():
             setattr(habit, field, value)
-    await db.commit()
+    await db.flush()
     await db.refresh(habit)
+    await db.commit()
     return habit
 
 

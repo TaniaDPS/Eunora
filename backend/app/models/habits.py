@@ -14,6 +14,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    SmallInteger,
     String,
     Time,
     UniqueConstraint,
@@ -23,6 +24,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin, utc_now
 from app.domain.habits import HabitFrequency, HabitLabelKind
+from app.domain.synced_content import cleared_content_fields
 
 if TYPE_CHECKING:
     from app.models.entities import AnonymousProfile
@@ -84,6 +86,8 @@ class Habit(TimestampMixin, Base):
     )
     label_key: Mapped[str | None] = mapped_column(String(64))
     title: Mapped[str | None] = mapped_column(String(200))
+    category: Mapped[str | None] = mapped_column(String(16))
+    cleared_content_mask: Mapped[int | None] = mapped_column(SmallInteger)
     frequency_type: Mapped[HabitFrequency] = mapped_column(
         Enum(
             HabitFrequency,
@@ -101,6 +105,10 @@ class Habit(TimestampMixin, Base):
     time_zone: Mapped[str] = mapped_column(String(64), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    @property
+    def cleared_content_fields(self) -> list[str]:
+        return cleared_content_fields(self.cleared_content_mask)
 
     profile: Mapped[AnonymousProfile] = relationship(back_populates="habits")
     completions: Mapped[list[HabitCompletion]] = relationship(

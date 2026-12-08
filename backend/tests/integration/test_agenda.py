@@ -31,7 +31,7 @@ from tests.test_agenda import DAY, PATH, agenda_payload, planning_payload, seed_
 from tests.test_goals import goal_payload, task_payload
 
 pytestmark = pytest.mark.integration
-HEAD = "20261207_0030"
+HEAD = "20261207_0031"
 OLD_HEAD = "20261030_0010"
 
 
@@ -244,7 +244,7 @@ async def test_concurrent_planning_is_serialized(
             assert active == 1
         elif scenario == "profile_delete":
             assert responses[0].status_code == 200
-            assert responses[1].status_code in {200, 404}
+            assert responses[1].status_code in {200, 401}
             assert await db.get(AnonymousProfile, UUID(owner_id)) is None
             assert active == 0
         else:
@@ -353,11 +353,25 @@ async def test_postgres_ownership_constraints_cascade_and_current_task_state(
 
 
 def snapshot(engine, tables):
+    be15_columns = {
+        "goals": {"category", "timeframe_mode", "timeframe_date", "cleared_content_mask"},
+        "goal_tasks": {"title"},
+        "habits": {"category", "cleared_content_mask"},
+        "agenda_items": {
+            "title",
+            "category",
+            "goal_id",
+            "estimated_duration_minutes",
+            "cleared_content_mask",
+        },
+    }
     data = {}
     with engine.connect() as db:
         for name in tables:
             table = sa.Table(name, sa.MetaData(), autoload_with=engine)
-            columns = list(table.c)
+            columns = [
+                column for column in table.c if column.name not in be15_columns.get(name, ())
+            ]
             # A historical profile has no display_name column. Compare it as NULL,
             # but keep the actual value after the upgrade to detect invented data.
             if name == "anonymous_profiles" and "display_name" not in table.c:
@@ -379,6 +393,7 @@ def test_upgrade_preserves_goals_tasks_habits_and_completions_and_safe_downgrade
     with Session(database.engine) as db:
         profiles = reflect(database.engine, "anonymous_profiles")
         goals = reflect(database.engine, "goals")
+        tasks = reflect(database.engine, "goal_tasks")
         habits = reflect(database.engine, "habits")
         db.execute(profiles.insert().values(id=owner, improvement_areas=[]))
         db.execute(
@@ -391,8 +406,8 @@ def test_upgrade_preserves_goals_tasks_habits_and_completions_and_safe_downgrade
             )
         )
         db.flush()
-        db.add(
-            GoalTask(
+        db.execute(
+            tasks.insert().values(
                 id=task_id,
                 profile_id=owner,
                 goal_id=goal_id,

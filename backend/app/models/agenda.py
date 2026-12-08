@@ -11,6 +11,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    SmallInteger,
     String,
     Time,
     UniqueConstraint,
@@ -20,6 +21,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin
+from app.domain.synced_content import cleared_content_fields
 from app.models.goals import GoalTask
 
 
@@ -32,6 +34,12 @@ class AgendaItem(TimestampMixin, Base):
             ["goal_tasks.id", "goal_tasks.profile_id"],
             name="fk_agenda_owned_task",
             ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["goal_id", "profile_id"],
+            ["goals.id", "goals.profile_id"],
+            name="fk_agenda_owned_goal",
+            ondelete="NO ACTION",
         ),
         UniqueConstraint("profile_id", "client_agenda_item_id", name="uq_agenda_profile_client"),
         CheckConstraint(
@@ -49,6 +57,14 @@ class AgendaItem(TimestampMixin, Base):
             name="ck_agenda_interval",
         ),
         CheckConstraint("position BETWEEN 0 AND 2147483647", name="ck_agenda_position"),
+        CheckConstraint(
+            "source_kind = 'personal_activity' OR "
+            "(title IS NULL AND category IS NULL AND goal_id IS NULL)",
+            name="ck_agenda_personal_content",
+        ),
+        CheckConstraint(
+            "estimated_duration_minutes BETWEEN 1 AND 1439", name="ck_agenda_duration_estimate"
+        ),
         Index(
             "uq_agenda_active_task",
             "goal_task_id",
@@ -77,6 +93,11 @@ class AgendaItem(TimestampMixin, Base):
     goal_task_id: Mapped[UUID | None] = mapped_column(Uuid)
     label_kind: Mapped[str | None] = mapped_column(String(20))
     label_key: Mapped[str | None] = mapped_column(String(64))
+    title: Mapped[str | None] = mapped_column(String(200))
+    category: Mapped[str | None] = mapped_column(String(16))
+    goal_id: Mapped[UUID | None] = mapped_column(Uuid)
+    estimated_duration_minutes: Mapped[int | None] = mapped_column(SmallInteger)
+    cleared_content_mask: Mapped[int | None] = mapped_column(SmallInteger)
     scheduled_date: Mapped[date] = mapped_column(Date, nullable=False)
     start_time: Mapped[time | None] = mapped_column(Time(timezone=False))
     end_time: Mapped[time | None] = mapped_column(Time(timezone=False))
@@ -87,3 +108,7 @@ class AgendaItem(TimestampMixin, Base):
     creation_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
     # View-only: writes use the owned task explicitly under the common profile lock.
     task: Mapped[GoalTask | None] = relationship(viewonly=True, lazy="raise")
+
+    @property
+    def cleared_content_fields(self) -> list[str]:
+        return cleared_content_fields(self.cleared_content_mask)

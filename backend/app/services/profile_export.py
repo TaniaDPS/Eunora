@@ -12,6 +12,7 @@ from app.core.errors import AppError, NotFoundError
 from app.db.base import utc_now
 from app.schemas.privacy import ProfileExport
 from app.services.consents import shadow_notice_is_current
+from app.services.sessions import require_active_session
 
 # Explicit allowlists: never introspect columns into a personal export.
 COLLECTIONS: tuple[tuple[str, type[Any], str], ...] = (
@@ -31,20 +32,21 @@ COLLECTIONS: tuple[tuple[str, type[Any], str], ...] = (
     (
         "goals",
         m.Goal,
-        "id client_goal_id label_kind label_key title "
+        "id client_goal_id label_kind label_key title category timeframe_mode timeframe_date "
         "completed_at archived_at created_at updated_at",
     ),
     (
         "tasks",
         m.GoalTask,
-        "id client_task_id goal_id label_kind label_key position "
+        "id client_task_id goal_id label_kind label_key title position "
         "completed_at archived_at created_at updated_at",
     ),
     (
         "habits",
         m.Habit,
-        "id client_habit_id goal_id label_kind label_key title frequency_type weekdays_mask "
-        "times_per_week scheduled_time time_zone is_active archived_at created_at updated_at",
+        "id client_habit_id goal_id label_kind label_key title category frequency_type "
+        "weekdays_mask times_per_week scheduled_time time_zone is_active archived_at "
+        "created_at updated_at",
     ),
     (
         "habit_completions",
@@ -54,7 +56,8 @@ COLLECTIONS: tuple[tuple[str, type[Any], str], ...] = (
     (
         "agenda",
         m.AgendaItem,
-        "id client_agenda_item_id source_kind goal_task_id label_kind label_key scheduled_date "
+        "id client_agenda_item_id source_kind goal_task_id label_kind label_key title category "
+        "goal_id estimated_duration_minutes scheduled_date "
         "start_time end_time time_zone position completed_at archived_at created_at updated_at",
     ),
     ("agenda_replanning", m.AgendaReplanApplication, "id client_application_id changes applied_at"),
@@ -129,13 +132,14 @@ COLLECTIONS: tuple[tuple[str, type[Any], str], ...] = (
 )
 
 
-async def export_profile(db: AsyncSession, profile_id: UUID) -> ProfileExport:
+async def export_profile(db: AsyncSession, profile_id: UUID, session_id: UUID) -> ProfileExport:
     # Auth has already read in this session. End that read-only transaction before
     # establishing the consistent snapshot; this GET has made no writes.
     await db.rollback()
     if db.bind is not None and db.bind.dialect.name == "postgresql":
         await db.connection(execution_options={"isolation_level": "REPEATABLE READ"})
         await db.execute(text("SET TRANSACTION READ ONLY"))
+    await require_active_session(db, profile_id, session_id)
     profile = await db.scalar(
         select(m.AnonymousProfile)
         .where(m.AnonymousProfile.id == profile_id)
@@ -170,6 +174,11 @@ async def export_profile(db: AsyncSession, profile_id: UUID) -> ProfileExport:
         if len(rows) > 50_000:
             raise AppError(413, "export_too_large", "Export exceeds the supported snapshot size")
         data[name] = [dict(row) for row in rows]
+        if name == "goals":
+            for row in data[name]:
+                mode = row.pop("timeframe_mode")
+                deadline = row.pop("timeframe_date")
+                row["timeframe"] = None if mode is None else {"mode": mode, "date": deadline}
         if name == "personal_messages":
             from app.domain.personal_messages import TRIGGER_BITS
 

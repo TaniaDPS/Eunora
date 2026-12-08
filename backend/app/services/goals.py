@@ -20,7 +20,16 @@ from app.schemas.goals import (
     TaskUpdateConfig,
 )
 from app.services.ownership import lock_owner
-from app.services.synced_titles import apply_title_patch, require_title_account
+from app.services.synced_titles import (
+    CONTENT_PATCH_FIELDS,
+    apply_content_changes,
+    content_changes,
+    present_content,
+    require_content_account,
+)
+
+GOAL_CONTENT = frozenset({"title", "category", "timeframe"})
+TASK_CONTENT = frozenset({"title"})
 
 
 async def owned_goal(
@@ -57,10 +66,10 @@ def fingerprint(
 
 
 def validated_patch[ConfigT: BaseModel](
-    current: ConfigT, payload: BaseModel, *, exclude: set[str] | None = None
+    current: ConfigT, payload: BaseModel, *, exclude: set[str] | frozenset[str] | None = None
 ) -> ConfigT:
     merged = current.model_dump()
-    merged.update(payload.model_dump(exclude_unset=True, exclude=exclude))
+    merged.update(payload.model_dump(exclude_unset=True, exclude=set(exclude or ())))
     try:
         return type(current).model_validate(merged)
     except ValidationError as exc:
@@ -131,11 +140,12 @@ async def goal_reads(db: AsyncSession, profile_id: UUID, goals: list[Goal]) -> l
 
 async def create_goal(db: AsyncSession, profile_id: UUID, payload: GoalCreate) -> tuple[Goal, bool]:
     await lock_owner(db, profile_id)
-    if payload.title is not None:
-        await require_title_account(db, profile_id)
-    # A missing/null title must hash exactly as it did before titles were introduced.
+    content = present_content(payload, GOAL_CONTENT)
+    if content:
+        await require_content_account(db, profile_id)
+    # Omitted/null content must hash exactly as it did before its introduction.
     digest = fingerprint(
-        payload, "client_goal_id", extra_exclude=("title",) if payload.title is None else ()
+        payload, "client_goal_id", extra_exclude=tuple(GOAL_CONTENT - content.keys())
     )
     previous = await db.scalar(
         select(Goal).where(
@@ -148,8 +158,9 @@ async def create_goal(db: AsyncSession, profile_id: UUID, payload: GoalCreate) -
         return previous, True
     goal = Goal(profile_id=profile_id, creation_fingerprint=digest, **payload.model_dump())
     db.add(goal)
-    await db.commit()
+    await db.flush()
     await db.refresh(goal)
+    await db.commit()
     return goal, False
 
 
@@ -166,13 +177,15 @@ async def update_goal(
             is_completed=goal.completed_at is not None,
         ),
         payload,
-        exclude={"title", "title_if_missing"},
+        exclude=GOAL_CONTENT | CONTENT_PATCH_FIELDS,
     )
-    await apply_title_patch(db, goal, payload, has_if_match=has_if_match)
+    changes = await content_changes(db, goal, payload, GOAL_CONTENT, has_if_match=has_if_match)
+    apply_content_changes(goal, changes)
     occurred_at = datetime.now(UTC)
     apply_config(db, goal, config, occurred_at)
-    await db.commit()
+    await db.flush()
     await db.refresh(goal)
+    await db.commit()
     return goal
 
 
@@ -211,7 +224,15 @@ async def create_task(
     db: AsyncSession, profile_id: UUID, goal_id: UUID, payload: TaskCreate
 ) -> tuple[GoalTask, bool]:
     goal = await owned_goal(db, profile_id, goal_id, lock=True)
-    digest = fingerprint(payload, "client_task_id", goal_id=str(goal_id))
+    content = present_content(payload, TASK_CONTENT)
+    if content:
+        await require_content_account(db, profile_id)
+    digest = fingerprint(
+        payload,
+        "client_task_id",
+        extra_exclude=tuple(TASK_CONTENT - content.keys()),
+        goal_id=str(goal_id),
+    )
     previous = await db.scalar(
         select(GoalTask).where(
             GoalTask.profile_id == profile_id, GoalTask.client_task_id == payload.client_task_id
@@ -227,13 +248,20 @@ async def create_task(
         profile_id=profile_id, goal_id=goal_id, creation_fingerprint=digest, **payload.model_dump()
     )
     db.add(task)
-    await db.commit()
+    await db.flush()
     await db.refresh(task)
+    await db.commit()
     return task, False
 
 
 async def update_task(
-    db: AsyncSession, profile_id: UUID, goal_id: UUID, task_id: UUID, payload: TaskPatch
+    db: AsyncSession,
+    profile_id: UUID,
+    goal_id: UUID,
+    task_id: UUID,
+    payload: TaskPatch,
+    *,
+    has_if_match: bool,
 ) -> GoalTask:
     goal, task = await owned_task(db, profile_id, goal_id, task_id, lock=True)
     if goal.archived_at is not None or task.archived_at is not None:
@@ -246,11 +274,15 @@ async def update_task(
             is_completed=task.completed_at is not None,
         ),
         payload,
+        exclude=TASK_CONTENT | CONTENT_PATCH_FIELDS,
     )
+    changes = await content_changes(db, task, payload, TASK_CONTENT, has_if_match=has_if_match)
+    apply_content_changes(task, changes)
     occurred_at = datetime.now(UTC)
     apply_config(db, task, config, occurred_at)
-    await db.commit()
+    await db.flush()
     await db.refresh(task)
+    await db.commit()
     return task
 
 

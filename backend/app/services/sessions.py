@@ -26,16 +26,20 @@ async def lock_active_session(db: AsyncSession, profile_id: UUID, session_id: UU
         raise AuthenticationError() from None
 
     # Read the session after locking the owner. Logout updates this same row.
-    active_session_id = await db.scalar(
-        select(AnonymousSession.id)
-        .where(
-            AnonymousSession.id == session_id,
-            AnonymousSession.profile_id == profile_id,
-            AnonymousSession.revoked_at.is_(None),
-        )
-        .with_for_update()
+    await require_active_session(db, profile_id, session_id, lock=True)
+
+
+async def require_active_session(
+    db: AsyncSession, profile_id: UUID, session_id: UUID, *, lock: bool = False
+) -> None:
+    query = select(AnonymousSession.id).where(
+        AnonymousSession.id == session_id,
+        AnonymousSession.profile_id == profile_id,
+        AnonymousSession.revoked_at.is_(None),
     )
-    if active_session_id is None:
+    if lock:
+        query = query.with_for_update()
+    if await db.scalar(query) is None:
         raise AuthenticationError()
 
 
