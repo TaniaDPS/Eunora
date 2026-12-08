@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/eunora_typography.dart';
@@ -28,6 +29,8 @@ class EunoraOnboardingAnonymousProfilePage extends StatefulWidget {
 class _EunoraOnboardingAnonymousProfilePageState
     extends State<EunoraOnboardingAnonymousProfilePage> {
   final _nameController = TextEditingController();
+  TapGestureRecognizer? _privacyLink;
+  TapGestureRecognizer? _termsLink;
   final _nameFieldKey = GlobalKey();
   final _noticeCardKey = GlobalKey();
   String? _nameError;
@@ -42,6 +45,8 @@ class _EunoraOnboardingAnonymousProfilePageState
   @override
   void initState() {
     super.initState();
+    _privacyLink ??= TapGestureRecognizer()..onTap = _openPrivacy;
+    _termsLink ??= TapGestureRecognizer()..onTap = _openTerms;
     _nameController.addListener(_refreshAvatar);
   }
 
@@ -50,7 +55,21 @@ class _EunoraOnboardingAnonymousProfilePageState
     _nameController
       ..removeListener(_refreshAvatar)
       ..dispose();
+    _privacyLink?.dispose();
+    _termsLink?.dispose();
     super.dispose();
+  }
+
+  void _openPrivacy() {
+    if (_busy) return;
+    FocusScope.of(context).unfocus();
+    showEunoraPrivacyInformation(context);
+  }
+
+  void _openTerms() {
+    if (_busy) return;
+    FocusScope.of(context).unfocus();
+    showEunoraTermsInformation(context);
   }
 
   void _refreshAvatar() => setState(() => _nameError = null);
@@ -90,8 +109,7 @@ class _EunoraOnboardingAnonymousProfilePageState
     if (_requiresConnection) {
       if (!_noticeAccepted) {
         setState(
-          () => _noticeError =
-              'Para continuar, confirma que leíste cómo se guardan tus datos.',
+          () => _noticeError = 'Para continuar, confirma que leíste cómo se guardan tus datos y las reglas de uso.',
         );
         _revealError(_noticeCardKey);
         return;
@@ -460,16 +478,41 @@ class _EunoraOnboardingAnonymousProfilePageState
                       _noticeAccepted = value ?? false;
                       _noticeError = null;
                     }),
-              title: Text(
-                'He leído el aviso de privacidad.',
-                style: EunoraTypography.cardTitleStyle.copyWith(
-                  color: EunoraAccountColors.title,
+              title: Text.rich(
+                TextSpan(
+                  text: 'He leído la ',
+                  style: EunoraTypography.cardTitleStyle.copyWith(
+                    color: EunoraAccountColors.title,
+                  ),
+                  children: [
+                    TextSpan(
+                      text: 'política de privacidad',
+                      recognizer: _privacyLink,
+                      style: const TextStyle(
+                        color: EunoraAccountColors.teal,
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
+                    const TextSpan(text: ' y los '),
+                    TextSpan(
+                      text: 'términos de uso',
+                      recognizer: _termsLink,
+                      style: const TextStyle(
+                        color: EunoraAccountColors.teal,
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
+                    const TextSpan(text: '.'),
+                  ],
                 ),
               ),
-              subtitle: Text(
-                'Este aviso solo explica cómo se guardan tus datos.',
-                style: EunoraTypography.captionStyle.copyWith(
-                  color: EunoraAccountColors.secondary,
+              subtitle: Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: Text(
+                  'Explican qué ocurre con este perfil sin cuenta y cómo usar Eunora.',
+                  style: EunoraTypography.captionStyle.copyWith(
+                    color: EunoraAccountColors.secondary,
+                  ),
                 ),
               ),
             ),
@@ -489,13 +532,15 @@ class _EunoraOnboardingAnonymousProfilePageState
             style: TextButton.styleFrom(
               foregroundColor: EunoraAccountColors.teal,
               alignment: Alignment.centerLeft,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               textStyle: EunoraTypography.captionStyle.copyWith(
                 fontWeight: FontWeight.w600,
                 decoration: TextDecoration.underline,
               ),
             ),
-            child: const Text('Ver el detalle'),
+            child: const Text('Cómo se guardan los datos sin una cuenta'),
           ),
           if (hasError)
             Padding(

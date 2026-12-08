@@ -24,6 +24,11 @@ class EunoraProfileConsentRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final type = state['consent_type'] as String;
     final usage = type == 'usage_metrics_processing';
+    final infoTooltip = switch (type) {
+      'wellbeing_history' => 'Qué incluye tu historial de bienestar',
+      'model_training' => 'Cómo se usan tus respuestas',
+      _ => 'Qué datos de uso se comparten',
+    };
     final needsUsageRenewal =
         usage &&
         state['is_active'] == true &&
@@ -31,21 +36,21 @@ class EunoraProfileConsentRow extends StatelessWidget {
     final (title, description, icon, notice) = switch (type) {
       'wellbeing_history' => (
         'Historial de bienestar',
-        'Sincroniza ánimo y energía automáticamente. Nunca tus notas.',
+        'Sincroniza tus registros de ánimo y energía para consultarlos en tu historial. Tus notas no se comparten.',
         'features/info',
-        'Opcional: ánimo y energía 1–5, fecha y zona. Los nuevos registros se sincronizan automáticamente si tu autorización ya estaba vigente al capturarlos y sigue siendo la misma al enviarlos. Los envíos pendientes se reintentan al abrir el historial. Si no se puede comprobar la autorización al guardar, el registro queda solo en el dispositivo. Una nueva autorización no comparte registros anteriores. Nunca se envían notas ni se usan estos datos para entrenamiento. Retención remota de 90 días; revocar detiene nuevos envíos y conserva la historia hasta borrado o vencimiento.',
+        'Es opcional. Si lo activas, Eunora comparte tus registros de ánimo y energía (escala de 1 a 5), junto con la fecha y zona horaria, para que puedas consultar tu historial y recibir resúmenes. Tus notas personales no se comparten. Los nuevos registros se sincronizan mientras la autorización esté vigente; los anteriores no se envían al activar esta opción. Los datos compartidos se conservan hasta 90 días. Desactivarlo detiene nuevos envíos, pero no borra automáticamente lo ya compartido.',
       ),
       'model_training' => (
-        'Ayudar a mejorar las intervenciones',
-        'Permite utilizar tus respuestas para mejorar futuras versiones del modelo. Esta elección es opcional.',
+        'Mejorar futuras sugerencias',
+        'Permite usar respuestas autorizadas y agrupadas para mejorar futuras intervenciones. Es opcional.',
         'features/info',
-        'Autoriza el uso de registros agregados consentidos para entrenamiento futuro. No activa un modelo. Es independiente del consentimiento para procesar estadísticas de uso.',
+        'Es opcional y está separado de las estadísticas de uso. Si lo activas, Eunora puede usar respuestas y resultados autorizados en forma agrupada para mejorar futuras sugerencias. No se usan tus notas personales ni se modifica tu experiencia actual por activar esta opción. Puedes desactivarla cuando quieras para detener usos futuros.',
       ),
       _ => (
-        'Estadísticas de uso',
-        'Registra y comparte categorías, tiempos y aperturas durante el día.',
+        'Compartir estadísticas de uso',
+        'Envía categorías y tiempos agregados de otras apps para mostrar tus patrones y ofrecer intervenciones.',
         'features/info',
-        'Autoriza a Eunora a observar y compartir categorías, tiempos y aperturas agregados de otras apps durante el día, dentro y fuera de Enfoque, desde que aceptes, para estadísticas e intervenciones. No incluye contenido de apps, nombres de aplicaciones ni eventos individuales. La captura usa un aviso visible de Android y depende de permisos, conexión y disponibilidad; puede haber períodos sin cobertura. El registro se inicia automáticamente mientras esta autorización y los permisos estén vigentes. Puedes desactivar Estadísticas de uso para retirar tu autorización. Revocar detiene nuevos envíos, pero no borra el historial compartido. El entrenamiento requiere una autorización independiente.',
+        'Es opcional. Si lo activas, Eunora recibe categorías, tiempos y aperturas agregados de otras apps para mostrar tus patrones de uso y ofrecer intervenciones. No incluye contenido, mensajes, contraseñas ni eventos individuales. El permiso de uso del teléfono se gestiona por separado en “Permisos del dispositivo”. Puedes desactivarlo cuando quieras; eso detiene nuevos envíos, pero no borra automáticamente el historial ya compartido.',
       ),
     };
     final stale =
@@ -62,10 +67,11 @@ class EunoraProfileConsentRow extends StatelessWidget {
           : stale
           ? 'El aviso cambió. Revisa y acepta para renovar.'
           : needsUsageRenewal && !pending
-          ? 'Solo Enfoque. Toca la información para incluir el uso diario.'
+          ? 'Revisa esta opción para incluir también el uso cotidiano.'
           : description,
       value: value,
       onChanged: onChanged,
+      infoTooltip: infoTooltip,
       onInfo: () => showDialog<void>(
         context: context,
         builder: (c) => AlertDialog(
@@ -87,17 +93,6 @@ class EunoraProfileConsentRow extends StatelessWidget {
               onPressed: () => Navigator.pop(c),
               child: const Text('Cerrar'),
             ),
-            if (stale || needsUsageRenewal)
-              OutlinedButton(
-                key: Key('renew-consent-$type'),
-                onPressed: onChanged == null
-                    ? null
-                    : () {
-                        Navigator.pop(c);
-                        onChanged!(true);
-                      },
-                child: const Text('Aceptar el aviso vigente'),
-              ),
           ],
         ),
       ),

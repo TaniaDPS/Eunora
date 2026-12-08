@@ -251,15 +251,13 @@ class _EunoraPrivacyPageState extends State<EunoraPrivacyPage>
           const _SectionTitle('Datos que quieres compartir'),
           const SizedBox(height: 8),
           const Text(
-            'Opcionales. Puedes cambiarlos cuando quieras. Los permisos del teléfono no autorizan compartir estos datos.',
+            'Son opcionales. Puedes cambiarlas cuando quieras. Los permisos del teléfono no autorizan compartir estos datos.',
           ),
           const SizedBox(height: 16),
-          for (final state in _consents.where(
-            (s) => s['consent_type'] != 'privacy_notice',
-          ))
+          for (final state in _orderedConsentStates)
             EunoraProfileConsentRow(
               state: state,
-              profilePresentation: true,
+              profilePresentation: false,
               value: state['is_active'] == true,
               onChanged: _busy || _error != null
                   ? null
@@ -277,4 +275,19 @@ class _EunoraPrivacyPageState extends State<EunoraPrivacyPage>
       ],
     ),
   );
+
+  List<Json> get _orderedConsentStates {
+    final order = ApiSettings.onboardingConsentTypes;
+    final states = _consents
+        .where((s) => s['consent_type'] != 'privacy_notice')
+        .toList();
+    states.sort((a, b) {
+      final aIndex = order.indexOf(a['consent_type'] as String? ?? '');
+      final bIndex = order.indexOf(b['consent_type'] as String? ?? '');
+      return (aIndex < 0 ? order.length : aIndex).compareTo(
+        bIndex < 0 ? order.length : bIndex,
+      );
+    });
+    return states;
+  }
 }

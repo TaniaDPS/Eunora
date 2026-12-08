@@ -75,7 +75,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('real_period_month')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('analytics_no_usage')), findsNothing);
-    expect(find.text('Sin dato'), findsWidgets);
+    expect(find.text('Sin datos'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 }

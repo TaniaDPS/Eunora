@@ -144,20 +144,24 @@ extension _AgendaEditorPageView on _EunoraAgendaEditorPageState {
                               ),
                             ),
                           ),
-                          if (widget.serverPlanning &&
-                              _goalId != null &&
-                              (_requiresTask || _taskId != null)) ...[
+                          if (widget.serverPlanning && _goalId != null) ...[
                             const SizedBox(height: 12),
                             DropdownButtonFormField<String>(
                               key: ValueKey('agenda_task_$_goalId'),
                               initialValue: _taskId,
                               isExpanded: true,
                               menuMaxHeight: 280,
-                              hint: const Text('Seleccionar una tarea'),
+                              hint: const Text(
+                                'Seleccionar una tarea (opcional)',
+                              ),
                               decoration: const InputDecoration(
-                                labelText: 'Tarea del objetivo',
+                                labelText: 'Tarea del objetivo · Opcional',
                               ),
                               items: [
+                                const DropdownMenuItem(
+                                  value: '__no_task__',
+                                  child: Text('Sin tarea específica'),
+                                ),
                                 if (_taskId != null &&
                                     !selectedGoal
                                         .expand((goal) => goal.steps)
@@ -186,7 +190,9 @@ extension _AgendaEditorPageView on _EunoraAgendaEditorPageState {
                                       (widget.initial != null &&
                                           !_canReplaceTask)
                                   ? null
-                                  : _selectTask,
+                                  : (value) => _selectTask(
+                                      value == '__no_task__' ? null : value,
+                                    ),
                             ),
                           ],
                           const SizedBox(height: 18),
@@ -430,8 +436,6 @@ extension _AgendaEditorPageView on _EunoraAgendaEditorPageState {
                         AgendaPrimaryButton(
                           label: _saving
                               ? 'Guardando…'
-                              : widget.unexpected
-                              ? 'Reorganizar mi día'
                               : editing
                               ? 'Guardar cambios'
                               : 'Guardar actividad',

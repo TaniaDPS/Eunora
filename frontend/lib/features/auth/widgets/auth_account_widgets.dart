@@ -226,39 +226,68 @@ Future<void> showEunoraAccountInformation(
 }) => showDialog<void>(
   context: context,
   builder: (dialogContext) => AlertDialog(
+    backgroundColor: const Color(0xFFF9FBFA),
+    surfaceTintColor: Colors.transparent,
     insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 28),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-    titlePadding: const EdgeInsets.fromLTRB(22, 22, 22, 8),
-    contentPadding: const EdgeInsets.fromLTRB(22, 8, 22, 4),
-    title: Text(
-      title,
-      style: EunoraTypography.pageTitleStyle.copyWith(
-        color: EunoraAccountColors.title,
-      ),
+    titlePadding: const EdgeInsets.fromLTRB(22, 20, 18, 8),
+    contentPadding: const EdgeInsets.fromLTRB(22, 8, 22, 2),
+    title: Row(
+      children: [
+        Container(
+          width: 38,
+          height: 38,
+          decoration: const BoxDecoration(
+            color: EunoraAccountColors.tealSurface,
+            shape: BoxShape.circle,
+          ),
+          child: const Icon(
+            Icons.shield_outlined,
+            color: EunoraAccountColors.teal,
+            size: 21,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            title,
+            style: EunoraTypography.pageTitleStyle.copyWith(
+              color: EunoraAccountColors.title,
+            ),
+          ),
+        ),
+      ],
     ),
-    content: ConstrainedBox(
-      constraints: BoxConstraints(
-        maxWidth: 520,
-        maxHeight: MediaQuery.sizeOf(context).height * 0.68,
+    content: DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.72),
+        borderRadius: BorderRadius.circular(14),
       ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final paragraph in paragraphs)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: Text(
-                  paragraph,
-                  textAlign: TextAlign.left,
-                  style: EunoraTypography.bodyStyle.copyWith(
-                    color: EunoraAccountColors.title,
-                    height: 1.45,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 520,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.68,
+        ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final paragraph in paragraphs)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: Text(
+                    paragraph,
+                    textAlign: TextAlign.left,
+                    style: EunoraTypography.bodyStyle.copyWith(
+                      color: EunoraAccountColors.title,
+                      height: 1.45,
+                    ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     ),
@@ -268,6 +297,7 @@ Future<void> showEunoraAccountInformation(
         style: TextButton.styleFrom(
           foregroundColor: EunoraAccountColors.teal,
           textStyle: EunoraTypography.sectionTitleStyle,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         ),
         child: const Text('Entendido'),
       ),
@@ -281,15 +311,18 @@ Future<void> showEunoraPrivacyInformation(BuildContext context) =>
       title: 'Política de privacidad',
       paragraphs: const [
         'Qué es esta política. Explica qué información puede tratar Eunora, para qué se usa, qué controles tienes y qué información puede permanecer solo en tu teléfono. Se aplica al crear una cuenta, iniciar sesión y usar las funciones conectadas.',
+        'Responsable y contacto. Eunora es responsable de las decisiones sobre el tratamiento de los datos que solicita. Para consultar, corregir o eliminar información, utiliza el canal de privacidad y soporte disponible desde Perfil; allí se indicará el medio vigente para recibir tu solicitud.',
         'Datos de cuenta. Podemos tratar tu nombre o apodo, correo, identificador de cuenta y, si eliges Google, el identificador y correo verificado que entrega Google. La contraseña se procesa de forma protegida y no se guarda en texto claro.',
         'Datos que eliges registrar. Eunora puede guardar objetivos, hábitos, tareas, actividades, sesiones de enfoque, pausas, mensajes, preferencias y respuestas de bienestar. Algunos títulos, notas y etiquetas pueden permanecer solo en el dispositivo y no son un respaldo automático.',
         'Uso de aplicaciones y bienestar. Si lo autorizas, Eunora puede recibir categorías, tiempos y aperturas agregadas de uso de aplicaciones, además de registros de ánimo, energía y bienestar. No se necesitan estos datos para crear una cuenta y el permiso de Android es independiente del consentimiento de procesamiento.',
-        'Finalidades. Usamos estos datos para iniciar sesión, sincronizar tu progreso cuando corresponda, mostrar agenda y objetivos, calcular resúmenes, adaptar sugerencias, enviar recordatorios que actives, proteger el servicio y atender solicitudes. No usamos una autorización del teléfono como permiso general para cualquier otra finalidad.',
+        'Finalidades y base. Usamos los datos para iniciar sesión, prestar y sincronizar las funciones que pidas, mostrar agenda y objetivos, calcular resúmenes, adaptar sugerencias, enviar recordatorios activados, proteger el servicio y responder solicitudes. El tratamiento se basa en tu consentimiento, en la prestación de la función solicitada y, cuando corresponda, en obligaciones legales o de seguridad.',
         'Consentimientos y elecciones. Puedes aceptar o rechazar por separado el procesamiento de uso, bienestar, sugerencias, notificaciones y otras opciones disponibles. Retirar un consentimiento detiene el uso futuro correspondiente; puede impedir una función, pero no borra automáticamente información que ya fue registrada.',
-        'Proveedores. Para operar Eunora pueden intervenir servicios de autenticación, correo, alojamiento, base de datos, notificaciones y otras herramientas técnicas. Estos servicios solo reciben la información necesaria para cumplir su función.',
-        'Conservación y seguridad. Conservamos cada categoría solo durante el tiempo necesario para la finalidad informada o mientras exista una obligación legal. Aplicamos controles de acceso, cifrado cuando corresponde, copias y medidas de prevención; ningún sistema conectado puede garantizar riesgo cero.',
+        'Proveedores y transferencias. Para operar Eunora pueden intervenir servicios de autenticación, correo, alojamiento, base de datos, notificaciones y otras herramientas técnicas, incluso fuera de Chile. Solo reciben la información necesaria para cumplir su función y se aplican medidas contractuales y técnicas razonables.',
+        'Datos técnicos. Podemos registrar información mínima para seguridad, diagnóstico y funcionamiento, como versión de la aplicación, sistema operativo, identificadores técnicos y registros de errores. No usamos estos datos para crear un perfil publicitario ni vendemos información personal.',
+        'Conservación y seguridad. Conservamos cada categoría durante el tiempo necesario para la finalidad informada, mientras mantengas la cuenta o exista una obligación legal. Aplicamos controles de acceso, cifrado cuando corresponde, copias y medidas de prevención; ningún sistema conectado puede garantizar riesgo cero.',
         'Tus derechos. Puedes solicitar información, acceso o copia, corrección, actualización, eliminación, oposición, retiro de consentimiento y, cuando corresponda, portabilidad. Desde Perfil puedes exportar tus datos, revisar tus decisiones de privacidad o eliminar tu perfil.',
-        'Incidentes y cambios. Si ocurre un incidente relevante, se activará el procedimiento interno y se realizarán las comunicaciones que exija la normativa aplicable. Si cambia esta política, mostraremos una nueva versión y te pediremos revisar nuevamente las decisiones que lo requieran.',
+        'Incidentes, reclamos y cambios. Si ocurre un incidente relevante, se activará el procedimiento interno, se contendrá y documentará el evento y se realizarán las comunicaciones que exija la normativa aplicable. Si no estás conforme, puedes solicitar revisión por el canal de soporte y ejercer los reclamos ante la autoridad competente. Si cambia esta política, mostraremos una nueva versión y pediremos revisar las decisiones que lo requieran.',
+        'Decisiones automatizadas. Las sugerencias y resúmenes de Eunora son orientativos; no producen por sí solos decisiones legales, financieras, laborales, académicas o de acceso a servicios.',
         'Menores y salud. Eunora no es un servicio de emergencia ni entrega diagnóstico o tratamiento. Si eres menor de edad, usa la aplicación solo con la autorización y supervisión que corresponda según tu situación y la normativa aplicable.',
       ],
     );
@@ -306,6 +339,7 @@ Future<void> showEunoraTermsInformation(BuildContext context) =>
         'Contenido personal. Conservas los derechos sobre tus textos y registros. Nos concedes solo los permisos técnicos necesarios para almacenar, sincronizar y mostrar el contenido dentro de las funciones que solicites. Parte del contenido puede permanecer únicamente en el teléfono y no constituye un respaldo completo.',
         'Disponibilidad y terceros. Eunora puede requerir conexión, permisos del teléfono y servicios de terceros como autenticación, correo, alojamiento y notificaciones. Puede haber interrupciones, mantenimiento, cambios de compatibilidad o retrasos. No prometemos que cada aviso llegue ni que el servicio esté disponible sin interrupciones.',
         'Notificaciones y permisos. Las notificaciones, captura de uso y demás permisos se activan solo según tus elecciones y las capacidades de Android. Puedes desactivarlos desde Eunora o desde el sistema; hacerlo puede limitar algunas funciones.',
+        'Privacidad y seguridad. Debes usar Eunora respetando la privacidad de otras personas y no ingresar datos de terceros sin autorización. No intentes acceder a cuentas ajenas, vulnerar sistemas ni evadir controles de seguridad.',
         'Cambios y cierre. Podemos actualizar funciones, textos o estos términos. Informaremos los cambios relevantes y, cuando corresponda, pediremos una nueva aceptación. Puedes dejar de usar Eunora, cerrar sesión o solicitar la eliminación de tu perfil según las opciones disponibles.',
         'Soporte y responsabilidad. Puedes revisar tus datos, permisos y decisiones desde las opciones disponibles en Perfil. En la medida permitida por la ley, Eunora no garantiza resultados personales ni responde por decisiones tomadas exclusivamente a partir de una sugerencia orientativa.',
       ],

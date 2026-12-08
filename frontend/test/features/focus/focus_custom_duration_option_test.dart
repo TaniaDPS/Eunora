@@ -39,10 +39,10 @@ void main() {
     await customize(tester, 42, 8);
 
     expect(find.text('Personalizado'), findsOneWidget);
-    expect(find.text('42 min + 8 min de descanso'), findsOneWidget);
-    expect(find.text('25 min + 5 min de descanso'), findsOneWidget);
-    expect(find.text('30 min + 10 min de descanso'), findsOneWidget);
-    expect(find.text('45 min + 15 min de descanso'), findsOneWidget);
+    expect(find.text('42 min +\n8 min de descanso'), findsOneWidget);
+    expect(find.text('25 min +\n5 min de descanso'), findsOneWidget);
+    expect(find.text('30 min +\n10 min de descanso'), findsOneWidget);
+    expect(find.text('45 min +\n15 min de descanso'), findsOneWidget);
     // La sugerencia de Eunora sigue siendo independiente.
     expect(find.text('30 min de enfoque · 10 min de descanso'), findsOneWidget);
 
@@ -69,9 +69,9 @@ void main() {
     await customize(tester, 42, 8);
     await customize(tester, 18, 3);
 
-    expect(find.text('18 min + 3 min de descanso'), findsOneWidget);
-    expect(find.text('42 min + 8 min de descanso'), findsNothing);
-    expect(find.text('30 min + 10 min de descanso'), findsOneWidget);
+    expect(find.text('18 min +\n3 min de descanso'), findsOneWidget);
+    expect(find.text('42 min +\n8 min de descanso'), findsNothing);
+    expect(find.text('30 min +\n10 min de descanso'), findsOneWidget);
     expect(find.text('30 min de enfoque · 10 min de descanso'), findsOneWidget);
   });
 }

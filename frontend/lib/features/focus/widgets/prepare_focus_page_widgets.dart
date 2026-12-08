@@ -337,9 +337,9 @@ extension _PrepareFocusPageWidgets on _EunoraPrepareFocusPageState {
     if (!_supportVisible || support == null) return null;
     final focus = support.suggestedFocusMinutes;
     final rest = support.suggestedBreakMinutes;
-    final message = support.contextMessage?.trim();
+    final contextMessage = support.contextMessage?.trim();
     if ((focus == null || rest == null) &&
-        (message == null || message.isEmpty)) {
+        (contextMessage == null || contextMessage.isEmpty)) {
       return null;
     }
 
@@ -354,23 +354,23 @@ extension _PrepareFocusPageWidgets on _EunoraPrepareFocusPageState {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Row(
+            children: [
+              Image.asset(
+                'assets/images/ilustration/aura.png',
+                width: 38,
+                height: 38,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Eunora te sugiere',
+                  style: _style(EunoraTypography.cardTitle, FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
           if (focus != null && rest != null) ...[
-            Row(
-              children: [
-                Image.asset(
-                  'assets/images/ilustration/aura.png',
-                  width: 38,
-                  height: 38,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Eunora te sugiere',
-                    style: _style(EunoraTypography.cardTitle, FontWeight.w600),
-                  ),
-                ),
-              ],
-            ),
             const SizedBox(height: 12),
             Text(
               '$focus min de enfoque · $rest min de descanso',
@@ -428,11 +428,16 @@ extension _PrepareFocusPageWidgets on _EunoraPrepareFocusPageState {
               ),
             ),
           ],
-          if (message != null && message.isNotEmpty) ...[
+          if (contextMessage != null && contextMessage.isNotEmpty) ...[
             const SizedBox(height: 8),
-            Text('Tu mensaje personal', style: _style(13, FontWeight.w600)),
-            const SizedBox(height: 4),
-            Text(message, style: _style(13, FontWeight.w400)),
+            Text(
+              contextMessage,
+              style: _style(
+                13,
+                FontWeight.w400,
+                color: _EunoraPrepareFocusPageState._secondary,
+              ).copyWith(height: 1.4),
+            ),
           ],
         ],
       ),
@@ -539,6 +544,7 @@ extension _PrepareFocusPageWidgets on _EunoraPrepareFocusPageState {
     final focus = duration.$1;
     final rest = duration.$2;
     final active = label == _selectedPreset;
+    final durationLabel = '$focus min +\n$rest min de descanso';
     return Semantics(
       container: true,
       excludeSemantics: true,
@@ -576,7 +582,7 @@ extension _PrepareFocusPageWidgets on _EunoraPrepareFocusPageState {
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Text(
-                    '$focus min + $rest min de descanso',
+                    durationLabel,
                     textAlign: TextAlign.center,
                     style: _style(
                       EunoraTypography.secondary,

@@ -15,7 +15,6 @@ import '../features/pause/pause.dart';
 import '../features/profile/profile.dart';
 import '../features/wellbeing/wellbeing.dart';
 import 'app_dependencies.dart';
-import '../core/api/operations_page.dart';
 import '../core/api/api_settings.dart';
 import '../core/reminders/android_reminders.dart';
 
@@ -330,20 +329,22 @@ class _EunoraShellState extends State<EunoraShell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: _selectedIndex != 2,
+    // At the shell root, Android Back returns to Inicio instead of closing
+    // the app from Enfoque, Analítica or Perfil. Child routes still pop first.
+    canPop: _selectedIndex == 0,
     onPopInvokedWithResult: (didPop, _) {
-      if (!didPop && _selectedIndex == 2) _selectTab(0);
+      if (!didPop && _selectedIndex != 0) _selectTab(0);
     },
     child: Stack(
       children: [
-        _page(),
-        if (widget.dependencies.api?.operations case final operations?)
-          Positioned(
-            left: 16,
-            right: 16,
-            bottom: 140,
-            child: OperationStatus(operations: operations),
-          ),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 200),
+          switchInCurve: Curves.easeOut,
+          switchOutCurve: Curves.easeIn,
+          transitionBuilder: (child, animation) =>
+              FadeTransition(opacity: animation, child: child),
+          child: KeyedSubtree(key: ValueKey(_selectedIndex), child: _page()),
+        ),
         if (widget
             .dependencies
             .messagesInterventionsRepository

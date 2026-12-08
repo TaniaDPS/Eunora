@@ -504,7 +504,7 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
                       ),
                       const SizedBox(height: 12),
                       TextButton(
-                        onPressed: () => _openSignIn(context),
+                        onPressed: () => _openSignIn(context, confirmSwitch: false),
                         child: const Text('Volver a iniciar sesión'),
                       ),
                       if (dependencies.api!.sessions.canStartNew)
@@ -741,9 +741,14 @@ class _EunoraAppState extends State<EunoraApp> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _openSignIn(BuildContext context, {bool replace = false}) async {
+  Future<void> _openSignIn(
+      BuildContext context, {
+        bool replace = false,
+        bool confirmSwitch = true,
+      }) async {
     final api = dependencies.api;
-    if (api != null &&
+    if (confirmSwitch &&
+        api != null &&
         !await confirmEunoraAccountSwitch(context, api.sessions)) {
       return;
     }

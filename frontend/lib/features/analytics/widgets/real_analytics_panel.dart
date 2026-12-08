@@ -138,9 +138,7 @@ class RealAnalyticsPanelState extends State<RealAnalyticsPanel> {
           margin: const EdgeInsets.fromLTRB(16, 0, 16, 68),
           duration: const Duration(seconds: 2),
           content: Text(
-            pending
-                ? 'Hay registros pendientes de actualización.'
-                : 'Datos actualizados.',
+            pending ? 'Sincronizando datos recientes…' : 'Datos actualizados.',
           ),
         ),
       );
@@ -912,7 +910,7 @@ class RealAnalyticsPanelState extends State<RealAnalyticsPanel> {
         EunoraTokens.amber300,
       ),
       'study' => ('assets/icons/features/book.png', EunoraTokens.blue300),
-      'work' => ('assets/icons/features/task.png', EunoraTokens.blue300),
+      'work' => ('assets/icons/features/task.png', EunoraTokens.purple400),
       'communication' => (
         'assets/icons/features/comunication.png',
         EunoraTokens.teal400,
@@ -933,14 +931,21 @@ class RealAnalyticsPanelState extends State<RealAnalyticsPanel> {
 
   Widget _categories(Map<String, dynamic> data) {
     final categories = data['usage_by_category'] as Map<String, dynamic>;
-    final total = categories.values.fold<int>(
+    // Keep `unknown` for diagnostics in the payload, but present it as
+    // `Otros` so the user does not see two visually identical buckets.
+    final grouped = <String, dynamic>{...categories};
+    final unknown = grouped.remove('unknown');
+    if (unknown is int) {
+      grouped['other'] = (grouped['other'] as int? ?? 0) + unknown;
+    }
+    final total = grouped.values.fold<int>(
       0,
       (sum, value) => sum + (value as int),
     );
-    final ordered = categories.entries.toList()
+    final ordered = grouped.entries.toList()
       ..sort((a, b) => (b.value as int).compareTo(a.value as int));
     return _section('Tiempo por categoría', [
-      if (categories.isEmpty)
+      if (grouped.isEmpty)
         const Text('Aún no hay uso registrado por categoría.'),
       for (final category in (_allCategories ? ordered : ordered.take(5))) ...[
         Row(
@@ -958,7 +963,6 @@ class RealAnalyticsPanelState extends State<RealAnalyticsPanel> {
                 'other' => 'Otros',
                 'rest' => 'Descanso',
                 'wellbeing' => 'Bienestar',
-                'unknown' => 'Sin clasificar',
                 _ => 'Categoría: ${category.key}',
               }),
             ),

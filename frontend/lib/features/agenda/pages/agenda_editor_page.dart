@@ -71,11 +71,10 @@ class _EunoraAgendaEditorPageState extends State<EunoraAgendaEditorPage> {
       _isGoalTask ? 'Quitar de la agenda' : 'Eliminar actividad';
   bool get _categoryReadOnly =>
       _isHabit ||
-      (widget.serverPlanning && (_taskId != null || _canReplaceTask));
+      (widget.serverPlanning &&
+          (_goalId != null || _taskId != null || _canReplaceTask));
   bool get _canReplaceTask =>
       widget.serverPlanning && widget.initial?.source == AgendaSource.goalTask;
-  bool get _requiresTask =>
-      widget.serverPlanning && (widget.initial == null || _canReplaceTask);
   bool get _goalReadOnly =>
       _isHabit || (widget.serverPlanning && _isGoalTask && !_canReplaceTask);
 
@@ -248,14 +247,6 @@ class _EunoraAgendaEditorPageState extends State<EunoraAgendaEditorPage> {
 
   Future<void> _save() async {
     if (_saving) return;
-    if (_requiresTask && _goalId != null && _taskId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Selecciona una tarea del objetivo para planificarla.'),
-        ),
-      );
-      return;
-    }
     final title = _title.text.trim();
     if (title.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -419,14 +410,17 @@ class _EunoraAgendaEditorPageState extends State<EunoraAgendaEditorPage> {
 
   void _selectKind(AgendaActivityKind kind) => setState(() => _kind = kind);
 
-  void _selectTask(String? id) => setState(() {
-    _taskId = id;
-    _title.text = _goals
-        .where((goal) => goal.id == _goalId)
-        .expand((goal) => goal.steps)
-        .firstWhere((step) => step.id == id)
-        .title;
-  });
+  void _selectTask(String? id) {
+    setState(() {
+      _taskId = id;
+      if (id == null) return;
+      _title.text = _goals
+          .where((goal) => goal.id == _goalId)
+          .expand((goal) => goal.steps)
+          .firstWhere((step) => step.id == id)
+          .title;
+    });
+  }
 
   void _clearTime() => setState(() => _time = null);
 

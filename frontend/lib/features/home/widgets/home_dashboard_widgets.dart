@@ -9,6 +9,13 @@ extension _HomeDashboardWidgets on _EunoraHomePageState {
   ) {
     final intention = dashboard.currentIntention;
     final metrics = dashboard.metrics;
+    // La agenda resumida del inicio solo muestra actividades con horario.
+    // Las actividades sin hora siguen disponibles en la agenda completa.
+    final scheduledActivities = activities
+        // Las actividades de agenda sin hora no ocupan el resumen de Inicio.
+        // Los hábitos, en cambio, siguen visibles para poder marcarlos hoy.
+        .where((activity) => activity.hasFixedTime || !activity.isAgendaItem)
+        .toList(growable: false);
     final extraHeight = intentionHeight - 96;
     return Stack(
       clipBehavior: Clip.none,
@@ -85,11 +92,7 @@ extension _HomeDashboardWidgets on _EunoraHomePageState {
               _metric(
                 8,
                 301,
-                widget.moodEnergyStore?.latest == null
-                    ? HomeFormatters.labelOrEmpty(metrics.energyLabel)
-                    : MoodEnergyStore.moodLabel(
-                        widget.moodEnergyStore!.latest!.mood,
-                      ),
+                _moodEnergySummary(metrics),
                 'Ánimo y energía',
                 'assets/icons/emotions/emotion.png',
                 iconX: 14,
@@ -180,7 +183,7 @@ extension _HomeDashboardWidgets on _EunoraHomePageState {
                 color: _EunoraHomePageState._green,
               ),
               _at(279, 415, 68, 27, _hitTarget(_openAgenda)),
-              if (activities.isEmpty)
+              if (scheduledActivities.isEmpty)
                 _at(
                   17,
                   445,
@@ -205,8 +208,8 @@ extension _HomeDashboardWidgets on _EunoraHomePageState {
                     ),
                   ),
                 ),
-              for (var i = 0; i < activities.length; i++)
-                _agendaRow(activities[i], 445 + i * 54.0),
+              for (var i = 0; i < scheduledActivities.length; i++)
+                _agendaRow(scheduledActivities[i], 445 + i * 54.0),
             ],
           ),
         ),
@@ -217,6 +220,29 @@ extension _HomeDashboardWidgets on _EunoraHomePageState {
   String _intentionTitle(ActiveIntention? intention) => intention == null
       ? 'Aún no tienes una intención'
       : intention.title ?? 'Texto de intención no disponible';
+
+  String _moodEnergySummary(HomeMetrics metrics) {
+    final store = widget.moodEnergyStore;
+    if (store == null) return HomeFormatters.labelOrEmpty(metrics.energyLabel);
+
+    final now = DateTime.now();
+    final today = store.entries
+        .where((entry) => DateUtils.isSameDay(entry.recordedAt, now))
+        .toList(growable: false);
+    if (today.isEmpty) return HomeFormatters.labelOrEmpty(metrics.energyLabel);
+
+    final mood =
+        today.map((entry) => entry.mood).reduce((a, b) => a + b) / today.length;
+    final energy =
+        today.map((entry) => entry.energy).reduce((a, b) => a + b) /
+        today.length;
+    final average = (mood + energy) / 2;
+
+    if ((mood - energy).abs() >= 1.5) return 'Con cambios';
+    if (average < 2.5) return 'A tu ritmo';
+    if (average >= 4) return 'Con impulso';
+    return 'Con calma';
+  }
 
   String _intentionMessage(
     ActiveIntention? intention,

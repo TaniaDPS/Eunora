@@ -67,13 +67,13 @@ void main() {
       await tester.pump();
       // El formulario no se desmonta mientras se actualiza la sugerencia.
       expect(find.text('“Cada paso cuenta”'), findsOneWidget);
-      expect(find.text('42 min + 8 min de descanso'), findsOneWidget);
+      expect(find.text('42 min +\n8 min de descanso'), findsOneWidget);
       repository.complete(1, 'Contexto nuevo');
       await tester.pumpAndSettle();
       expect(find.text('Contexto inicial'), findsNothing);
       expect(find.text('Contexto nuevo'), findsOneWidget);
       expect(find.text('“Cada paso cuenta”'), findsOneWidget);
-      expect(find.text('42 min + 8 min de descanso'), findsOneWidget);
+      expect(find.text('42 min +\n8 min de descanso'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('prepare_notifications_toggle')),
         findsNothing,
@@ -83,7 +83,7 @@ void main() {
       repository.complete(2, 'Contexto al regresar');
       await tester.pumpAndSettle();
       expect(find.text('“Cada paso cuenta”'), findsOneWidget);
-      expect(find.text('42 min + 8 min de descanso'), findsNothing);
+      expect(find.text('42 min +\n8 min de descanso'), findsNothing);
       expect(
         tester
             .widget<Semantics>(

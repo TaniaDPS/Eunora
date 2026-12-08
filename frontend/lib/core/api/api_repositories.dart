@@ -17,6 +17,44 @@ import 'api_interventions.dart';
 import 'api_focus_sessions.dart';
 import 'local_content.dart';
 
+bool _hasUsableSyncedTitle(String value, String fallback) {
+  final title = value.trim();
+  return title.isNotEmpty && title != fallback;
+}
+
+String? _syncedString(Object? value) {
+  final text = value as String?;
+  return text?.trim().isEmpty == true ? null : text?.trim();
+}
+
+Json? _goalTimeframe(EunoraGoal goal) {
+  final mode = goal.duration.name;
+  if (mode == GoalDuration.date.name && goal.deadline != null) {
+    return {'mode': mode, 'date': localDate(goal.deadline!)};
+  }
+  if (mode == GoalDuration.date.name) return null;
+  return {'mode': mode};
+}
+
+String _categoryToApi(String value) => switch (value.trim()) {
+  'Bienestar' => 'wellbeing',
+  'Estudio' => 'study',
+  'Personal' => 'personal',
+  'Trabajo' => 'work',
+  'Otro' => 'other',
+  _ => value.trim().toLowerCase(),
+};
+
+String _categoryFromApi(Object? value, String fallback) => switch (value) {
+  'wellbeing' => 'Bienestar',
+  'study' => 'Estudio',
+  'personal' => 'Personal',
+  'work' => 'Trabajo',
+  'other' => 'Otro',
+  String text when text.trim().isNotEmpty => text,
+  _ => fallback,
+};
+
 class ApiHabitRepository implements HabitRepository {
   ApiHabitRepository(this.api, this.local) {
     api.operations?.register(
@@ -42,6 +80,11 @@ class ApiHabitRepository implements HabitRepository {
   }
   final ApiClient api;
   final LocalContent local;
+  Future<bool> _registeredAccount() async {
+    await api.sessions.connect();
+    return api.sessions.accountEmail != null;
+  }
+
   static const _frequencies = {
     HabitFrequency.daily: 'daily',
     HabitFrequency.specificDays: 'specific_days',
@@ -68,14 +111,20 @@ class ApiHabitRepository implements HabitRepository {
         row['client_habit_id'] as String,
         row,
       );
+      final serverTitle = row['title'] as String?;
       final history = await api.list(
         'habits/$id/completions?from=${localDate(from)}&to=${localDate(today)}',
       );
       result.add(
         Habit(
           id: id,
-          title: label['title'] as String? ?? 'Hábito sin texto local',
-          category: label['category'] as String? ?? 'Otro',
+          title: serverTitle?.trim().isNotEmpty == true
+              ? serverTitle!.trim()
+              : label['title'] as String? ?? 'Hábito sin texto local',
+          category: _categoryFromApi(
+            row['category'],
+            label['category'] as String? ?? 'Otro',
+          ),
           frequency: _frequencies.entries
               .firstWhere((e) => e.value == row['frequency_type'])
               .key,
@@ -103,6 +152,7 @@ class ApiHabitRepository implements HabitRepository {
       await api.operations!.run('habit.save', habitPayload(habit));
       return;
     }
+    final registered = await _registeredAccount();
     var existing = isServerId(habit.id)
         ? await api.request('GET', 'habits/${habit.id}') as Json
         : null;
@@ -123,6 +173,10 @@ class ApiHabitRepository implements HabitRepository {
     final body = <String, dynamic>{
       'label_kind': 'custom_local',
       'label_key': null,
+      if (registered && existing == null) ...{
+        'title': habit.title,
+        'category': _categoryToApi(habit.category),
+      },
       'goal_id': habit.relatedGoalId,
       'frequency_type': _frequencies[habit.frequency],
       'days_of_week': habit.frequency == HabitFrequency.specificDays
@@ -142,6 +196,23 @@ class ApiHabitRepository implements HabitRepository {
       existing == null ? 'habits' : 'habits/${existing['id']}',
       body: body,
     ) as Json;
+    if (registered && existing != null) {
+      final missing = <String, dynamic>{};
+      if (existing['title'] == null &&
+          _hasUsableSyncedTitle(habit.title, 'Hábito sin texto local')) {
+        missing['title'] = habit.title;
+      }
+      if (existing['category'] == null && habit.category.trim().isNotEmpty) {
+        missing['category'] = _categoryToApi(habit.category);
+      }
+      if (missing.isNotEmpty) {
+        await api.request(
+          'PATCH',
+          'habits/${existing['id']}',
+          body: {'content_if_missing': missing},
+        );
+      }
+    }
     if (saved['archived_at'] != null) {
       throw const ApiException(409, 'El hábito está archivado.');
     }
@@ -230,6 +301,10 @@ class ApiGoalsRepository extends GoalsRepository {
   }
   final ApiClient api;
   final LocalContent local;
+  Future<bool> _registeredAccount() async {
+    await api.sessions.connect();
+    return api.sessions.accountEmail != null;
+  }
 
   Future<EunoraGoal> _goal(Json row) async {
     final id = row['id'] as String;
@@ -238,6 +313,10 @@ class ApiGoalsRepository extends GoalsRepository {
       row['client_goal_id'] as String,
       row,
     );
+    final serverTitle = row['title'] as String?;
+    final timeframe = row['timeframe'] as Json?;
+    final durationName =
+        timeframe?['mode'] as String? ?? label['duration'] as String?;
     final steps = <GoalStep>[];
     for (final task in await api.list('goals/$id/tasks')) {
       final text = await local.readLabel(
@@ -248,24 +327,31 @@ class ApiGoalsRepository extends GoalsRepository {
       steps.add(
         GoalStep(
           id: task['id'] as String,
-          title: text['title'] as String? ?? 'Tarea sin texto local',
+          title:
+              _syncedString(task['title']) ??
+              text['title'] as String? ??
+              'Tarea sin texto local',
           completed: task['completed_at'] != null,
         ),
       );
     }
     return EunoraGoal(
       id: id,
-      title: label['title'] as String? ?? 'Objetivo sin texto local',
+      title: serverTitle?.trim().isNotEmpty == true
+          ? serverTitle!.trim()
+          : label['title'] as String? ?? 'Objetivo sin texto local',
       category: GoalCategory.values.firstWhere(
-        (v) => v.name == label['category'],
+        (v) => v.name == (row['category'] ?? label['category']),
         orElse: () => GoalCategory.other,
       ),
       duration: GoalDuration.values.firstWhere(
-        (v) => v.name == label['duration'],
+        (v) => v.name == durationName,
         orElse: () => GoalDuration.noDate,
       ),
       steps: steps,
-      deadline: DateTime.tryParse(label['deadline'] as String? ?? ''),
+      deadline: DateTime.tryParse(
+        (timeframe?['date'] as String?) ?? label['deadline'] as String? ?? '',
+      ),
       supportMessage: label['support_message'] as String?,
       supportMessageId: label['support_message_id'] as String?,
       completed: row['completed_at'] != null,
@@ -298,6 +384,7 @@ class ApiGoalsRepository extends GoalsRepository {
       await api.operations!.run('goal.save', goalPayload(goal));
       return;
     }
+    final registered = await _registeredAccount();
     final existing = isServerId(goal.id)
         ? await api.request('GET', 'goals/${goal.id}') as Json
         : null;
@@ -317,8 +404,37 @@ class ApiGoalsRepository extends GoalsRepository {
         await api.request(
           'POST',
           'goals',
-          body: {'client_goal_id': clientId, 'label_kind': 'custom_local'},
+          body: {
+            'client_goal_id': clientId,
+            'label_kind': 'custom_local',
+            if (registered) ...{
+              'title': goal.title,
+              'category': goal.category.name,
+              'timeframe': ?_goalTimeframe(goal),
+            },
+          },
         ) as Json;
+    if (registered && existing != null) {
+      final missing = <String, dynamic>{};
+      if (existing['title'] == null &&
+          _hasUsableSyncedTitle(goal.title, 'Objetivo sin texto local')) {
+        missing['title'] = goal.title;
+      }
+      if (existing['category'] == null) {
+        missing['category'] = goal.category.name;
+      }
+      if (existing['timeframe'] == null) {
+        final timeframe = _goalTimeframe(goal);
+        if (timeframe != null) missing['timeframe'] = timeframe;
+      }
+      if (missing.isNotEmpty) {
+        await api.request(
+          'PATCH',
+          'goals/${existing['id']}',
+          body: {'content_if_missing': missing},
+        );
+      }
+    }
     if (row['archived_at'] != null) {
       throw const ApiException(409, 'El objetivo está archivado.');
     }
@@ -341,6 +457,9 @@ class ApiGoalsRepository extends GoalsRepository {
           .where((t) => t['client_task_id'] == stepClientId)
           .firstOrNull;
       await local.write('tasks', stepClientId, {'title': step.title});
+      final taskContent = <String, dynamic>{
+        if (registered && previous?['title'] == null) 'title': step.title,
+      };
       final task =
           previous ??
           await api.request(
@@ -350,8 +469,16 @@ class ApiGoalsRepository extends GoalsRepository {
               'client_task_id': stepClientId,
               'label_kind': 'custom_local',
               'position': index,
+              if (registered) 'title': step.title,
             },
           ) as Json;
+      if (registered && previous != null && taskContent.isNotEmpty) {
+        await api.request(
+          'PATCH',
+          'goals/$id/tasks/${task['id']}',
+          body: {'content_if_missing': taskContent},
+        );
+      }
       retainedIds.add(task['id'] as String);
       final patch = <String, dynamic>{
         if ((task['completed_at'] != null) != step.completed)

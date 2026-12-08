@@ -32,7 +32,7 @@ void main() {
     expect(find.text('Preparar enfoque'), findsOneWidget);
     expect(find.text('Trabajo proyecto'), findsOneWidget);
     expect(find.text('Revisar el borrador'), findsOneWidget);
-    expect(find.text('25 min + 5 min de descanso'), findsOneWidget);
+    expect(find.text('25 min +\n5 min de descanso'), findsOneWidget);
 
     await tester.tap(find.bySemanticsLabel('Volver a Elegir actividad'));
     await tester.pumpAndSettle();

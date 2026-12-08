@@ -78,6 +78,10 @@ class EunoraBottomNav extends StatelessWidget {
         child: InkWell(
           key: ValueKey('nav_tab_$index'),
           onTap: () => onDestinationSelected(index),
+          // Evita que el resaltado de foco/tap quede congelado en una pestaña
+          // cuando Android conserva el foco después de cambiar de pantalla.
+          overlayColor: WidgetStateProperty.all(Colors.transparent),
+          splashFactory: NoSplash.splashFactory,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [

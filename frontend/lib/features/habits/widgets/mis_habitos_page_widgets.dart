@@ -34,7 +34,7 @@ extension _MisHabitosPageWidgets on _EunoraMisHabitosPageState {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Mis hábitos',
+                  widget.allHabitsOnly ? 'Todos mis hábitos' : 'Mis hábitos',
                   style: _text(
                     16,
                     FontWeight.w600,
@@ -43,7 +43,9 @@ extension _MisHabitosPageWidgets on _EunoraMisHabitosPageState {
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  'Pequeñas acciones que te ayudan a avanzar.',
+                  widget.allHabitsOnly
+                      ? 'Consulta y gestiona todos tus hábitos.'
+                      : 'Pequeñas acciones que te ayudan a avanzar.',
                   style: _text(
                     12,
                     FontWeight.w400,
@@ -177,6 +179,7 @@ extension _MisHabitosPageWidgets on _EunoraMisHabitosPageState {
             '${habit.scheduledTime == null ? ' · Sin horario' : ' · ${habit.scheduledTime}'}',
     };
     final updating = _updating.contains(habit.id);
+    final flexible = habit.frequency == HabitFrequency.timesPerWeek;
     return Container(
       constraints: const BoxConstraints(minHeight: 96),
       padding: const EdgeInsets.fromLTRB(12, 10, 8, 8),
@@ -233,6 +236,17 @@ extension _MisHabitosPageWidgets on _EunoraMisHabitosPageState {
                         color: _EunoraMisHabitosPageState._muted,
                       ),
                     ),
+                    if (widget.allHabitsOnly)
+                      Text(
+                        '${habit.category} · ${habit.active ? 'Activo' : 'Inactivo'}',
+                        style: _text(
+                          9,
+                          FontWeight.w500,
+                          color: habit.active
+                              ? EunoraTokens.teal600
+                              : _EunoraMisHabitosPageState._muted,
+                        ),
+                      ),
                     const SizedBox(height: 5),
                     FittedBox(
                       fit: BoxFit.scaleDown,
@@ -279,16 +293,32 @@ extension _MisHabitosPageWidgets on _EunoraMisHabitosPageState {
           const Divider(height: 1, color: _EunoraMisHabitosPageState._border),
           Row(
             children: [
-              Switch(
-                key: ValueKey('habit_toggle_${habit.id}'),
-                value: completed,
-                activeTrackColor: EunoraTokens.purple300,
-                activeThumbColor: EunoraTokens.purple600,
-                onChanged: updating ? null : (_) => _toggle(habit),
-              ),
+              if (widget.allHabitsOnly)
+                KeyedSubtree(
+                  key: habit.active
+                      ? ValueKey('habit_toggle_${habit.id}')
+                      : null,
+                  child: Switch(
+                    key: ValueKey('habit_active_toggle_${habit.id}'),
+                    value: habit.active,
+                    activeTrackColor: EunoraTokens.teal300,
+                    activeThumbColor: EunoraTokens.teal600,
+                    onChanged: updating ? null : (_) => _toggleActive(habit),
+                  ),
+                )
+              else
+                Switch(
+                  key: ValueKey('habit_toggle_${habit.id}'),
+                  value: completed,
+                  activeTrackColor: EunoraTokens.purple300,
+                  activeThumbColor: EunoraTokens.purple600,
+                  onChanged: updating ? null : (_) => _toggle(habit),
+                ),
               Expanded(
                 child: Text(
-                  completed ? 'Completado hoy' : 'Pendiente hoy',
+                  completed
+                      ? 'Completado hoy'
+                      : (flexible ? 'Pendiente' : 'Pendiente hoy'),
                   style: _text(
                     12,
                     FontWeight.w500,
@@ -298,6 +328,13 @@ extension _MisHabitosPageWidgets on _EunoraMisHabitosPageState {
                   ),
                 ),
               ),
+              if (widget.allHabitsOnly)
+                IconButton(
+                  key: ValueKey('habit_history_${habit.id}'),
+                  tooltip: 'Ver historial',
+                  onPressed: updating ? null : () => _showHistory(habit),
+                  icon: const Icon(Icons.history, size: 21),
+                ),
               _editButton(habit, disabled: updating),
               _archiveButton(habit, disabled: updating),
             ],
@@ -455,138 +492,6 @@ extension _MisHabitosPageWidgets on _EunoraMisHabitosPageState {
       textAlign: TextAlign.center,
     ),
   );
-
-  // Muestra todos los hábitos, incluidos los inactivos, para que ninguno
-  // quede inaccesible después de pausarlo.
-  void _showAll() {
-    final updating = <String>{};
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (sheetContext, refreshSheet) => SafeArea(
-          child: FractionallySizedBox(
-            heightFactor: .65,
-            child: ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                Text('Todos mis hábitos', style: _text(17, FontWeight.w600)),
-                const SizedBox(height: 8),
-                Text(
-                  'Consulta tus cumplimientos o activa y pausa tus hábitos cuando quieras.',
-                  style: _text(
-                    11,
-                    FontWeight.w400,
-                    color: _EunoraMisHabitosPageState._muted,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                for (final habit in _habits)
-                  ListTile(
-                    key: ValueKey('habit_all_${habit.id}'),
-                    leading: IconButton(
-                      key: ValueKey('habit_history_${habit.id}'),
-                      tooltip: 'Ver cumplimientos',
-                      icon: const Icon(Icons.history),
-                      onPressed: updating.contains(habit.id)
-                          ? null
-                          : () {
-                              Navigator.pop(sheetContext);
-                              _history(habit);
-                            },
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                    title: Text(
-                      habit.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    subtitle: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${habit.category} · ${habit.active ? 'Activo' : 'Inactivo'}',
-                          style: _text(
-                            11,
-                            FontWeight.w400,
-                            color: _EunoraMisHabitosPageState._muted,
-                          ),
-                        ),
-                        TextButton(
-                          key: ValueKey('habit_all_archive_${habit.id}'),
-                          onPressed:
-                              updating.contains(habit.id) ||
-                                  _updating.contains(habit.id)
-                              ? null
-                              : () {
-                                  Navigator.pop(sheetContext);
-                                  _archiveHabit(habit);
-                                },
-                          style: TextButton.styleFrom(
-                            foregroundColor: EunoraTokens.coral600,
-                            padding: EdgeInsets.zero,
-                            alignment: Alignment.centerLeft,
-                          ),
-                          child: const Text('Archivar'),
-                        ),
-                      ],
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _editButton(
-                          habit,
-                          beforeAction: () => Navigator.pop(sheetContext),
-                          disabled: updating.contains(habit.id),
-                        ),
-                        Switch.adaptive(
-                          key: ValueKey('habit_active_toggle_${habit.id}'),
-                          value: habit.active,
-                          onChanged: updating.contains(habit.id)
-                              ? null
-                              : (enabled) async {
-                                  refreshSheet(() {
-                                    updating.add(habit.id);
-                                  });
-                                  try {
-                                    await widget.repository.setActive(
-                                      habitId: habit.id,
-                                      active: enabled,
-                                    );
-                                    await _load();
-                                  } catch (_) {
-                                    if (sheetContext.mounted) {
-                                      ScaffoldMessenger.of(sheetContext)
-                                        ..hideCurrentSnackBar()
-                                        ..showSnackBar(
-                                          const SnackBar(
-                                            content: Text(
-                                              'No pudimos actualizar este hábito.',
-                                            ),
-                                          ),
-                                        );
-                                    }
-                                  } finally {
-                                    if (sheetContext.mounted) {
-                                      refreshSheet(() {
-                                        updating.remove(habit.id);
-                                      });
-                                    }
-                                  }
-                                },
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 
   Color _tone(String category) => switch (category) {
     'Estudio' => _EunoraMisHabitosPageState._blue,

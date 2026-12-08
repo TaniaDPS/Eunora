@@ -314,7 +314,9 @@ void main() {
         (await server.settings.pendingOnboarding())!,
       );
       expect(server.consent['usage_metrics_processing'], isFalse);
-      expect(server.consentEvents, hasLength(1));
+      // La concesión perdida y la revocación explícita quedan ambas
+      // registradas para que la cola durable no pueda restaurar el permiso.
+      expect(server.consentEvents, hasLength(2));
       expect(
         server.writes.where((row) => row['action'] == 'granted'),
         hasLength(1),
@@ -587,13 +589,17 @@ void main() {
         true,
         noticeVersion: 'consent-v2',
       );
-      expect(server.writes, [
-        {
-          'consent_type': 'model_training',
-          'action': 'granted',
-          'notice_version': 'consent-v2',
-        },
-      ]);
+      expect(server.writes, hasLength(1));
+      expect(
+        server.writes.single,
+        containsPair('consent_type', 'model_training'),
+      );
+      expect(server.writes.single, containsPair('action', 'granted'));
+      expect(
+        server.writes.single,
+        containsPair('notice_version', 'consent-v2'),
+      );
+      expect(server.writes.single['client_event_id'], isA<String>());
       expect(server.stale, isEmpty);
     },
   );

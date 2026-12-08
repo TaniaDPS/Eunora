@@ -124,25 +124,19 @@ void main() {
       addTearDown(capture.dispose);
       capture.emit(pending: 1, uploadState: 'waiting');
       await mount(tester, repository, 360, capture: capture);
-      expect(
-        find.text('Hay registros pendientes de actualización.'),
-        findsNothing,
-      );
+      expect(find.text('Sincronizando datos recientes…'), findsNothing);
       await pullToRefresh(tester);
       await tester.pumpAndSettle();
       expect(
         find.descendant(
           of: find.byType(SnackBar),
-          matching: find.text('Hay registros pendientes de actualización.'),
+          matching: find.text('Sincronizando datos recientes…'),
         ),
         findsOneWidget,
       );
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
-      expect(
-        find.text('Hay registros pendientes de actualización.'),
-        findsNothing,
-      );
+      expect(find.text('Sincronizando datos recientes…'), findsNothing);
     },
   );
 
@@ -312,7 +306,7 @@ void main() {
         await mount(tester, repository, width);
         expect(find.text('0 s'), findsWidgets);
         expect(
-          find.byTooltip('domingo 1 de noviembre · Uso observado: Sin dato'),
+          find.byTooltip('domingo 1 de noviembre · Uso observado: Sin datos'),
           findsOneWidget,
         );
         expect(
@@ -320,7 +314,7 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.byTooltip('domingo 1 de noviembre · Uso observado: Sin dato'),
+          find.byTooltip('domingo 1 de noviembre · Uso observado: Sin datos'),
           findsOneWidget,
         );
         expect(
@@ -414,17 +408,14 @@ void main() {
       await mount(tester, repository, 320, capture: capture);
       expect(find.textContaining('Falta el permiso de uso'), findsOneWidget);
       expect(find.byKey(const ValueKey('analytics_no_usage')), findsNothing);
-      expect(find.text('Sin dato'), findsWidgets);
+      expect(find.text('Sin datos'), findsWidgets);
       expect(find.text('0 s'), findsNothing);
       capture.emit(state: 'consent_required');
       await tester.pump();
       expect(find.textContaining('Falta autorizar el uso'), findsOneWidget);
       capture.emit(buffered: 1, pending: 2, uploadState: 'waiting');
       await tester.pump();
-      expect(
-        find.text('Hay registros pendientes de actualización.'),
-        findsNothing,
-      );
+      expect(find.text('Sincronizando datos recientes…'), findsNothing);
       expect(find.byType(SnackBar), findsNothing);
       expect(
         find.byKey(const ValueKey('analytics_upload_error')),
@@ -621,7 +612,7 @@ void main() {
       expect(repository.requests.last.$1, 'today');
       expect(
         find.byTooltip(
-          'entre 00:00 y 04:00 · Uso recreativo observado: Sin dato',
+          'entre 00:00 y 04:00 · Uso recreativo observado: Sin datos',
         ),
         findsOneWidget,
       );
@@ -632,7 +623,7 @@ void main() {
   testWidgets('no records gives an honest empty chart', (tester) async {
     final repository = _Reports()..data = reportFixture(missing: true);
     await mount(tester, repository, 320);
-    expect(find.text('Sin dato'), findsWidgets);
+    expect(find.text('Sin datos'), findsWidgets);
     expect(
       find.textContaining('No hay uso observado confirmado'),
       findsNothing,

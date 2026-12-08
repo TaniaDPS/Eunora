@@ -78,7 +78,7 @@ Future<void> showAnalyticsCaptureHelp(
             const Text(
               'Tiempo recreativo: solo incluye las categorías Redes sociales, '
               'Videos y Entretenimiento. Las demás categorías quedan fuera. '
-              'Si no se puede confirmar el desglose, se muestra «Sin dato».',
+              'Si no se puede confirmar el desglose, se muestra «Sin datos».',
             ),
             const SizedBox(height: 12),
             const Text(
@@ -94,7 +94,7 @@ Future<void> showAnalyticsCaptureHelp(
             ),
             const SizedBox(height: 12),
             const Text(
-              'Sin dato significa que no hay información confirmada suficiente; '
+              'Sin datos significa que no hay información confirmada suficiente; '
               'no significa cero minutos.',
             ),
             if (canRefresh) ...[

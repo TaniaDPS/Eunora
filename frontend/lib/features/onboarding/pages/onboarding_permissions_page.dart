@@ -337,21 +337,24 @@ class _EunoraOnboardingPermissionsPageState
         SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final compact = constraints.maxHeight < 820;
+              // La página mantiene el botón fijo; en teléfonos altos también
+              // usamos el espaciado compacto para que las opciones quepan sin
+              // empujar el pie ni generar overflow visual.
+              final compact = constraints.maxHeight < 900;
               final pad = constraints.maxWidth < 360 ? 18.0 : 24.0;
               return Padding(
                 padding: EdgeInsets.fromLTRB(
                   pad,
-                  compact ? 4 : 10,
+                  compact ? 0 : 10,
                   pad,
-                  compact ? 12 : 20,
+                  compact ? 4 : 20,
                 ),
                 child: Column(
                   children: [
                     _Header(onBack: widget.onBack),
-                    SizedBox(height: compact ? 8 : 12),
+                    SizedBox(height: compact ? 0 : 12),
                     const EunoraOnboardingProgress(currentStep: 3),
-                    SizedBox(height: compact ? 14 : 25),
+                    SizedBox(height: compact ? 0 : 25),
                     Expanded(
                       child: SingleChildScrollView(
                         key: const Key('permissions-scroll'),
@@ -385,16 +388,14 @@ class _EunoraOnboardingPermissionsPageState
                             _section('Datos que quieres compartir'),
                             const SizedBox(height: 3),
                             Text(
-                              'Los permisos no autorizan el uso de tus datos.',
+                              'Los permisos del teléfono no autorizan compartir estos datos.',
                               style: EunoraTypography.captionStyle.copyWith(
                                 color: secondary,
                               ),
                             ),
                             const SizedBox(height: 6),
                             for (final type
-                                in ApiSettings
-                                    .onboardingConsentVersions
-                                    .keys) ...[
+                                in ApiSettings.onboardingConsentTypes) ...[
                               EunoraProfileConsentRow(
                                 compact: true,
                                 state: {
@@ -410,10 +411,7 @@ class _EunoraOnboardingPermissionsPageState
                                 },
                               ),
                               if (type !=
-                                  ApiSettings
-                                      .onboardingConsentVersions
-                                      .keys
-                                      .last)
+                                  ApiSettings.onboardingConsentTypes.last)
                                 const SizedBox(height: 6),
                             ],
                           ],
@@ -422,7 +420,7 @@ class _EunoraOnboardingPermissionsPageState
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Son opcionales. Puedes cambiarlas después.',
+                      'Son opcionales. Puedes cambiarlas cuando quieras. Los permisos del teléfono no autorizan compartir estos datos.',
                       textAlign: TextAlign.center,
                       style: EunoraTypography.captionStyle.copyWith(
                         color: secondary,
@@ -909,14 +907,16 @@ class _PermissionCard extends StatelessWidget {
                             const SizedBox(width: 8),
                             ConstrainedBox(
                               constraints: BoxConstraints(
-                                maxWidth: compact ? 68 : 80,
+                                maxWidth: realStatus
+                                    ? (compact ? 96 : 104)
+                                    : (compact ? 68 : 80),
                               ),
                               child: Text(
                                 isBusy ? 'Procesando…' : '$actionLabel ›',
                                 key: Key(
                                   'permission-action-${permission.name}',
                                 ),
-                                maxLines: realStatus ? null : 1,
+                                maxLines: realStatus ? 2 : 1,
                                 overflow: realStatus
                                     ? TextOverflow.visible
                                     : TextOverflow.ellipsis,

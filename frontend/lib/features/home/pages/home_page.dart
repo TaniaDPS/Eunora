@@ -165,6 +165,7 @@ class _EunoraHomePageState extends State<EunoraHomePage>
               },
         completed: item.completed,
         hasFixedTime: time != null,
+        isAgendaItem: item.source != AgendaSource.habit,
       );
     }).toList();
 
@@ -523,11 +524,20 @@ class _EunoraHomePageState extends State<EunoraHomePage>
           Positioned.fill(
             child: IgnorePointer(
               child: Opacity(
-                opacity: 0.22,
-                child: Image.asset(
-                  'assets/images/backgrounds/serene_background_home.png',
-                  fit: BoxFit.cover,
-                  alignment: Alignment.topCenter,
+                opacity: 0.32,
+                child: Transform.translate(
+                  // Sube el paisaje para que las montañas acompañen el
+                  // mensaje principal, manteniendo el fondo cubierto.
+                  offset: const Offset(0, -200),
+                  child: Transform.scale(
+                    scale: 1.35,
+                    alignment: Alignment.topCenter,
+                    child: Image.asset(
+                      'assets/images/backgrounds/serene_background_home.png',
+                      fit: BoxFit.cover,
+                      alignment: Alignment.topCenter,
+                    ),
+                  ),
                 ),
               ),
             ),

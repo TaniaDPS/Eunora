@@ -312,7 +312,7 @@ class MoodEnergyStore extends ChangeNotifier {
       }
       syncMessage = authorizationDenied
           ? 'Los registros sin autorización vigente permanecen locales.'
-          : 'Sincronización confirmada. Las notas siguen en este dispositivo.';
+          : null;
     } catch (error) {
       _syncFailed = true;
       syncMessage =

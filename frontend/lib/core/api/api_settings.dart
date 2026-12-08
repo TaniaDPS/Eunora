@@ -19,10 +19,16 @@ class ApiSettings {
         p['granted'] as bool,
         noticeVersion: p['notice_version'] as String,
         presentedGeneralUsage: p['presented_general_usage'] == true,
+        clientEventId: p['client_event_id'] as String?,
       );
     });
   }
   final ApiClient api;
+  static const onboardingConsentTypes = <String>[
+    'usage_metrics_processing',
+    'wellbeing_history',
+    'model_training',
+  ];
   static const onboardingConsentVersions = <String, String>{
     'usage_metrics_processing': generalUsageNoticeVersion,
     'wellbeing_history': 'wellbeing-v2',
@@ -136,6 +142,7 @@ class ApiSettings {
     bool granted, {
     required String noticeVersion,
     bool presentedGeneralUsage = false,
+    String? clientEventId,
   }) async {
     if (granted &&
         type == 'usage_metrics_processing' &&
@@ -146,26 +153,34 @@ class ApiSettings {
         'Revisa y acepta el aviso de uso cotidiano.',
       );
     }
+    // Consent changes use the durable journal so a lost response or an
+    // offline revocation cannot be replayed as an old grant later.
+    final operations = api.operations;
+    if (operations != null && !operations.executing) {
+      final id = clientEventId ?? newClientId();
+      await operations.run('consent.set', {
+        'type': type,
+        'granted': granted,
+        'notice_version': noticeVersion,
+        'presented_general_usage': presentedGeneralUsage,
+        'client_event_id': id,
+      }, revocation: !granted);
+      final states = await consents();
+      return states.firstWhere((s) => s['consent_type'] == type);
+    }
     var success = false;
     try {
       // Revocation must invalidate alarms before even the reconciliation GET.
       // The POST keeps its own balanced mutation inside this outer operation.
       if (!granted) await api.beforeReminderWrite?.call();
-      if (api.operations != null && !api.operations!.executing) {
-        await api.operations!.run('consent.set', {
-          'type': type,
-          'granted': granted,
-          'notice_version': noticeVersion,
-          if (presentedGeneralUsage) 'presented_general_usage': true,
-        }, revocation: !granted);
-        success = true;
-        return (await consents()).singleWhere((s) => s['consent_type'] == type);
-      }
+      // Consent is a privacy gate, not a regular background mutation. Apply
+      // it directly so an old queued operation cannot block a new choice.
       final result = await _setConsent(
         type,
         granted,
         noticeVersion: noticeVersion,
         presentedGeneralUsage: presentedGeneralUsage,
+        clientEventId: clientEventId ?? newClientId(),
       );
       success = true;
       return result;

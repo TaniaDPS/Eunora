@@ -288,11 +288,45 @@ extension _AnalyticsProgressPageWidgets on _EunoraAnalyticsProgressPageState {
   );
 
   Widget _goalCard(ProgressGoal goal, {bool inSheet = false}) {
-    final isStudy = goal.kind == ProgressGoalKind.study;
-    final bg = isStudy ? const Color(0xFFF3F7FD) : const Color(0xFFF7F5FF);
-    final border = isStudy ? const Color(0xFFA9C8F2) : const Color(0xFFC8BFFF);
-    final tone = isStudy ? const Color(0xFF5F92DA) : const Color(0xFF8B7ED8);
-    final barBg = isStudy ? const Color(0xFFCFE1FA) : const Color(0xFFDED6FF);
+    // Mantener la misma paleta que la pantalla completa de objetivos.
+    // Antes esta tarjeta solo distinguía estudio de "todo lo demás", por lo
+    // que Trabajo, Personal y Otro terminaban usando el morado de bienestar.
+    final palette = switch (goal.category.toLowerCase()) {
+      'cuidado personal' || 'bienestar' => (
+        bg: const Color(0xFFEEE9FF),
+        border: const Color(0xFFDED6FF),
+        tone: const Color(0xFF7165BE),
+        barBg: const Color(0xFFEEE9FF),
+      ),
+      'estudio' => (
+        bg: const Color(0xFFE7F0FC),
+        border: const Color(0xFFCFE1FA),
+        tone: const Color(0xFF456EAB),
+        barBg: const Color(0xFFE7F0FC),
+      ),
+      'personal' => (
+        bg: const Color(0xFFFCEAF5),
+        border: const Color(0xFFF8D5EA),
+        tone: const Color(0xFFB6538F),
+        barBg: const Color(0xFFFCEAF5),
+      ),
+      'trabajo' => (
+        bg: const Color(0xFFDDF4EC),
+        border: const Color(0xFF9ADAC8),
+        tone: const Color(0xFF176B66),
+        barBg: const Color(0xFFDDF4EC),
+      ),
+      _ => (
+        bg: const Color(0xFFF1F4F6),
+        border: const Color(0xFFD7E4E0),
+        tone: const Color(0xFF667980),
+        barBg: const Color(0xFFF1F4F6),
+      ),
+    };
+    final bg = palette.bg;
+    final border = palette.border;
+    final tone = palette.tone;
+    final barBg = palette.barBg;
 
     return Material(
       color: Colors.transparent,

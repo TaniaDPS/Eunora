@@ -53,8 +53,9 @@ class EunoraOnboardingAccountChoicePage extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
+                            SizedBox(height: compact ? 4 : 10),
                             SizedBox(
-                              height: 44,
+                              height: 22,
                               child: Stack(
                                 alignment: Alignment.center,
                                 children: [
@@ -62,8 +63,21 @@ class EunoraOnboardingAccountChoicePage extends StatelessWidget {
                                     alignment: Alignment.centerLeft,
                                     child: Transform.translate(
                                       offset: const Offset(-11, 0),
-                                      child: EunoraAccountBackButton(
-                                        onPressed: onBack,
+                                      child: IconButton(
+                                        onPressed:
+                                            onBack ??
+                                            () => Navigator.maybePop(context),
+                                        padding: EdgeInsets.zero,
+                                        constraints: const BoxConstraints(
+                                          minWidth: 22,
+                                          minHeight: 22,
+                                        ),
+                                        icon: Image.asset(
+                                          'assets/icons/actions/back.png',
+                                          width: 22,
+                                          height: 22,
+                                          fit: BoxFit.contain,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -78,7 +92,7 @@ class EunoraOnboardingAccountChoicePage extends StatelessWidget {
                                 ],
                               ),
                             ),
-                            const SizedBox(height: 4),
+                            SizedBox(height: compact ? 10 : 16),
                             const Center(
                               child: EunoraOnboardingProgress(currentStep: 6),
                             ),

@@ -9,6 +9,7 @@ class EunoraProfileToggleRow extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.onInfo,
+    this.infoTooltip,
     this.grouped = false,
     this.compact = false,
   });
@@ -19,6 +20,7 @@ class EunoraProfileToggleRow extends StatelessWidget {
   final bool value;
   final ValueChanged<bool>? onChanged;
   final VoidCallback? onInfo;
+  final String? infoTooltip;
   final bool grouped;
   final bool compact;
 
@@ -36,7 +38,7 @@ class EunoraProfileToggleRow extends StatelessWidget {
                 _AssetIcon(path: iconPath, background: EunoraTokens.purple50)
               else
                 IconButton(
-                  tooltip: 'Información sobre $title',
+                  tooltip: infoTooltip ?? 'Más información sobre $title',
                   onPressed: onInfo,
                   style: IconButton.styleFrom(
                     backgroundColor: EunoraTokens.purple50,

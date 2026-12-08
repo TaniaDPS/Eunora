@@ -13,8 +13,6 @@ import 'agenda_editor_page.dart';
 import 'agenda_edit_page.dart';
 import '../data/agenda_session_store.dart';
 import '../domain/agenda_item.dart';
-import 'agenda_replan_page.dart';
-import 'agenda_server_replan_page.dart';
 import '../widgets/agenda_shared_widgets.dart';
 import '../../../core/theme/eunora_typography.dart';
 
@@ -202,24 +200,13 @@ class _EunoraAgendaPageState extends State<EunoraAgendaPage> {
     widget.onTabSelected?.call(index);
   }
 
-  Future<void> _add({bool unexpected = false}) async {
+  Future<void> _add() async {
     if (_busy || _loading || _loadError) return;
-    if (unexpected && _store is ApiAgendaStore) {
-      await Navigator.push<void>(
-        context,
-        MaterialPageRoute(
-          builder: (_) =>
-              EunoraAgendaServerReplanPage(store: _store, day: _selectedDate),
-        ),
-      );
-      if (mounted) await _loadDay();
-      return;
-    }
     final item = await Navigator.push<AgendaItem>(
       context,
       MaterialPageRoute(
         builder: (_) => EunoraAgendaEditorPage(
-          unexpected: unexpected,
+          unexpected: false,
           goalsRepository: widget.goalsRepository,
           selectedDate: _selectedDate,
           serverPlanning: _store.usesServerData,
@@ -229,18 +216,7 @@ class _EunoraAgendaPageState extends State<EunoraAgendaPage> {
     );
     if (!mounted || item == null) return;
     if (_store.usesServerData) return;
-    if (unexpected && _store.supportsLocalReplanning) {
-      final replanned = await Navigator.push<AgendaItem>(
-        context,
-        MaterialPageRoute(
-          builder: (_) => EunoraAgendaReplanPage(newItem: item, items: _items),
-        ),
-      );
-      if (!mounted || replanned == null) return;
-      await _mutate(() => _store.add(replanned));
-    } else {
-      await _mutate(() => _store.add(item));
-    }
+    await _mutate(() => _store.add(item));
   }
 
   Future<void> _editHabit(AgendaItem item, {bool planning = false}) async {

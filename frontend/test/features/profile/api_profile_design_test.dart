@@ -249,15 +249,19 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('No incluye contenido de apps'),
+        find.textContaining(
+          'El permiso de uso del teléfono se gestiona por separado',
+        ),
         findsOneWidget,
       );
+      await tester.tap(find.text('Cerrar'));
+      await tester.pumpAndSettle();
       expect(server.writes, isEmpty);
-      final renew = find.byKey(
-        const Key('renew-consent-usage_metrics_processing'),
-      );
-      await tester.ensureVisible(renew);
-      await tester.tap(renew);
+      final toggle = find.descendant(of: card, matching: find.byType(Switch));
+      await tester.ensureVisible(toggle);
+      await tester.tap(toggle);
+      await tester.pump();
+      await tester.tap(toggle);
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byKey(const Key('settings-save')));
       await tester.pumpAndSettle();

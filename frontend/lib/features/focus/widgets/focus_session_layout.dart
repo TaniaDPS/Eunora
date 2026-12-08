@@ -55,11 +55,13 @@ class FocusSessionContent extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, constraints) {
           // En pantallas estrechas, reservar espacio para el estado en pausa
-          // y los controles de descanso, sin reducir la tipografía.
+          // y los controles de descanso, sin reducir la tipografía. El reloj
+          // depende del ancho, no de la altura: los insets de Android cambian
+          // al abrir notificaciones o la navegación del sistema.
           final compact = constraints.maxWidth <= 300;
           final diameter = math.min(
-            math.min(280.0, constraints.maxWidth),
-            math.max(116.0, constraints.minHeight - (compact ? 380 : 360)),
+            260.0,
+            math.max(190.0, constraints.maxWidth - (compact ? 24 : 32)),
           );
           return Column(
             mainAxisSize: MainAxisSize.min,
@@ -251,6 +253,7 @@ class FocusSessionControls extends StatelessWidget {
     this.pauseKey,
     this.finishKey,
     this.onSkip,
+    this.skipEnabled = true,
     this.skipLabel = 'Saltar descanso',
   });
 
@@ -261,6 +264,7 @@ class FocusSessionControls extends StatelessWidget {
   final Key? pauseKey;
   final Key? finishKey;
   final VoidCallback? onSkip;
+  final bool skipEnabled;
   final String skipLabel;
 
   @override
@@ -272,7 +276,7 @@ class FocusSessionControls extends StatelessWidget {
         if (onSkip != null)
           TextButton(
             key: const ValueKey('break_skip'),
-            onPressed: onSkip,
+            onPressed: skipEnabled ? onSkip : null,
             style: TextButton.styleFrom(
               foregroundColor: _green,
               minimumSize: const Size(48, 48),

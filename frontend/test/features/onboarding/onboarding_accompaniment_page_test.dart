@@ -43,7 +43,17 @@ void main() {
     await tester.pumpAndSettle();
     final next = find.byKey(const Key('accompaniment-continue-button'));
     await tester.tap(next);
+    await tester.pump();
+    final heading = find.text('¿Cómo quieres que te acompañe?');
+    final options = find.text('Frecuencia de sugerencias');
+    final headingPosition = tester.getTopLeft(heading);
+    final optionsPosition = tester.getTopLeft(options);
+    await tester.pump(const Duration(milliseconds: 140));
+    expect(tester.getTopLeft(heading), headingPosition);
+    expect(tester.getTopLeft(options), optionsPosition);
     await tester.pumpAndSettle();
+    expect(tester.getTopLeft(heading), headingPosition);
+    expect(tester.getTopLeft(options), optionsPosition);
     expect(find.text('¿Cómo quieres que te acompañe?'), findsOneWidget);
     expect(find.text('Equilibrada'), findsOneWidget);
     await tester.tap(find.byKey(const Key('frequency-frequent')));

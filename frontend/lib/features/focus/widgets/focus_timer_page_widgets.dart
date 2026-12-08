@@ -100,18 +100,21 @@ extension _FocusTimerPageWidgets on _EunoraFocusTimerPageState {
             finishLabel: 'Finalizar sesión',
             onFinish: _finish,
             skipLabel: 'Saltar enfoque',
+            // Visible en debug y producción durante todo el bloque de enfoque.
+            // Solo se deshabilita mientras una orden está sincronizándose.
             onSkip:
-                kDebugMode &&
-                    sessions != null &&
+                sessions != null &&
                     sessions.startConfirmed &&
-                    !sessions.busy &&
-                    !sessions.blocked &&
-                    !sessions.pending &&
                     !sessions.ended &&
                     !sessions.inRest &&
                     plan.breakMinutes > 0
                 ? _skipFocusForDemo
                 : null,
+            skipEnabled:
+                sessions != null &&
+                !sessions.busy &&
+                !sessions.blocked &&
+                !sessions.pending,
           ),
         );
       },

@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 
 /// Transición compartida del onboarding.
 ///
-/// La pantalla nueva aparece con una transición corta de opacidad, escala y
-/// desplazamiento. El movimiento lateral es intencionalmente pequeño: el
-/// cambio de etapa se comunica principalmente mediante el indicador superior.
+/// Cambia la opacidad sin desplazar ni escalar el contenido.
 PageRoute<T> eunoraOnboardingRoute<T>({required WidgetBuilder builder}) {
   return PageRouteBuilder<T>(
     transitionDuration: const Duration(milliseconds: 420),
@@ -16,13 +14,9 @@ PageRoute<T> eunoraOnboardingRoute<T>({required WidgetBuilder builder}) {
         curve: Curves.easeOutCubic,
         reverseCurve: Curves.easeInCubic,
       );
-
       return FadeTransition(
         opacity: Tween<double>(begin: 0, end: 1).animate(incoming),
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.985, end: 1).animate(incoming),
-          child: child,
-        ),
+        child: child,
       );
     },
   );

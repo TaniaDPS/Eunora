@@ -31,7 +31,7 @@ void main() {
       expect(finished, isFalse);
       final notice = find.byKey(const Key('anonymous-privacy-notice'));
       await tester.ensureVisible(notice);
-      await tester.tap(notice);
+      await tester.tap(find.byType(Checkbox));
       await tester.pump();
       await tester.ensureVisible(submit);
       await tester.tap(submit);
@@ -81,7 +81,7 @@ void main() {
     expect(find.text('Podrás cambiarlo después desde Perfil.'), findsOneWidget);
     expect(calls, 0);
     await tester.ensureVisible(notice);
-    await tester.tap(notice);
+    await tester.tap(find.byType(Checkbox));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('anonymous-notice-error')), findsNothing);
     await tester.tap(submit);
@@ -113,7 +113,7 @@ void main() {
     final detail = find.byKey(const Key('anonymous-storage-detail'));
     await tester.enterText(name, 'Ana');
     await tester.ensureVisible(notice);
-    await tester.tap(notice);
+    await tester.tap(find.byType(Checkbox));
     await tester.pumpAndSettle();
     await tester.ensureVisible(detail);
     await tester.tap(detail);

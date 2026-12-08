@@ -194,6 +194,7 @@ class UsageCaptureController extends ChangeNotifier {
       final allowed =
           state?['is_active'] == true && state?['is_current'] == true;
       final expanded = ApiSettings.hasGeneralUsageConsent(state);
+      final devicePermissionGranted = checkedPermission == 'granted';
       _trace(
         'Consentimiento: active=${state?['is_active']} '
         'current=${state?['is_current']} expanded=$expanded '
@@ -227,13 +228,27 @@ class UsageCaptureController extends ChangeNotifier {
           : null;
       final general =
           allowed &&
-          !revocationPending &&
+          expanded &&
           generalAvailable &&
+          devicePermissionGranted &&
           workEnd == null &&
           !focus.pending &&
           !focus.blocked &&
           !focus.suspendsUsageCapture &&
           focus.phase != 'work';
+      // Recover a local privacy guard left by an older failed revocation once
+      // the server confirms the consent again. This is safe because the server
+      // state above is checked first and the native version prevents races.
+      if (general &&
+          allowed &&
+          access['paused'] == true &&
+          (access['pause_version'] as int? ?? 0) == 0) {
+        await platform.pause(
+          owner,
+          false,
+          expectedVersion: access['pause_version'] as int?,
+        );
+      }
       _trace(
         'Decisión: general=$general allowed=$allowed '
         'revocationPending=$revocationPending workActive=${workEnd != null} '
@@ -242,9 +257,13 @@ class UsageCaptureController extends ChangeNotifier {
         'foreground=$foreground',
       );
       _owner = owner;
+      // El permiso del sistema no basta: fuera de Enfoque también debemos
+      // tener consentimiento vigente y ninguna revocación pendiente.
+      final captureAllowed =
+          devicePermissionGranted && allowed && !revocationPending;
       final captured = await platform.configure(
         owner: owner,
-        allowed: allowed && !revocationPending,
+        allowed: captureAllowed,
         generalUsage: general,
         foreground: foreground,
         focusId: workEnd == null ? null : focus.usageCaptureSessionId,
@@ -344,18 +363,11 @@ class UsageCaptureController extends ChangeNotifier {
     final consent = (await settings.consents())
         .where((value) => value['consent_type'] == 'usage_metrics_processing')
         .firstOrNull;
-    final revocationPending =
-        await settings.api.operations?.consentRevocationPending(
-          'usage_metrics_processing',
-        ) ??
-        false;
     final currentProfile = await settings.api.sessions.localProfileId();
     if (revision != _revision || profile != currentProfile) {
       return;
     }
-    if (revocationPending ||
-        consent?['is_active'] != true ||
-        consent?['is_current'] != true) {
+    if (consent?['is_active'] != true || consent?['is_current'] != true) {
       await refresh();
       return;
     }

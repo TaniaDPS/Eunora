@@ -426,8 +426,8 @@ void main() {
         ),
         findsNothing,
       );
-      expect(find.text('Tu mensaje personal'), findsOneWidget);
-      expect(find.textContaining('30 min + 10 min'), findsWidgets);
+      expect(find.text('Tu mensaje personal'), findsNothing);
+      expect(find.text('30 min +\n10 min de descanso'), findsOneWidget);
       expect(
         h.requests.any((r) => r.body.contains('NOTA LOCAL PRIVADA')),
         false,

@@ -21,12 +21,14 @@ class EunoraMisHabitosPage extends StatefulWidget {
     required this.onTabSelected,
     this.goalsRepository,
     this.onBack,
+    this.allHabitsOnly = false,
   });
 
   final HabitRepository repository;
   final ValueChanged<int> onTabSelected;
   final VoidCallback? onBack;
   final GoalsRepository? goalsRepository;
+  final bool allHabitsOnly;
 
   @override
   State<EunoraMisHabitosPage> createState() => _EunoraMisHabitosPageState();
@@ -148,6 +150,69 @@ class _EunoraMisHabitosPageState extends State<EunoraMisHabitosPage> {
     }
   }
 
+  Future<void> _toggleActive(Habit habit) async {
+    if (_updating.contains(habit.id)) return;
+    setState(() => _updating.add(habit.id));
+    try {
+      await widget.repository.setActive(
+        habitId: habit.id,
+        active: !habit.active,
+      );
+      if (mounted) await _load();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('No pudimos actualizar el hábito. Reintenta.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _updating.remove(habit.id));
+    }
+  }
+
+  Future<void> _showHistory(Habit habit) async {
+    final dates = habit.completedDates.toList()..sort((a, b) => b.compareTo(a));
+    final cutoff = habitDay(DateTime.now()).subtract(const Duration(days: 365));
+    final recent = dates.where((date) => !date.isBefore(cutoff)).toList();
+    String format(DateTime date) =>
+        '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Cumplimientos registrados'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: recent.isEmpty
+              ? const Text('Todavía no hay cumplimientos registrados.')
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Últimos 366 días. La meta semanal usa la configuración actual.',
+                    ),
+                    const SizedBox(height: 12),
+                    ...recent.map(
+                      (date) => Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 3),
+                        child: Text(format(date)),
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cerrar'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _editHabit(Habit habit) async {
     final result = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -206,46 +271,6 @@ class _EunoraMisHabitosPageState extends State<EunoraMisHabitosPage> {
     }
   }
 
-  void _history(Habit habit) {
-    final today = _todayFor(habit);
-    final since = DateTime.utc(
-      today.year,
-      today.month,
-      today.day,
-    ).subtract(const Duration(days: 365));
-    final dates =
-        habit.completedDates
-            .where((d) => !d.isBefore(habitDay(since)) && !d.isAfter(today))
-            .toList()
-          ..sort((a, b) => b.compareTo(a));
-    showDialog<void>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Cumplimientos registrados'),
-        scrollable: true,
-        content: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Últimos 366 días. La meta semanal usa la configuración actual.',
-            ),
-            if (dates.isEmpty) const Text('Sin cumplimientos en este periodo.'),
-            for (final date in dates)
-              Text(
-                '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}',
-              ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c),
-            child: const Text('Cerrar'),
-          ),
-        ],
-      ),
-    );
-  }
-
   Future<void> _openCreateHabit() async {
     final result = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
@@ -260,6 +285,20 @@ class _EunoraMisHabitosPageState extends State<EunoraMisHabitosPage> {
     if (!mounted || result != true) return;
 
     await _load();
+  }
+
+  void _openAllHabits() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => EunoraMisHabitosPage(
+          repository: widget.repository,
+          goalsRepository: widget.goalsRepository,
+          onTabSelected: widget.onTabSelected,
+          onBack: () => Navigator.of(context).pop(),
+          allHabitsOnly: true,
+        ),
+      ),
+    );
   }
 
   @override
@@ -331,6 +370,34 @@ class _EunoraMisHabitosPageState extends State<EunoraMisHabitosPage> {
                                   )
                                 : _habits.isEmpty
                                 ? _emptyState()
+                                : widget.allHabitsOnly
+                                ? SingleChildScrollView(
+                                    key: const ValueKey('all_habits_scroll'),
+                                    physics: const ClampingScrollPhysics(),
+                                    padding: const EdgeInsets.fromLTRB(
+                                      18,
+                                      0,
+                                      18,
+                                      14,
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        Text(
+                                          '${_habits.length} hábitos guardados',
+                                          style: _text(13, FontWeight.w500),
+                                        ),
+                                        const SizedBox(height: 12),
+                                        for (final habit in _habits) ...[
+                                          _habitCard(habit),
+                                          const SizedBox(height: 8),
+                                        ],
+                                        const SizedBox(height: 8),
+                                        _addButton(),
+                                      ],
+                                    ),
+                                  )
                                 : SingleChildScrollView(
                                     key: const ValueKey('habits_scroll'),
                                     physics: const ClampingScrollPhysics(),
@@ -350,7 +417,7 @@ class _EunoraMisHabitosPageState extends State<EunoraMisHabitosPage> {
                                         _sectionTitle(
                                           'Hábitos de hoy',
                                           action: 'Ver todos',
-                                          onAction: () => _showAll(),
+                                          onAction: _openAllHabits,
                                         ),
                                         const SizedBox(height: 10),
 

@@ -286,6 +286,7 @@ List<AgendaActivity> _agendaActivities(List<Habit>? habits, DateTime day) {
         category: _categoryOf(habit),
         completed: habit.isCompletedOn(day),
         hasFixedTime: scheduled != null,
+        isAgendaItem: false,
       ),
     );
   }

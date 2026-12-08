@@ -23,7 +23,7 @@ abstract interface class AnalyticsHistoryRepository {
 }
 
 String analyticsDuration(int? seconds) {
-  if (seconds == null) return 'Sin dato';
+  if (seconds == null) return 'Sin datos';
   final duration = Duration(seconds: seconds);
   if (duration.inHours > 0) {
     return '${duration.inHours} h ${duration.inMinutes % 60} min';

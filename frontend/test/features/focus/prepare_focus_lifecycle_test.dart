@@ -168,7 +168,7 @@ void main() {
           true,
         );
         expect(
-          find.text('17 min + 4 min de descanso'),
+          find.text('17 min +\n4 min de descanso'),
           preset == 'Personalizado' ? findsOneWidget : findsNothing,
         );
         expect(

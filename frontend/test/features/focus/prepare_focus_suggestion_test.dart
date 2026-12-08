@@ -139,7 +139,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Cada paso cuenta'), findsOneWidget);
-    expect(find.text('Eunora te sugiere'), findsNothing);
+    expect(find.text('Eunora te sugiere'), findsOneWidget);
     expect(find.text('¿Por qué este tiempo?'), findsNothing);
     expect(tester.takeException(), isNull);
   });

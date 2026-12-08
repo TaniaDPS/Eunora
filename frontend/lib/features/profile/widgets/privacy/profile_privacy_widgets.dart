@@ -40,7 +40,7 @@ class _PermissionsCard extends StatelessWidget {
       const SizedBox(height: 10),
       _PermissionItem(
         title: 'Notificaciones',
-        subtitle: 'Recibe recordatorios y sugerencias.',
+        subtitle: 'Recibe recordatorios y sugerencias suaves.',
         iconPath: _notificationIcon,
         background: const Color(0xFFFFF9F0),
         border: const Color(0xFFEBC879),

@@ -279,7 +279,7 @@ extension _AnalyticsTimesPageWidgets on _EunoraAnalyticsTimesPageState {
         '2h 36m',
         '16%',
         'assets/icons/features/task.png',
-        Color(0xFFA9C8F2),
+        Color(0xFFC8BFFF),
         true,
       ),
       (

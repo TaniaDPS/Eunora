@@ -20,7 +20,10 @@ class UsageMetricUploader extends ChangeNotifier {
   }) : now = now ?? DateTime.now;
 
   static const retention = Duration(hours: 24);
+  // Focus metrics keep their five-minute grouping for the API contract.
   static const groupDuration = Duration(minutes: 5);
+  // Daily usage is published in shorter windows so Analítica feels current.
+  static const generalGroupDuration = Duration(minutes: 1);
   static const spacing = Duration(
     seconds: 16,
   ); // <=225 attempts/hour, below 240.
@@ -285,6 +288,14 @@ class UsageMetricUploader extends ChangeNotifier {
       _seen.removeWhere((_, end) => (end as int) <= cutoff);
       final states = await settings.consents();
       if (!await _current(revision, profile)) return;
+      if (await api.operations?.consentRevocationPending(
+            'usage_metrics_processing',
+          ) ==
+          true) {
+        await _save();
+        _publish('consent_pending');
+        return;
+      }
       final consent = states
           .where((s) => s['consent_type'] == 'usage_metrics_processing')
           .firstOrNull;
@@ -330,13 +341,8 @@ class UsageMetricUploader extends ChangeNotifier {
         }
       }
       if (!await _current(revision, profile)) return;
-      if (await api.operations?.consentRevocationPending(
-            'usage_metrics_processing',
-          ) ==
-          true) {
-        _publish('consent_required');
-        return;
-      }
+      // The server's current consent is authoritative. A stale local queue
+      // entry must not block uploads after the user has granted consent again.
       final grant = DateTime.tryParse(consent?['occurred_at'] as String? ?? '');
       if (grant == null) throw const FormatException('Consent date is missing');
       final lowerBound = max(
@@ -602,11 +608,16 @@ class UsageMetricUploader extends ChangeNotifier {
       // but do not wait for one category to reach five minutes when the total
       // observed time already reaches that duration. Never round up.
       final observedTotal = observed.values.fold<int>(0, (a, b) => a + b);
-      if (elapsed >= groupDuration.inMilliseconds &&
-          (group.first['unobserved_ms'] != 0 ||
+      final isGeneral = group.first['capture_context'] == 'general_usage_v1';
+      final threshold = isGeneral
+          ? generalGroupDuration.inMilliseconds
+          : groupDuration.inMilliseconds;
+      if (elapsed >= threshold &&
+          (isGeneral ||
+              group.first['unobserved_ms'] != 0 ||
               observed.isEmpty ||
-              observedTotal >= groupDuration.inMilliseconds ||
-              elapsed >= groupDuration.inMilliseconds + 60000)) {
+              observedTotal >= threshold ||
+              elapsed >= threshold + 60000)) {
         _freeze(group);
         group = [];
       }

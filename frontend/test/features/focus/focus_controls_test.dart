@@ -41,17 +41,17 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Personalizado'), findsOneWidget);
-    expect(find.text('42 min + 8 min de descanso'), findsOneWidget);
-    expect(find.text('30 min + 10 min de descanso'), findsOneWidget);
+    expect(find.text('42 min +\n8 min de descanso'), findsOneWidget);
+    expect(find.text('30 min +\n10 min de descanso'), findsOneWidget);
     // Cambiar de preset y regresar conserva la duración personalizada.
     await tester.tap(find.bySemanticsLabel('Duración Clásico'));
     await tester.pump();
     await tester.tap(find.bySemanticsLabel('Duración Equilibrado'));
     await tester.pump();
-    expect(find.text('30 min + 10 min de descanso'), findsOneWidget);
+    expect(find.text('30 min +\n10 min de descanso'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Duración Personalizado'));
     await tester.pump();
-    expect(find.text('42 min + 8 min de descanso'), findsOneWidget);
+    expect(find.text('42 min +\n8 min de descanso'), findsOneWidget);
 
     final startButton = find.byKey(const ValueKey('prepare_start_focus'));
 

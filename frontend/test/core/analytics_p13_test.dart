@@ -495,7 +495,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('real_period_month')));
       await tester.pumpAndSettle();
       expect(repository.periods.last, 'month');
-      expect(find.text('Sin dato'), findsWidgets);
+      expect(find.text('Sin datos'), findsWidgets);
       expect(tester.takeException(), isNull);
     },
   );

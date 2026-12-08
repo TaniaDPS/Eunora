@@ -233,7 +233,7 @@ void main() {
       expect(server.profiles, isEmpty);
       final notice = find.byKey(const Key('anonymous-privacy-notice'));
       await tester.ensureVisible(notice);
-      await tester.tap(notice);
+      await tester.tap(find.byType(Checkbox));
       await tester.pump();
       await tester.ensureVisible(submit);
       await tester.tap(submit);

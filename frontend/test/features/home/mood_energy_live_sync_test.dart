@@ -14,25 +14,26 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
   }
 
-  testWidgets('Inicio muestra el último ánimo registrado, no el dato demo', (
-    tester,
-  ) async {
-    viewport(tester);
-    await MoodEnergyStore.shared.save(mood: 1, energy: 2);
-    await tester.pumpWidget(
-      EunoraApp(
-        dependencies: AppDependencies(homeRepository: DemoHomeRepository()),
-      ),
-    );
-    await tester.pumpAndSettle();
+  testWidgets(
+    'Inicio resume el ánimo y la energía registrados, no el dato demo',
+    (tester) async {
+      viewport(tester);
+      await MoodEnergyStore.shared.save(mood: 1, energy: 2);
+      await tester.pumpWidget(
+        EunoraApp(
+          dependencies: AppDependencies(homeRepository: DemoHomeRepository()),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('Muy mal'), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('home_metric_mood_energy')),
-      findsOneWidget,
-    );
-    expect(tester.takeException(), isNull);
-  });
+      expect(find.text('A tu ritmo'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('home_metric_mood_energy')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'Hoy lista registros reales y semana y mes reaccionan al guardado',

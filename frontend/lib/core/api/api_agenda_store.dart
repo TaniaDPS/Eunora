@@ -11,6 +11,16 @@ import 'api_client.dart';
 import 'api_repositories.dart';
 import 'local_content.dart';
 
+String _agendaCategoryToApi(AgendaActivityKind kind) => kind.name;
+
+AgendaActivityKind _agendaCategoryFromApi(
+  Object? value,
+  AgendaActivityKind fallback,
+) => AgendaActivityKind.values.firstWhere(
+  (kind) => kind.name == value,
+  orElse: () => fallback,
+);
+
 class ApiAgendaStore extends AgendaSessionStore {
   ApiAgendaStore(
     this.api,
@@ -52,6 +62,11 @@ class ApiAgendaStore extends AgendaSessionStore {
   final GoalsRepository goals;
   final HabitRepository habits;
   final DateTime Function() _now;
+  Future<bool> _registeredAccount() async {
+    await api.sessions.connect();
+    return api.sessions.accountEmail != null;
+  }
+
   @override
   DateTime get calendarToday => CalendarZone.dateAt(_now(), AppConfig.timeZone);
   late DateTime _day = calendarToday;
@@ -138,7 +153,9 @@ class ApiAgendaStore extends AgendaSessionStore {
                   as int?);
     return AgendaItem(
       id: planning?['id'] as String? ?? 'task:${row['id']}',
-      title: text['title'] as String? ?? 'Tarea sin texto local',
+      title: (row['title'] as String?)?.trim().isNotEmpty == true
+          ? (row['title'] as String).trim()
+          : text['title'] as String? ?? 'Tarea sin texto local',
       subtitle:
           'Tarea${duration == null ? '' : ' · $duration min'}'
           ' · Objetivo: ${goal?.title ?? 'No disponible'}',
@@ -188,26 +205,32 @@ class ApiAgendaStore extends AgendaSessionStore {
     );
     final start = row['start_time'] as String?;
     final end = row['end_time'] as String?;
-    final goalId = label['goal_id'] as String?;
+    final goalId = row['goal_id'] as String? ?? label['goal_id'] as String?;
     final goal = goalId == null
         ? null
         : await _relatedGoal(goalId, relatedGoals);
-    final duration = _duration(start, end) ?? label['duration_minutes'] as int?;
+    final duration =
+        _duration(start, end) ??
+        row['estimated_duration_minutes'] as int? ??
+        label['duration_minutes'] as int?;
+    final remoteTitle = (row['title'] as String?)?.trim();
     return AgendaItem(
       id: row['id'] as String,
-      title: label['title'] as String? ?? 'Actividad sin texto local',
+      title: remoteTitle?.isNotEmpty == true
+          ? remoteTitle!
+          : label['title'] as String? ?? 'Actividad sin texto local',
       subtitle:
           'Actividad${duration == null ? '' : ' · $duration min'}'
           '${goalId == null ? '' : ' · Objetivo: ${goal?.title ?? 'No disponible'}'}',
-      kind: AgendaActivityKind.values.firstWhere(
-        (v) => v.name == label['kind'],
-        orElse: () => AgendaActivityKind.personal,
+      kind: _agendaCategoryFromApi(
+        row['category'] ?? label['kind'],
+        AgendaActivityKind.personal,
       ),
       time: timeOf(start),
       completed: row['completed_at'] != null,
       scheduledDate: day,
       durationMinutes: duration,
-      goalId: label['goal_id'] as String?,
+      goalId: goalId,
       timeZone: row['time_zone'] as String,
       startTimeValue: start,
       endTimeValue: end,
@@ -224,6 +247,7 @@ class ApiAgendaStore extends AgendaSessionStore {
       row['client_habit_id'] as String,
       row,
     );
+    final serverTitle = row['title'] as String?;
     final flexible = row['frequency_type'] == 'times_per_week';
     final goalId = row['goal_id'] as String?;
     final goal = goalId == null
@@ -231,7 +255,9 @@ class ApiAgendaStore extends AgendaSessionStore {
         : await _relatedGoal(goalId, relatedGoals);
     return AgendaItem(
       id: 'habit:${row['id']}:${localDate(day)}',
-      title: label['title'] as String? ?? 'Hábito sin texto local',
+      title: serverTitle?.trim().isNotEmpty == true
+          ? serverTitle!.trim()
+          : label['title'] as String? ?? 'Hábito sin texto local',
       subtitle:
           'Hábito${flexible ? ' flexible' : ''} · ${row['completed_this_week']}/${row['target_this_week']} esta semana'
           '${goalId == null ? '' : ' · Objetivo: ${goal?.title ?? 'No disponible'}'}',
@@ -387,6 +413,7 @@ class ApiAgendaStore extends AgendaSessionStore {
         'El inicio anterior ya planificó otra tarea. Vuelve a la agenda antes de crear una nueva planificación.',
       );
     }
+    final registered = await _registeredAccount();
     final saved =
         existing ??
         await api.request(
@@ -399,7 +426,16 @@ class ApiAgendaStore extends AgendaSessionStore {
                 ? 'personal_activity'
                 : 'goal_task',
             if (item.taskId != null) 'goal_task_id': item.taskId,
-            if (item.taskId == null) 'label_kind': 'custom_local',
+            if (item.taskId == null) ...{
+              'label_kind': 'custom_local',
+              if (registered) ...{
+                'title': item.title,
+                'category': _agendaCategoryToApi(item.kind),
+                'goal_id': item.goalId,
+                if (item.time == null && item.durationMinutes != null)
+                  'estimated_duration_minutes': item.durationMinutes,
+              },
+            },
           },
         ) as Json;
     if (saved['archived_at'] != null) {
@@ -410,6 +446,30 @@ class ApiAgendaStore extends AgendaSessionStore {
     }
     if (existing != null) {
       await api.request('PATCH', 'agenda/items/${saved['id']}', body: schedule);
+      if (registered) {
+        final missing = <String, dynamic>{};
+        if (saved['title'] == null && item.title.trim().isNotEmpty) {
+          missing['title'] = item.title;
+        }
+        if (saved['category'] == null) {
+          missing['category'] = _agendaCategoryToApi(item.kind);
+        }
+        if (saved['goal_id'] == null && item.goalId != null) {
+          missing['goal_id'] = item.goalId;
+        }
+        if (saved['estimated_duration_minutes'] == null &&
+            item.time == null &&
+            item.durationMinutes != null) {
+          missing['estimated_duration_minutes'] = item.durationMinutes;
+        }
+        if (missing.isNotEmpty) {
+          await api.request(
+            'PATCH',
+            'agenda/items/${saved['id']}',
+            body: {'content_if_missing': missing},
+          );
+        }
+      }
     }
     await load();
   }
@@ -454,6 +514,7 @@ class ApiAgendaStore extends AgendaSessionStore {
     }
     final schedule = _schedule(item);
     final clientId = row['client_agenda_item_id'] as String;
+    final registered = await _registeredAccount();
     if (item.source == AgendaSource.activity) {
       await _saveLabel(clientId, item);
     } else {
@@ -462,6 +523,30 @@ class ApiAgendaStore extends AgendaSessionStore {
       });
     }
     await api.request('PATCH', 'agenda/items/${item.id}', body: schedule);
+    if (registered && item.source == AgendaSource.activity) {
+      final missing = <String, dynamic>{};
+      if (row['title'] == null && item.title.trim().isNotEmpty) {
+        missing['title'] = item.title;
+      }
+      if (row['category'] == null) {
+        missing['category'] = _agendaCategoryToApi(item.kind);
+      }
+      if (row['goal_id'] == null && item.goalId != null) {
+        missing['goal_id'] = item.goalId;
+      }
+      if (row['estimated_duration_minutes'] == null &&
+          item.time == null &&
+          item.durationMinutes != null) {
+        missing['estimated_duration_minutes'] = item.durationMinutes;
+      }
+      if (missing.isNotEmpty) {
+        await api.request(
+          'PATCH',
+          'agenda/items/${item.id}',
+          body: {'content_if_missing': missing},
+        );
+      }
+    }
     await load();
   }
 
