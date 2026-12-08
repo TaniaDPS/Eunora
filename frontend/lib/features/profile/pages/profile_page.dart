@@ -282,6 +282,7 @@ class _EunoraProfilePageState extends State<EunoraProfilePage> {
               : 'Configurar',
           onTap: () => _open(
             EunoraInterventionsPage(
+              reminders: widget.reminders,
               settings: widget.api == null ? null : ApiSettings(widget.api!),
               onOpenHistory: widget.onOpenInterventionsHistory,
               onTabSelected: widget.onTabSelected,

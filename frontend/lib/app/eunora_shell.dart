@@ -10,13 +10,16 @@ import '../features/habits/habits.dart';
 import '../features/home/home.dart';
 import '../features/intentions/intentions.dart';
 import '../features/messages_interventions/messages_interventions.dart';
-import '../features/messages_interventions/widgets/intervention_inbox.dart';
+import '../features/messages_interventions/data/demo/defense_interventions_repository.dart';
 import '../features/pause/pause.dart';
 import '../features/profile/profile.dart';
 import '../features/wellbeing/wellbeing.dart';
 import 'app_dependencies.dart';
 import '../core/api/operations_page.dart';
 import '../core/api/api_settings.dart';
+import '../core/api/api_interventions.dart';
+import '../core/api/api_client.dart';
+import '../core/api/local_content.dart' show isServerId;
 import '../core/reminders/android_reminders.dart';
 
 /// Controlador de navegación entre Inicio, Enfoque y Analítica.
@@ -41,6 +44,8 @@ class EunoraShell extends StatefulWidget {
 class _EunoraShellState extends State<EunoraShell> with WidgetsBindingObserver {
   int _selectedIndex = 0;
   String _analyticsSection = 'Resumen';
+  String? _openInterventionId;
+  bool _creatingDefense = false;
   FocusPreparationDraft _focusDraft = FocusPreparationDraft();
 
   @override
@@ -134,6 +139,112 @@ class _EunoraShellState extends State<EunoraShell> with WidgetsBindingObserver {
       if (!mounted) return;
 
       final kind = result['kind'];
+      if (kind == 'defense_demo') {
+        final id = result['id'];
+        if (id is! String || !isServerId(id)) return;
+        final repository = DefenseInterventionsRepository(
+          '${api.transport.baseUrl}#$profile',
+        );
+        final item = await repository.loadIntervention(id);
+        if (!mounted ||
+            await api.sessions.localProfileId() != profile ||
+            !mounted) {
+          return;
+        }
+        final response = result['response'];
+        if (item.canRespondAt(DateTime.now()) &&
+            (response == 'postponed' || response == 'dismissed')) {
+          final action = response == 'postponed'
+              ? EunoraInterventionStatus.postponed
+              : EunoraInterventionStatus.dismissed;
+          await repository.updateIntervention(
+            item.copyWith(
+              status: action,
+              postponedUntil: response == 'postponed'
+                  ? DateTime.now().add(const Duration(minutes: 10))
+                  : null,
+            ),
+          );
+          if (!mounted) return;
+        }
+        await _showIntervention(
+          await repository.loadIntervention(id),
+          repository,
+          demo: true,
+        );
+        return;
+      }
+      if (kind == 'intervention') {
+        final id = result['id'];
+        if (id is! String || !isServerId(id)) return;
+        final row = await api.request(
+          'GET',
+          'interventions/$id?deliverable_only=true&delivery_channel=in_app',
+          expectedProfileId: profile,
+        ) as Json;
+        if (!mounted ||
+            await api.sessions.localProfileId() != profile ||
+            api.sessions.canStartNew ||
+            !mounted) {
+          return;
+        }
+        final delivery = row['delivery'];
+        if (row['id'] != id ||
+            delivery is! Map ||
+            delivery['occurrence_key'] != result['occurrence']) {
+          return;
+        }
+        final item = ApiInterventions(api).decode(row);
+        final repository = widget.dependencies.messagesInterventionsRepository;
+        final response = result['response'];
+        if (response == 'postponed' || response == 'dismissed') {
+          final action = response == 'postponed'
+              ? EunoraInterventionStatus.postponed
+              : EunoraInterventionStatus.dismissed;
+          try {
+            await repository.updateIntervention(
+              item.copyWith(
+                status: action,
+                postponedUntil: action == EunoraInterventionStatus.postponed
+                    ? DateTime.now().add(const Duration(minutes: 10))
+                    : null,
+              ),
+            );
+            if (!mounted ||
+                await api.sessions.localProfileId() != profile ||
+                api.sessions.canStartNew ||
+                !mounted) {
+              return;
+            }
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  action == EunoraInterventionStatus.postponed
+                      ? 'Sugerencia pospuesta por 10 minutos.'
+                      : 'Sugerencia descartada.',
+                ),
+              ),
+            );
+            return;
+          } catch (_) {
+            // The existing detail can reconcile and retry the same journaled
+            // response. Never display a success for an unconfirmed write.
+            if (!mounted ||
+                await api.sessions.localProfileId() != profile ||
+                api.sessions.canStartNew ||
+                !mounted) {
+              return;
+            }
+          }
+        } else if (response != null && response != 'open') {
+          return;
+        }
+        await _showIntervention(
+          item,
+          widget.dependencies.messagesInterventionsRepository,
+        );
+        return;
+      }
       if (kind != 'agenda' && kind != 'habit' && kind != 'goal') {
         return;
       }
@@ -162,7 +273,7 @@ class _EunoraShellState extends State<EunoraShell> with WidgetsBindingObserver {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'No pudimos abrir el recordatorio. Inténtalo desde Inicio.',
+            'El aviso ya no está disponible o no pudimos actualizarlo.',
           ),
         ),
       );
@@ -266,11 +377,95 @@ class _EunoraShellState extends State<EunoraShell> with WidgetsBindingObserver {
     );
   }
 
+  Future<void> _showIntervention(
+    EunoraIntervention item,
+    MessagesInterventionsRepository repository, {
+    bool demo = false,
+  }) async {
+    if (!mounted || _openInterventionId == item.id) return;
+    _openInterventionId = item.id;
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => EunoraAnalyticsInterventionDetailPage(
+            intervention: item,
+            repository: repository,
+            pauseExecutions: demo ? null : widget.dependencies.pauseExecutions,
+            onTabSelected: _selectTab,
+          ),
+        ),
+      );
+    } finally {
+      if (_openInterventionId == item.id) _openInterventionId = null;
+    }
+  }
+
+  Future<void> _defenseDemo(IntentionSelection selection) async {
+    final api = widget.dependencies.api;
+    final key = intentionPresetKey(selection.categoryId, selection.title);
+    if (_creatingDefense || api == null || key == null) return;
+    _creatingDefense = true;
+    try {
+      final profile = await api.sessions.localProfileId();
+      if (profile == null || api.sessions.canStartNew || !mounted) return;
+      final owner = '${api.transport.baseUrl}#$profile';
+      final repository = DefenseInterventionsRepository(owner);
+      final item = await repository.create(key);
+      var posted = false;
+      try {
+        final result =
+            await (widget.dependencies.reminders?.platform ??
+                    const AndroidReminders())
+                .invoke('defenseIntervention', {
+                  'owner': owner,
+                  'id': item.id,
+                  'notification_copy': key,
+                });
+        posted = result['posted'] == true;
+      } catch (_) {
+        // Keep the detail closed if Android cannot publish the notice.
+      }
+      if (!mounted ||
+          await api.sessions.localProfileId() != profile ||
+          !mounted) {
+        return;
+      }
+      if (!posted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'No pudimos mostrar la notificación. Revisa los avisos de Eunora en tu teléfono.',
+            ),
+          ),
+        );
+      }
+      // The notification's existing openReminder/takeOpen route is the only
+      // entry point from this button into the demonstration detail.
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'No pudimos crear la demostración. Inténtalo nuevamente.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      _creatingDefense = false;
+    }
+  }
+
   Future<void> _openIntention() async {
     await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) => EunoraMiIntencionPage(
           repository: widget.dependencies.intentionRepository,
+          requestApi: widget.dependencies.api,
+          onRequested: widget.dependencies.reminders?.changed,
+          onDefenseDemo: widget.dependencies.api == null ? null : _defenseDemo,
+          syncExistingUsage:
+              widget.dependencies.usageCapture?.uploader?.refresh,
         ),
       ),
     );
@@ -343,21 +538,6 @@ class _EunoraShellState extends State<EunoraShell> with WidgetsBindingObserver {
             right: 16,
             bottom: 140,
             child: OperationStatus(operations: operations),
-          ),
-        if (widget
-            .dependencies
-            .messagesInterventionsRepository
-            .usesServerInterventions)
-          Positioned(
-            left: 16,
-            right: 16,
-            bottom: 76,
-            child: InterventionInbox(
-              pauseExecutions: widget.dependencies.pauseExecutions,
-              repository: widget.dependencies.messagesInterventionsRepository,
-              uploader: widget.dependencies.usageCapture?.uploader,
-              onTabSelected: _selectTab,
-            ),
           ),
       ],
     ),

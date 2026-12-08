@@ -26,9 +26,11 @@ class EunoraPauseCatalogPage extends StatefulWidget {
     this.api,
     this.interventionId,
     this.focusSessionId,
+    this.recommendedKind,
   });
   final ApiPauseExecutions? api;
   final String? interventionId, focusSessionId;
+  final PauseKind? recommendedKind;
   @override
   State<EunoraPauseCatalogPage> createState() => _EunoraPauseCatalogPageState();
 }
@@ -222,42 +224,53 @@ class _EunoraPauseCatalogPageState extends State<EunoraPauseCatalogPage> {
                 ..._records(),
                 const SizedBox(height: 20),
                 Text(
-                  '¿Qué necesitas ahora?',
+                  widget.recommendedKind == null
+                      ? '¿Qué necesitas ahora?'
+                      : 'Pausa recomendada',
                   style: EunoraTypography.sectionTitleStyle.copyWith(
                     color: EunoraTokens.ink,
                   ),
                 ),
                 const SizedBox(height: 10),
-                _CategoryCard(
-                  title: 'Calmarme',
-                  color: EunoraTokens.purple100,
-                  items: const [PauseKind.breathing, PauseKind.meditation],
-                  onOpen: (kind) => _open(context, kind),
-                ),
-                _CategoryCard(
-                  title: 'Despejar mi mente',
-                  color: EunoraTokens.teal100,
-                  items: const [PauseKind.sensory, PauseKind.mentalDump],
-                  onOpen: (kind) => _open(context, kind),
-                ),
-                _CategoryCard(
-                  title: 'Moverme un poco',
-                  color: EunoraTokens.blue100,
-                  items: const [PauseKind.stretch, PauseKind.walk],
-                  onOpen: (kind) => _open(context, kind),
-                ),
-                _CategoryCard(
-                  title: 'Entender lo que siento',
-                  color: EunoraTokens.pink100,
-                  items: const [PauseKind.emotion, PauseKind.situation],
-                  onOpen: (kind) => _open(context, kind),
-                ),
-                _CategoryCard(
-                  title: 'Desconectarme',
-                  color: EunoraTokens.coral100,
-                  items: const [PauseKind.screenBreak, PauseKind.environment],
-                  onOpen: (kind) => _open(context, kind),
-                ),
+                if (widget.recommendedKind case final kind?)
+                  _CategoryCard(
+                    title: 'Sugerencia de Eunora',
+                    color: EunoraTokens.teal100,
+                    items: [kind],
+                    onOpen: (kind) => _open(context, kind),
+                  )
+                else ...[
+                  _CategoryCard(
+                    title: 'Calmarme',
+                    color: EunoraTokens.purple100,
+                    items: const [PauseKind.breathing, PauseKind.meditation],
+                    onOpen: (kind) => _open(context, kind),
+                  ),
+                  _CategoryCard(
+                    title: 'Despejar mi mente',
+                    color: EunoraTokens.teal100,
+                    items: const [PauseKind.sensory, PauseKind.mentalDump],
+                    onOpen: (kind) => _open(context, kind),
+                  ),
+                  _CategoryCard(
+                    title: 'Moverme un poco',
+                    color: EunoraTokens.blue100,
+                    items: const [PauseKind.stretch, PauseKind.walk],
+                    onOpen: (kind) => _open(context, kind),
+                  ),
+                  _CategoryCard(
+                    title: 'Entender lo que siento',
+                    color: EunoraTokens.pink100,
+                    items: const [PauseKind.emotion, PauseKind.situation],
+                    onOpen: (kind) => _open(context, kind),
+                  ),
+                  _CategoryCard(
+                    title: 'Desconectarme',
+                    color: EunoraTokens.coral100,
+                    items: const [PauseKind.screenBreak, PauseKind.environment],
+                    onOpen: (kind) => _open(context, kind),
+                  ),
+                ],
               ],
             ),
           ),

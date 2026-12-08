@@ -32,6 +32,13 @@ class ApiInterventions {
     _ => throw const FormatException('Unknown intervention state'),
   };
 
+  String? _recommendedExercise(Json row) {
+    final action = row['recommended_action'];
+    if (action is! Map || action['kind'] != 'open_exercise') return null;
+    final id = action['exercise_id'];
+    return id == 'screenBreak' || id == 'breathing' ? id as String : null;
+  }
+
   EunoraIntervention decode(
     Json row, {
     Json? feedback,
@@ -48,8 +55,10 @@ class ApiInterventions {
     usedInformation: const [],
     postponedUntil: DateTime.tryParse(row['postponed_until'] as String? ?? ''),
     respondedAt: DateTime.tryParse(row['responded_at'] as String? ?? ''),
+    reasonCode: row['reason_code'] as String?,
     strategyName: row['strategy_name'] as String,
     strategyVersion: row['strategy_version'] as String,
+    recommendedExerciseId: _recommendedExercise(row),
     feedbackRating: feedback?['rating'] as String?,
     falsePositive: feedback?['false_positive'] == true,
     helped: feedback?['rating'] == 'useful',

@@ -32,6 +32,12 @@ from app.domain.intervention_frequency import (
     DEFAULT_INTERVENTION_LIMIT,
     effective_intervention_limit,
 )
+from app.domain.requested_interventions import (
+    MANUAL_PREFIX,
+    MANUAL_STRATEGY,
+    PRESET_MESSAGES,
+    recommended_exercise,
+)
 from app.domain.taxonomy import ActivityCategory, CategoryTaxonomyVersion
 
 
@@ -321,6 +327,18 @@ class InterventionDelivery(ApiSchema):
     expires_at: datetime
 
 
+class RequestedInterventionCreate(ApiSchema):
+    client_request_id: UUID
+    statement_key: str = Field(min_length=1, max_length=64)
+
+    @field_validator("statement_key")
+    @classmethod
+    def validate_statement_key(cls, value: str) -> str:
+        if value not in PRESET_MESSAGES:
+            raise ValueError("Unknown intention preset")
+        return value
+
+
 class InterventionRead(ApiSchema):
     id: UUID
     intention_id: UUID | None
@@ -343,6 +361,19 @@ class InterventionRead(ApiSchema):
 
     @model_validator(mode="after")
     def derive_recommended_action(self) -> "InterventionRead":
+        if self.strategy_name == MANUAL_STRATEGY and self.reason_code.startswith(
+            MANUAL_PREFIX
+        ):
+            preset = self.reason_code.removeprefix(MANUAL_PREFIX)
+            if preset in PRESET_MESSAGES:
+                requested_exercise = recommended_exercise(preset)
+                self.recommended_action = RecommendedAction(
+                    kind="open_exercise",
+                    exercise_id=(
+                        "screenBreak" if requested_exercise == "screenBreak" else "breathing"
+                    ),
+                )
+            return self
         # Stable, server-owned catalog IDs. No client navigation or new columns.
         if self.strategy_name == "rules" and self.strategy_version == "rules-general-v1":
             exercise = {

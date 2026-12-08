@@ -33,23 +33,68 @@ void main() {
   }
 
   testWidgets(
+    'pending suggestion shows primary actions and keeps the others in a sheet',
+    (tester) async {
+      final h = await detail(tester);
+      expect(
+        find.byKey(const Key('intervention-action-accepted')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('intervention-action-postponed')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('intervention-action-rejected')),
+        findsNothing,
+      );
+      expect(
+        tester.getSize(find.byKey(const Key('intervention-action-accepted'))),
+        tester.getSize(find.byKey(const Key('intervention-action-postponed'))),
+      );
+      expect(
+        tester.getSize(find.byKey(const Key('intervention-action-postponed'))),
+        tester.getSize(find.byKey(const Key('intervention-other-actions'))),
+      );
+      expect(find.textContaining('Estrategia:'), findsNothing);
+      await tap(tester, 'intervention-other-actions');
+      expect(
+        find.byKey(const Key('intervention-action-dismissed')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('intervention-action-rejected')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('intervention-action-intentionalUse')),
+        findsOneWidget,
+      );
+      await tap(tester, 'intervention-action-intentionalUse');
+      expect(h.server.events.single['action'], 'intentional_use');
+      expect(find.byKey(const Key('intervention-other-actions')), findsNothing);
+    },
+  );
+
+  testWidgets(
     'acceptance and persisted feedback do not simulate exercise completion',
     (tester) async {
       final h = await detail(tester);
       await tap(tester, 'intervention-action-accepted');
       expect(h.server.events.single['action'], 'accepted');
+      expect(find.textContaining('Aceptaste la sugerencia'), findsOneWidget);
+      expect(find.byKey(const Key('intervention-other-actions')), findsNothing);
       expect(
-        find.textContaining(
-          'Aceptar una sugerencia no registra una pausa realizada.',
-        ),
+        find.byKey(const Key('intervention-action-accepted')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('intervention_used_information')),
         findsOneWidget,
       );
-      final button = tester.widget<OutlinedButton>(
-        find.byKey(const Key('intervention-action-intentionalUse')),
-      );
-      expect(button.onPressed, isNull);
+      expect(find.text('Ver historial'), findsNothing);
       await tap(tester, 'intervention-feedback-incorrect');
-      expect(find.text('Guardada: no correspondía'), findsOneWidget);
+      expect(find.text('No correspondía'), findsOneWidget);
       expect(h.server.feedback!['false_positive'], isTrue);
       expect(h.server.events, hasLength(1));
       await tester.pumpWidget(const SizedBox.shrink());
@@ -63,7 +108,16 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Guardada: no correspondía'), findsOneWidget);
+      expect(
+        find.byKey(const Key('intervention-feedback-incorrect')),
+        findsOneWidget,
+      );
+      expect(
+        tester.getSize(find.byKey(const Key('intervention-feedback-useful'))),
+        tester.getSize(
+          find.byKey(const Key('intervention-feedback-incorrect')),
+        ),
+      );
       expect(tester.takeException(), isNull);
     },
   );
@@ -73,6 +127,7 @@ void main() {
     (tester) async {
       final h = await detail(tester);
       h.server.loseResponse = true;
+      await tap(tester, 'intervention-other-actions');
       await tap(tester, 'intervention-action-dismissed');
       expect(find.byKey(const Key('intervention-retry')), findsOneWidget);
       await tap(tester, 'intervention-retry');
@@ -94,27 +149,21 @@ void main() {
         'rejected',
         'intentionalUse',
       ]) {
-        expect(
-          tester
-              .widget<OutlinedButton>(
-                find.byKey(Key('intervention-action-$action')),
-              )
-              .onPressed,
-          isNull,
-        );
+        expect(find.byKey(Key('intervention-action-$action')), findsNothing);
       }
+      expect(find.byKey(const Key('intervention-other-actions')), findsNothing);
       expect(find.textContaining('Pospuesta hasta'), findsOneWidget);
       h.server.rows[interventionId]!['postponed_until'] = DateTime.now()
           .subtract(const Duration(seconds: 1))
           .toUtc()
           .toIso8601String();
-      final refresh = find.text('Actualizar estado');
+      final refresh = find.text('Actualizar sugerencia');
       await tester.ensureVisible(refresh);
       await tester.tap(refresh);
       await tester.pumpAndSettle();
       expect(
         tester
-            .widget<OutlinedButton>(
+            .widget<FilledButton>(
               find.byKey(const Key('intervention-action-accepted')),
             )
             .onPressed,

@@ -16,6 +16,8 @@ const reminderDefaults = <String, dynamic>{
 const reminderGrace = Duration(hours: 1);
 
 /// Only identifiers and times cross the native channel. Never titles or notes.
+/// Intervention history is deliberately ignored; only a fresh individual GET
+/// can authorize an immediate intervention via LocalReminders.
 ///
 /// [authorized] holds `key -> at_ms` from the last confirmed snapshot. A past
 /// occurrence is kept only if it was already authorized at that same instant and
@@ -47,33 +49,15 @@ Json reminderPlan({
   final paused = DateTime.tryParse(
     preferences['paused_until'] as String? ?? '',
   );
-  bool quiet(DateTime at) {
-    final local = CalendarZone.at(at, zone);
-    final value = local.hour * 60 + local.minute;
-    if (quietStart < 0 || quietEnd < 0) return false;
-    return quietStart <= quietEnd
-        ? value >= quietStart && value < quietEnd
-        : value >= quietStart || value < quietEnd;
-  }
 
   final result = <String, Json>{};
-  void add(
-    String key,
-    String kind,
-    DateTime at, {
-    bool confirmedIntervention = false,
-  }) {
+  void add(String key, String kind, DateTime at) {
     if (!at.isAfter(now) &&
         (now.difference(at) >= reminderGrace ||
-            (!confirmedIntervention &&
-                authorized[key] != at.millisecondsSinceEpoch))) {
+            authorized[key] != at.millisecondsSinceEpoch)) {
       return;
     }
     if (at.isAfter(expires)) return;
-    if (kind == 'intervention' || kind == 'postponed') {
-      if (quiet(at)) return;
-      if (paused != null && at.isBefore(paused)) return;
-    }
     result[key] = {
       'key': key,
       'kind': kind,
@@ -212,51 +196,6 @@ Json reminderPlan({
         focus['kind'] as String,
         DateTime.fromMillisecondsSinceEpoch(focus['at_ms'] as int, isUtc: true),
       );
-    }
-    final processing = consents
-        .where((s) => s['consent_type'] == 'usage_metrics_processing')
-        .firstOrNull;
-    final grant = DateTime.tryParse(
-      processing?['occurred_at'] as String? ?? '',
-    );
-    if (processing?['is_active'] == true &&
-        processing?['is_current'] == true &&
-        grant != null &&
-        preferences['suggestions_enabled'] == true &&
-        preferences['intention_deviation_enabled'] == true &&
-        preferences['support_style'] != 'disabled' &&
-        (preferences['max_per_24_hours'] as int) > 0) {
-      for (final row in interventions) {
-        // General rules require BE-3 immediate revalidation. History is never
-        // authority for these notifications; keep the existing focus reminders.
-        if (row['strategy_version'] == 'rules-general-v1' ||
-            row['reason_code'] == 'recreational_daily_limit_reached' ||
-            row['reason_code'] == 'rest_usage_minimum_reached') {
-          continue;
-        }
-        final generated = DateTime.parse(row['generated_at'] as String);
-        // A renewed grant must not revive a previous authorization's queue.
-        if (generated.isBefore(grant)) continue;
-        final postponed = row['status'] == 'postponed';
-        if (postponed
-            ? choices['postponed'] != true
-            : choices['interventions'] != true) {
-          continue;
-        }
-        if (!postponed && row['status'] != 'pending') continue;
-        final due = postponed
-            ? DateTime.tryParse(row['postponed_until'] as String? ?? '')
-            : generated;
-        if (due == null || now.difference(due) >= const Duration(hours: 1)) {
-          continue;
-        }
-        add(
-          'intervention:${row['id']}:${due.millisecondsSinceEpoch}',
-          postponed ? 'postponed' : 'intervention',
-          due,
-          confirmedIntervention: true,
-        );
-      }
     }
   }
   final items = result.values.toList()

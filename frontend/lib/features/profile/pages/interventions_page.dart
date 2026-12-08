@@ -6,10 +6,12 @@ class EunoraInterventionsPage extends StatefulWidget {
     this.onTabSelected,
     this.onOpenHistory,
     this.settings,
+    this.reminders,
   });
 
   final ValueChanged<int>? onTabSelected;
   final ApiSettings? settings;
+  final LocalReminders? reminders;
   final Future<void> Function()? onOpenHistory;
 
   @override

@@ -33,6 +33,12 @@ class AndroidReminders {
     await invoke('openSettings');
   }
 
+  Future<bool> testIntervention(String copyKey) async =>
+      (await invoke('testIntervention', {
+        'notification_copy': copyKey,
+      }))['posted'] ==
+      true;
+
   Future<void> openInterventionSettings() async {
     await invoke('openInterventionSettings');
   }

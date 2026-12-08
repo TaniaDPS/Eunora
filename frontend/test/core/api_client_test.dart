@@ -16,6 +16,32 @@ class MemoryCredentials implements CredentialStore {
 }
 
 void main() {
+  test('requested intervention preserves backend error codes only for its endpoint', () async {
+    final transport = ApiTransport(
+      baseUrl: 'http://api/api/v1',
+      client: MockClient(
+        (_) async => http.Response(
+          '{"error":{"code":"no_available_usage_metric"}}',
+          409,
+        ),
+      ),
+    );
+    await expectLater(
+      transport.send('POST', 'interventions/requested'),
+      throwsA(
+        isA<ApiException>()
+            .having((error) => error.status, 'status', 409)
+            .having((error) => error.code, 'code', 'no_available_usage_metric'),
+      ),
+    );
+    await expectLater(
+      transport.send('POST', 'usage-metrics'),
+      throwsA(
+        isA<ApiException>().having((error) => error.code, 'code', isNull),
+      ),
+    );
+  });
+
   test('profile-scoped writes verify authenticated owner before transport sends a body', () async {
     final transport = ApiTransport(
       baseUrl: 'http://api/api/v1',

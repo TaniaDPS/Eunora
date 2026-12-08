@@ -141,6 +141,7 @@ async def _intervention_count_if_allowed(
         select(func.count(Intervention.id)).where(
             Intervention.profile_id == profile_id,
             Intervention.generated_at >= now - timedelta(hours=24),
+            Intervention.strategy_name != "user_requested",
         )
     )
     count = count or 0
@@ -298,7 +299,10 @@ async def _metric_replay(
     if metric.payload_fingerprint != fingerprint:
         raise ConflictError("client_metric_id was already used with different content")
     intervention = await db.scalar(
-        select(Intervention).where(Intervention.usage_metric_id == metric.id)
+        select(Intervention).where(
+            Intervention.usage_metric_id == metric.id,
+            Intervention.strategy_name != "user_requested",
+        )
     )
     return UsageMetricResult(
         metric=UsageMetricRead.model_validate(metric),

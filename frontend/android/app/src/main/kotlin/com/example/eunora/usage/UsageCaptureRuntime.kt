@@ -36,6 +36,7 @@ class UsageCaptureRuntime private constructor(private val context: Context) {
     private var captureCursor: UsageCaptureCursor? = null
     private val lease = UsageCaptureLease()
     @Volatile var onConfirmationNeeded: (() -> Unit)? = null
+    @Volatile var onBackgroundTick: (() -> Unit)? = null
     private var wall = System.currentTimeMillis()
     private var elapsed = SystemClock.elapsedRealtime()
     private var reason = "no_active_focus"
@@ -278,5 +279,10 @@ class UsageCaptureRuntime private constructor(private val context: Context) {
         if (!cursor.collect(now, active.workEnd, synthetic)) { stop("unavailable", now); return }
         synthetic.removeAll { it.at < accumulator.cursor }
         if (now >= active.workEnd) stop("no_active_focus", active.workEnd)
+        else {
+            // The visible Android service drives uploads even when Flutter's UI
+            // is paused. No credentials or raw events cross this callback.
+            main.post { if (serviceRunning) onBackgroundTick?.invoke() }
+        }
     }
 }
