@@ -51,7 +51,7 @@ class Settings(BaseSettings):
     database_port: int = Field(default=5432, ge=1, le=65_535)
     db_echo: bool = False
     db_sslmode: Literal["disable", "verify-full"] = "disable"
-    expected_db_revision: str = "20261207_0030"
+    expected_db_revision: str = "20261207_0031"
 
     google_client_id: str = ""
     email_auth_enabled: bool = False

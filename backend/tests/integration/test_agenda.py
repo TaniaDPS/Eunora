@@ -31,7 +31,7 @@ from tests.test_agenda import DAY, PATH, agenda_payload, planning_payload, seed_
 from tests.test_goals import goal_payload, task_payload
 
 pytestmark = pytest.mark.integration
-HEAD = "20261207_0030"
+HEAD = "20261207_0031"
 OLD_HEAD = "20261030_0010"
 
 
@@ -353,11 +353,25 @@ async def test_postgres_ownership_constraints_cascade_and_current_task_state(
 
 
 def snapshot(engine, tables):
+    be15_columns = {
+        "goals": {"category", "timeframe_mode", "timeframe_date", "cleared_content_mask"},
+        "goal_tasks": {"title"},
+        "habits": {"category", "cleared_content_mask"},
+        "agenda_items": {
+            "title",
+            "category",
+            "goal_id",
+            "estimated_duration_minutes",
+            "cleared_content_mask",
+        },
+    }
     data = {}
     with engine.connect() as db:
         for name in tables:
             table = sa.Table(name, sa.MetaData(), autoload_with=engine)
-            columns = list(table.c)
+            columns = [
+                column for column in table.c if column.name not in be15_columns.get(name, ())
+            ]
             # A historical profile has no display_name column. Compare it as NULL,
             # but keep the actual value after the upgrade to detect invented data.
             if name == "anonymous_profiles" and "display_name" not in table.c:

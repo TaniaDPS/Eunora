@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from app.api.dependencies import CurrentProfile, DatabaseSession
 from app.api.pagination import PAGINATION_RESPONSES, Pagination, paginate_collection
-from app.api.preconditions import require_unchanged
+from app.api.preconditions import require_active_content_session, require_unchanged
 from app.api.rate_limits import profile_limit
 from app.api.responses import error_responses
 from app.domain.goals import GoalFilter
@@ -13,9 +13,13 @@ from app.models import Goal, GoalTask
 from app.schemas.goals import GoalCreate, GoalPatch, GoalRead, TaskCreate, TaskPatch, TaskRead
 from app.services import goals
 
-router = APIRouter(dependencies=[Depends(require_unchanged)], prefix="/goals", tags=["goals"])
+router = APIRouter(
+    dependencies=[Depends(require_active_content_session), Depends(require_unchanged)],
+    prefix="/goals",
+    tags=["goals"],
+)
 WRITE_ERRORS = error_responses(401, 404, 409, 422, 429, 503)
-TITLE_WRITE_ERRORS = {**WRITE_ERRORS, **error_responses(403)}
+CONTENT_WRITE_ERRORS = {**WRITE_ERRORS, **error_responses(403)}
 
 
 @router.post(
@@ -25,7 +29,7 @@ TITLE_WRITE_ERRORS = {**WRITE_ERRORS, **error_responses(403)}
     dependencies=[profile_limit("goal-write", 120)],
     responses={
         200: {"model": GoalRead, "description": "Identical creation replay"},
-        **TITLE_WRITE_ERRORS,
+        **CONTENT_WRITE_ERRORS,
     },
 )
 async def create(
@@ -70,7 +74,7 @@ async def get_goal(goal_id: UUID, profile: CurrentProfile, db: DatabaseSession) 
     "/{goal_id}",
     response_model=GoalRead,
     dependencies=[profile_limit("goal-write", 120)],
-    responses=TITLE_WRITE_ERRORS,
+    responses=CONTENT_WRITE_ERRORS,
 )
 async def patch_goal(
     goal_id: UUID,
@@ -104,7 +108,7 @@ async def archive(goal_id: UUID, profile: CurrentProfile, db: DatabaseSession) -
     dependencies=[profile_limit("goal-task-write", 240)],
     responses={
         200: {"model": TaskRead, "description": "Identical creation replay"},
-        **WRITE_ERRORS,
+        **CONTENT_WRITE_ERRORS,
     },
 )
 async def create_task(
@@ -161,12 +165,19 @@ async def get_task(
     "/{goal_id}/tasks/{task_id}",
     response_model=TaskRead,
     dependencies=[profile_limit("goal-task-write", 240)],
-    responses=WRITE_ERRORS,
+    responses=CONTENT_WRITE_ERRORS,
 )
 async def patch_task(
-    goal_id: UUID, task_id: UUID, payload: TaskPatch, profile: CurrentProfile, db: DatabaseSession
+    goal_id: UUID,
+    task_id: UUID,
+    payload: TaskPatch,
+    profile: CurrentProfile,
+    db: DatabaseSession,
+    request: Request,
 ) -> GoalTask:
-    return await goals.update_task(db, profile.id, goal_id, task_id, payload)
+    return await goals.update_task(
+        db, profile.id, goal_id, task_id, payload, has_if_match="if-match" in request.headers
+    )
 
 
 @router.delete(

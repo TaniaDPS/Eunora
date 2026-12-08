@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from app.api.dependencies import CurrentProfile, DatabaseSession
 from app.api.pagination import PAGINATION_RESPONSES, Pagination, paginate_collection
-from app.api.preconditions import require_unchanged
+from app.api.preconditions import require_active_content_session, require_unchanged
 from app.api.rate_limits import profile_limit
 from app.api.responses import error_responses
 from app.domain.habits import HabitFilter
@@ -22,9 +22,13 @@ from app.schemas.habits import (
 )
 from app.services import habits
 
-router = APIRouter(dependencies=[Depends(require_unchanged)], prefix="/habits", tags=["habits"])
+router = APIRouter(
+    dependencies=[Depends(require_active_content_session), Depends(require_unchanged)],
+    prefix="/habits",
+    tags=["habits"],
+)
 WRITE_ERRORS = error_responses(401, 404, 409, 422, 429, 503)
-TITLE_WRITE_ERRORS = {**WRITE_ERRORS, **error_responses(403)}
+CONTENT_WRITE_ERRORS = {**WRITE_ERRORS, **error_responses(403)}
 
 
 @router.post(
@@ -34,7 +38,7 @@ TITLE_WRITE_ERRORS = {**WRITE_ERRORS, **error_responses(403)}
     dependencies=[profile_limit("habit-write", 120)],
     responses={
         200: {"model": HabitRead, "description": "Identical creation replay"},
-        **TITLE_WRITE_ERRORS,
+        **CONTENT_WRITE_ERRORS,
     },
 )
 async def create(
@@ -83,7 +87,7 @@ async def get_habit(habit_id: UUID, profile: CurrentProfile, db: DatabaseSession
     "/{habit_id}",
     response_model=HabitRead,
     dependencies=[profile_limit("habit-write", 120)],
-    responses=TITLE_WRITE_ERRORS,
+    responses=CONTENT_WRITE_ERRORS,
 )
 async def patch_habit(
     habit_id: UUID,

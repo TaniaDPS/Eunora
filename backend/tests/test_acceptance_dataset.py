@@ -11,8 +11,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.domain.enums import ConsentAction, ConsentType, FeedbackRating, InterventionStatus
 from app.ml.acceptance import SourceRegistry, acceptance_label
 from app.ml.dataset import FeatureRecord, validate_feature_snapshot
-from app.models import ConsentEvent, InterventionFeedback, InterventionResponseEvent
+from app.models import (
+    AgendaItem,
+    ConsentEvent,
+    Goal,
+    GoalTask,
+    Habit,
+    InterventionFeedback,
+    InterventionResponseEvent,
+)
 from app.services.acceptance_dataset import AcceptanceExclusion, iter_acceptance_rows
+from app.services.training_dataset import iter_candidate_rows
 from tests.acceptance_support import PSEUDO, acceptance_entities, registry_for
 from tests.dataset_support import AS_OF, CAPTURED
 from tests.test_training_dataset import store as store
@@ -106,6 +115,64 @@ async def test_success_and_feedback_does_not_relabel(fixture):
     assert str(e.profile.id) not in str(wire) and str(e.metric.id) not in str(wire)
     e.db.commit.assert_not_called()
     e.db.flush.assert_not_called()
+
+
+async def test_synced_content_is_excluded_from_model_datasets(fixture):
+    e = fixture
+
+    async def training():
+        return [
+            result.row.to_dict()
+            async for result in iter_candidate_rows(e.db, PSEUDO, as_of=AS_OF)
+            if result.row is not None
+        ]
+
+    before_training = await training()
+    before_acceptance = [result.row.to_dict() for result in await extract(e)]
+    assert before_training and before_acceptance
+    shared = {
+        "profile_id": e.profile.id,
+        "label_kind": "custom_local",
+        "creation_fingerprint": "0" * 64,
+    }
+    goal = Goal(
+        client_goal_id=uuid4(),
+        title="Private Goal Title",
+        category="study",
+        timeframe_mode="date",
+        timeframe_date=AS_OF.date(),
+        **shared,
+    )
+    e.store.add(goal)
+    e.store.flush()
+    e.store.add_all(
+        [
+            GoalTask(goal_id=goal.id, client_task_id=uuid4(), title="Private Task Title", **shared),
+            Habit(
+                client_habit_id=uuid4(),
+                goal_id=goal.id,
+                category="work",
+                title="Private Habit Title",
+                frequency_type="daily",
+                time_zone="UTC",
+                **shared,
+            ),
+            AgendaItem(
+                client_agenda_item_id=uuid4(),
+                goal_id=goal.id,
+                title="Private Activity Title",
+                category="personal",
+                source_kind="personal_activity",
+                scheduled_date=AS_OF.date(),
+                time_zone="UTC",
+                estimated_duration_minutes=17,
+                **shared,
+            ),
+        ]
+    )
+    e.store.commit()
+    assert (await training()) == before_training
+    assert [result.row.to_dict() for result in await extract(e)] == before_acceptance
 
 
 @pytest.mark.parametrize(
