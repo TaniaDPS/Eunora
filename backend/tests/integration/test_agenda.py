@@ -244,7 +244,7 @@ async def test_concurrent_planning_is_serialized(
             assert active == 1
         elif scenario == "profile_delete":
             assert responses[0].status_code == 200
-            assert responses[1].status_code in {200, 404}
+            assert responses[1].status_code in {200, 401}
             assert await db.get(AnonymousProfile, UUID(owner_id)) is None
             assert active == 0
         else:
@@ -393,6 +393,7 @@ def test_upgrade_preserves_goals_tasks_habits_and_completions_and_safe_downgrade
     with Session(database.engine) as db:
         profiles = reflect(database.engine, "anonymous_profiles")
         goals = reflect(database.engine, "goals")
+        tasks = reflect(database.engine, "goal_tasks")
         habits = reflect(database.engine, "habits")
         db.execute(profiles.insert().values(id=owner, improvement_areas=[]))
         db.execute(
@@ -405,8 +406,8 @@ def test_upgrade_preserves_goals_tasks_habits_and_completions_and_safe_downgrade
             )
         )
         db.flush()
-        db.add(
-            GoalTask(
+        db.execute(
+            tasks.insert().values(
                 id=task_id,
                 profile_id=owner,
                 goal_id=goal_id,
