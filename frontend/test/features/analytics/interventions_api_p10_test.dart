@@ -216,6 +216,161 @@ void main() {
     },
   );
 
+  testWidgets('available suggestions show separate origins in cards', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final h = InterventionHarness();
+    await h.start();
+    const manualId = '00000000-0000-4000-8000-000000000811';
+    h.server.rows[manualId] = {
+      ...h.server.row(manualId),
+      'strategy_name': 'user_requested',
+      'strategy_version': 'user-requested-v1',
+      'message': 'Una pausa para respirar con calma.',
+    };
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EunoraAnalyticsInterventionsPage(
+          repository: h.repository,
+          onTabSelected: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, 'interventions_available');
+    final sheet = find.byKey(const ValueKey('available_interventions_sheet'));
+    expect(sheet, findsOneWidget);
+    for (final (id, origin) in [
+      (interventionId, 'Sugerencia automática'),
+      (manualId, 'Sugerencia voluntaria'),
+    ]) {
+      final card = find.descendant(
+        of: sheet,
+        matching: find.byKey(ValueKey('available_intervention_$id')),
+      );
+      expect(card, findsOneWidget);
+      expect(
+        find.descendant(of: card, matching: find.text(origin)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: card, matching: find.text('Pendiente')),
+        findsOneWidget,
+      );
+    }
+    await tap(tester, 'available_interventions_close');
+    expect(sheet, findsNothing);
+    expect(h.server.events, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('available suggestions have a dedicated empty state', (
+    tester,
+  ) async {
+    final h = InterventionHarness();
+    await h.start();
+    h.server.deliverable = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EunoraAnalyticsInterventionsPage(
+          repository: h.repository,
+          onTabSelected: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, 'interventions_available');
+    expect(
+      find.text('No tienes sugerencias disponibles ahora.'),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('available_interventions_close')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(Key('available_intervention_$interventionId')),
+      findsNothing,
+    );
+    await tap(tester, 'available_interventions_close');
+    expect(h.server.events, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final expiresBeforeOpen in [false, true]) {
+    testWidgets(
+      'available suggestions without phone notifications: $expiresBeforeOpen',
+      (tester) async {
+        final h = InterventionHarness();
+        await h.start();
+        h.server.notificationsEnabled = false;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: EunoraAnalyticsInterventionsPage(
+              repository: h.repository,
+              onTabSelected: (_) {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tap(tester, 'interventions_available');
+        expect(
+          find.byKey(Key('available_intervention_$interventionId')),
+          findsOneWidget,
+        );
+        h.server.deliverable = !expiresBeforeOpen;
+        await tap(tester, 'available_intervention_$interventionId');
+        if (expiresBeforeOpen) {
+          expect(
+            find.byType(EunoraAnalyticsInterventionDetailPage),
+            findsNothing,
+          );
+          expect(h.server.events, isEmpty);
+          return;
+        }
+        expect(
+          find.byType(EunoraAnalyticsInterventionDetailPage),
+          findsOneWidget,
+        );
+        await tap(tester, 'intervention-action-accepted');
+        expect(h.server.events.single['action'], 'accepted');
+        expect(
+          h.server.requests
+              .where((r) => r.url.queryParameters['deliverable_only'] == 'true')
+              .every(
+                (r) => r.url.queryParameters['delivery_channel'] == 'in_app',
+              ),
+          isTrue,
+        );
+      },
+    );
+  }
+
+  testWidgets('eligibility is rechecked before a new response', (tester) async {
+    final h = InterventionHarness();
+    await h.start();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EunoraAnalyticsInterventionsPage(
+          repository: h.repository,
+          onTabSelected: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, 'interventions_available');
+    await tap(tester, 'available_intervention_$interventionId');
+    h.server.deliverable = false;
+    await tap(tester, 'intervention-action-accepted');
+    expect(h.server.events, isEmpty);
+    expect(find.byKey(const Key('intervention-action-accepted')), findsNothing);
+    expect(find.text('Actualizar sugerencia'), findsOneWidget);
+  });
+
   testWidgets(
     'in-app delivery uses server deliverability and hides in background',
     (tester) async {

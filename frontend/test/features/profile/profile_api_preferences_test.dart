@@ -4,8 +4,10 @@ import 'package:eunora/app/app_dependencies.dart';
 import 'package:eunora/app/eunora_shell.dart';
 import 'package:eunora/features/home/data/demo/demo_home_repository.dart';
 
+import 'package:eunora/core/api/api_client.dart' show Json;
 import 'package:eunora/core/api/api_focus_sessions.dart';
 import 'package:eunora/core/api/api_settings.dart';
+import 'package:eunora/core/config/app_config.dart';
 import 'package:eunora/features/intentions/data/in_memory_intention_repository.dart';
 import 'package:eunora/features/intentions/domain/intention_repository.dart';
 import 'package:eunora/features/intentions/pages/mi_intencion_page.dart';
@@ -29,6 +31,19 @@ import '../../core/api_settings_test.dart' show SettingsServer;
 import '../../core/local_reminders_p15_test.dart'
     show RecordingReminders, ReminderServer;
 import '../../core/usage_capture_test.dart' show UsagePlatform;
+
+class _DefenseRecordingReminders extends RecordingReminders {
+  final demos = <Json>[];
+
+  @override
+  Future<Json> invoke(String method, [Json? arguments]) async {
+    if (method == 'defenseIntervention') {
+      demos.add(arguments!);
+      return {'posted': permission == 'granted'};
+    }
+    return super.invoke(method, arguments);
+  }
+}
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -158,19 +173,35 @@ void main() {
       await tester.pumpAndSettle();
       await tap(tester, find.byKey(const ValueKey('home_current_intention')));
       expect(find.byType(EunoraMiIntencionPage), findsOneWidget);
-      await tap(tester, find.byKey(preview));
-      expect(
-        server.requestedInterventions.single['statement_key'],
-        'eunora.social_media.mindful_use.v1',
+      final intentionPage = tester.widget<EunoraMiIntencionPage>(
+        find.byType(EunoraMiIntencionPage),
       );
-      await tap(tester, find.byKey(const ValueKey('intention-sleep')));
-      await tap(tester, find.byKey(const ValueKey('onboarding-statement-1')));
-      await tap(tester, find.byKey(preview));
+      expect(intentionPage.onDefenseDemo != null, AppConfig.defenseMode);
       expect(
-        server.requestedInterventions.last['statement_key'],
-        'eunora.rest.recover_energy.v1',
+        find.byKey(const Key('defense-demo-notification')),
+        AppConfig.defenseMode ? findsOneWidget : findsNothing,
       );
-      expect(server.requestedInterventions, hasLength(2));
+      expect(
+        find.byKey(preview),
+        AppConfig.defenseMode ? findsNothing : findsOneWidget,
+      );
+      if (AppConfig.defenseMode) {
+        expect(server.requestedInterventions, isEmpty);
+      } else {
+        await tap(tester, find.byKey(preview));
+        expect(
+          server.requestedInterventions.single['statement_key'],
+          'eunora.social_media.mindful_use.v1',
+        );
+        await tap(tester, find.byKey(const ValueKey('intention-sleep')));
+        await tap(tester, find.byKey(const ValueKey('onboarding-statement-1')));
+        await tap(tester, find.byKey(preview));
+        expect(
+          server.requestedInterventions.last['statement_key'],
+          'eunora.rest.recover_energy.v1',
+        );
+        expect(server.requestedInterventions, hasLength(2));
+      }
       expect(native.previewKeys, isEmpty);
       expect((await repository.loadSelection())?.categoryId, 'redes');
       expect(server.writes, isEmpty);
@@ -189,6 +220,7 @@ void main() {
       await tap(tester, find.text('Cambiar'));
       expect(find.byType(EunoraMiIntencionPage), findsOneWidget);
       expect(find.byKey(preview), findsNothing);
+      expect(find.byKey(const Key('defense-demo-notification')), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
       await tester.pumpWidget(
@@ -196,8 +228,67 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byKey(preview), findsNothing);
+      expect(find.byKey(const Key('defense-demo-notification')), findsNothing);
     },
   );
+
+  testWidgets('explicit defense notice uses native permission result only', (
+    tester,
+  ) async {
+    final server = SettingsServer();
+    await server.api.sessions.connect();
+    final native = _DefenseRecordingReminders()..permission = 'denied';
+    final reminders = remindersFor(server, native);
+    addTearDown(reminders.dispose);
+    final repository = InMemoryIntentionRepository(
+      const IntentionSelection(
+        categoryId: 'redes',
+        title: 'Usar las redes con más conciencia',
+      ),
+    );
+    await open(
+      tester,
+      EunoraShell(
+        dependencies: AppDependencies(
+          homeRepository: DemoHomeRepository(),
+          intentionRepository: repository,
+          api: server.api,
+          reminders: reminders,
+        ),
+      ),
+    );
+    await tap(tester, find.byKey(const ValueKey('home_current_intention')));
+    final demo = find.byKey(const Key('defense-demo-notification'));
+    expect(demo, AppConfig.defenseMode ? findsOneWidget : findsNothing);
+    expect(
+      find.byKey(const Key('test-intervention-notification')),
+      AppConfig.defenseMode ? findsNothing : findsOneWidget,
+    );
+    if (AppConfig.defenseMode) {
+      await tap(tester, demo);
+      expect(native.demos, hasLength(1));
+      expect(
+        find.textContaining('No pudimos mostrar la notificación'),
+        findsOneWidget,
+      );
+      expect(find.byType(EunoraMiIntencionPage), findsOneWidget);
+      native.permission = 'granted';
+      // Let the blocked-notice message expire before testing the next request.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await tap(tester, demo);
+      expect(native.demos, hasLength(2));
+      expect(
+        native.demos.last['notification_copy'],
+        'eunora.social_media.mindful_use.v1',
+      );
+      expect(native.demos.last['id'], isNot(native.demos.first['id']));
+      expect(find.byType(EunoraMiIntencionPage), findsOneWidget);
+    }
+    expect(server.requestedInterventions, isEmpty);
+    expect(server.writes, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('interventions can enable phone delivery for existing accounts', (
     tester,

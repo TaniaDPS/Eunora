@@ -52,3 +52,36 @@ silencio, duplicados, apertura fría/caliente y ejecución voluntaria de la paus
 - Tres acciones nativas: Ver sugerencia (sin registrar aceptación), En 10 min (`postponed` con fecha futura) y Ahora no (`dismissed`). Las dos respuestas abren Eunora y ejecutan la operación existente, autenticada, idempotente y con journal; si falla, el detalle permite reconciliarla. El propietario, ocurrencia y nonce de la notificación se validan antes de escribir. Rechazar, uso intencional y valoración siguen en el detalle. Deslizar el aviso no equivale a una respuesta.
 - El backend y el dataset ML no cambian: `accepted`/`useful` son señales positivas; `intentional_use`/`incorrect`/`false_positive` negativas; conflicto o ausencia de señal concluyente excluye la muestra. `dismissed`, `rejected`, `postponed` y `not_useful` por sí solos no forman una etiqueta binaria.
 - Se conserva la vigencia de evidencia, frecuencia, cuota local y preferencias. Posponer no garantiza un nuevo aviso si la evidencia vence o se alcanza la cuota. No se agregan detectores para áreas sin reglas generales ni se modifica Enfoque, permisos, canales o la alerta interna ya retirada.
+
+### Modo de defensa (P1)
+
+- `EUNORA_DEFENSE_MODE` es un `--dart-define` booleano de compilación, desactivado
+  por defecto. No es una preferencia del usuario ni una configuración del servidor.
+- Mi intención presenta un único botón según el modo de compilación. En una APK
+  normal, «Solicitar sugerencia» conserva la solicitud real. Si no hay métrica
+  elegible, intenta sincronizar las métricas existentes cuando el uploader está
+  disponible y reintenta con el mismo identificador. Si sigue sin haber métrica,
+  informa al usuario; nunca se transforma en una demostración.
+- Solo con `--dart-define=EUNORA_DEFENSE_MODE=true`, ese botón se sustituye por
+  «Demostración local»; no se ofrece una solicitud voluntaria real desde Mi intención.
+  Las intervenciones automáticas siguen funcionando normalmente en ambos modos.
+  La demostración usa la intención seleccionada y el perfil
+  local activo; no consulta métricas, consentimiento de uso, preferencias de
+  entrega del backend ni ejecuta el endpoint de solicitudes. No se abre el detalle
+  automáticamente: la notificación nativa debe publicarse y el usuario debe tocarla.
+- La demostración conserva el permiso de notificaciones de Android y el bloqueo del
+  canal. Si Android no permite publicar, se informa al usuario; no se modifica el
+  permiso ni se promete un banner o sonido. La demostración no modifica preferencias
+  reales ni consume cuotas automáticas, y no programa avisos futuros.
+- En una compilación normal se ignora también la apertura de avisos de demostración
+  antiguos. Los datos locales se conservan aislados por propietario; no se migran a
+  datos reales, no se envían a PostgreSQL y no alimentan ML.
+- Compilar la APK de defensa con `flutter build apk --release
+  --dart-define=EUNORA_DEFENSE_MODE=true` junto con los parámetros habituales de API.
+  Para una APK normal, omitir el define o establecerlo en `false`.
+- Ejecutar las pruebas de ambos modos desde `frontend`:
+
+  ```sh
+  flutter test test/features/analytics/defense_intervention_test.dart test/features/profile/profile_api_preferences_test.dart
+  flutter test --dart-define=EUNORA_DEFENSE_MODE=true test/features/analytics/defense_intervention_test.dart test/features/profile/profile_api_preferences_test.dart
+  ```

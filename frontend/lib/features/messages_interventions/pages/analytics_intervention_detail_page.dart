@@ -14,6 +14,7 @@ class EunoraAnalyticsInterventionDetailPage extends StatefulWidget {
   const EunoraAnalyticsInterventionDetailPage({
     super.key,
     this.pauseExecutions,
+    this.requireCurrentDelivery = false,
     required this.intervention,
     required this.repository,
     required this.onTabSelected,
@@ -21,6 +22,7 @@ class EunoraAnalyticsInterventionDetailPage extends StatefulWidget {
   final EunoraIntervention intervention;
   final MessagesInterventionsRepository repository;
   final ApiPauseExecutions? pauseExecutions;
+  final bool requireCurrentDelivery;
   final ValueChanged<int> onTabSelected;
   @override
   State<EunoraAnalyticsInterventionDetailPage> createState() =>
@@ -48,6 +50,7 @@ class _EunoraAnalyticsInterventionDetailPageState
   bool busy = false;
   bool loading = false, pending = false, failed = false;
   bool canDiscard = false;
+  bool _deliveryAvailable = false;
   String? error;
   EunoraIntervention? _current;
   EunoraIntervention get item => _current ?? widget.intervention;
@@ -76,9 +79,16 @@ class _EunoraAnalyticsInterventionDetailPageState
       if (!mounted) return;
       setState(() => canDiscard = discardable);
       final fresh = await widget.repository.loadIntervention(item.id);
+      final eligible =
+          !widget.requireCurrentDelivery ||
+          (!waiting &&
+              fresh.canRespondAt(DateTime.now()) &&
+              await widget.repository.loadDeliverableIntervention(fresh.id) !=
+                  null);
       if (mounted) {
         setState(() {
           _current = fresh;
+          _deliveryAvailable = eligible;
           failed = false;
         });
       }
@@ -150,17 +160,34 @@ class _EunoraAnalyticsInterventionDetailPageState
   };
 
   Future<void> _respond(EunoraInterventionStatus action) async {
-    if (!_available || !item.canRespondAt(DateTime.now())) return;
-    await _act(
-      () => widget.repository.updateIntervention(
+    if (!_available ||
+        !item.canRespondAt(DateTime.now()) ||
+        (widget.requireCurrentDelivery && !_deliveryAvailable)) {
+      return;
+    }
+    await _act(() async {
+      if (widget.requireCurrentDelivery) {
+        final fresh = await widget.repository.loadDeliverableIntervention(
+          item.id,
+        );
+        if (!mounted) return;
+        if (fresh == null) {
+          setState(() {
+            _deliveryAvailable = false;
+            error = 'La sugerencia ya no está disponible.';
+          });
+          return;
+        }
+      }
+      await widget.repository.updateIntervention(
         item.copyWith(
           status: action,
           postponedUntil: action == EunoraInterventionStatus.postponed
               ? DateTime.now().add(const Duration(minutes: 10))
               : null,
         ),
-      ),
-    );
+      );
+    });
   }
 
   Future<void> _otherActions() async {
@@ -440,6 +467,15 @@ class _EunoraAnalyticsInterventionDetailPageState
           ),
         ] else if (failed) ...[
           _primary('Reintentar', busy ? null : () => _act(() async {})),
+        ] else if (canRespond &&
+            widget.requireCurrentDelivery &&
+            !_deliveryAvailable &&
+            !loading) ...[
+          const Text('La sugerencia ya no está disponible.'),
+          _primary(
+            'Actualizar sugerencia',
+            busy ? null : () => _act(() async {}),
+          ),
         ] else if (canRespond) ...[
           _primary(
             _actionLabel(EunoraInterventionStatus.accepted),
@@ -655,6 +691,8 @@ class _EunoraAnalyticsInterventionDetailPageState
                                   if (!loading &&
                                       !failed &&
                                       item.canRespondAt(DateTime.now()) &&
+                                      (!widget.requireCurrentDelivery ||
+                                          _deliveryAvailable) &&
                                       widget.repository.contextSupport != null)
                                     ContextSupportCard(
                                       repository:

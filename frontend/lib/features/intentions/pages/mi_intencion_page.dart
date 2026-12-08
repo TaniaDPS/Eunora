@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 
 import '../../../core/api/api_client.dart';
+import '../../../core/config/app_config.dart';
 
 import '../../onboarding/pages/onboarding_accompaniment_page.dart';
 import '../domain/intention_catalog.dart';
@@ -79,7 +80,7 @@ class _EunoraMiIntencionPageState extends State<EunoraMiIntencionPage> {
 
   Future<void> _save(EunoraAccompanimentPreferences preferences) async {
     final selection = preferences.selection;
-    if (_saving || selection == null) return;
+    if (_saving || _previewing || selection == null) return;
     setState(() {
       _saving = true;
       _error = null;
@@ -104,7 +105,13 @@ class _EunoraMiIntencionPageState extends State<EunoraMiIntencionPage> {
   Future<void> _preview(IntentionSelection selection) async {
     final api = widget.requestApi;
     final key = intentionPresetKey(selection.categoryId, selection.title);
-    if (api == null || key == null || _previewing || _saving) return;
+    if (AppConfig.defenseMode ||
+        api == null ||
+        key == null ||
+        _previewing ||
+        _saving) {
+      return;
+    }
     setState(() => _previewing = true);
     String? message;
     try {
@@ -131,19 +138,6 @@ class _EunoraMiIntencionPageState extends State<EunoraMiIntencionPage> {
       try {
         await submit();
       } on ApiException catch (failure) {
-        final demo = widget.onDefenseDemo;
-        if (failure.code == 'no_available_usage_metric' && demo != null) {
-          // A definitive rejection means no server record was created.
-          // Use the same button for the local, explicitly labelled demo.
-          if (!mounted ||
-              await api.sessions.localProfileId() != profile ||
-              !mounted) {
-            return;
-          }
-          _requestId = null;
-          await demo(selection);
-          return;
-        }
         final sync = widget.syncExistingUsage;
         if (failure.code != 'no_available_usage_metric' || sync == null) {
           rethrow;
@@ -204,6 +198,34 @@ class _EunoraMiIntencionPageState extends State<EunoraMiIntencionPage> {
     }
   }
 
+  /// An explicit local demo, never a fallback from a server request.
+  Future<void> _demonstrate(IntentionSelection selection) async {
+    final demo = widget.onDefenseDemo;
+    if (!AppConfig.defenseMode ||
+        demo == null ||
+        _previewing ||
+        _saving ||
+        intentionPresetKey(selection.categoryId, selection.title) == null) {
+      return;
+    }
+    setState(() => _previewing = true);
+    try {
+      await demo(selection);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'No pudimos crear la demostración. Inténtalo nuevamente.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _previewing = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loading || _loadFailed) {
@@ -227,7 +249,12 @@ class _EunoraMiIntencionPageState extends State<EunoraMiIntencionPage> {
       initialPreferences: _initial,
       intentionOnly: true,
       intentionSaving: _saving,
-      onPreviewIntention: widget.requestApi == null ? null : _preview,
+      onPreviewIntention: !AppConfig.defenseMode && widget.requestApi != null
+          ? _preview
+          : null,
+      onDemoIntention: AppConfig.defenseMode && widget.onDefenseDemo != null
+          ? _demonstrate
+          : null,
       previewBusy: _previewing,
       intentionError: _error,
       showEmotionLogging: false,

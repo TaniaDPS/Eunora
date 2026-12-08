@@ -17,8 +17,12 @@ class PauseHistoryEntry {
   DateTime get occurredAt => pause == null
       ? suggestion!.occurredAt
       : DateTime.parse(pause!['started_at'] as String);
-  String get origin =>
-      fromSuggestion ? 'Desde una sugerencia' : 'Por mi cuenta';
+  String get origin => switch (suggestion?.strategyName) {
+    'user_requested' => 'Sugerencia voluntaria',
+    'defense_demo' => 'Demostración',
+    String _ => 'Sugerencia automática',
+    _ => fromSuggestion ? 'Desde una sugerencia' : 'Por mi cuenta',
+  };
 
   /// The pause completion screen records the three choices as 5, 3 and 1.
   /// Older intermediate scores are not a current three-choice response.
@@ -92,12 +96,32 @@ class PauseHistory {
     return !day.isBefore(first) && !day.isAfter(today);
   }
 
+  bool _automatic(EunoraIntervention item) =>
+      item.strategyName != 'user_requested' &&
+      item.strategyName != 'defense_demo';
+
   int suggested(DateTime now) => suggestions.values
-      .where((item) => _thisWeek(item.occurredAt, now))
+      .where((item) => _automatic(item) && _thisWeek(item.occurredAt, now))
       .length;
   int accepted(DateTime now) => suggestions.values
       .where(
         (item) =>
+            _automatic(item) &&
+            item.status == EunoraInterventionStatus.accepted &&
+            _thisWeek(item.respondedAt ?? item.occurredAt, now),
+      )
+      .length;
+  int requested(DateTime now) => suggestions.values
+      .where(
+        (item) =>
+            item.strategyName == 'user_requested' &&
+            _thisWeek(item.occurredAt, now),
+      )
+      .length;
+  int requestedAccepted(DateTime now) => suggestions.values
+      .where(
+        (item) =>
+            item.strategyName == 'user_requested' &&
             item.status == EunoraInterventionStatus.accepted &&
             _thisWeek(item.respondedAt ?? item.occurredAt, now),
       )

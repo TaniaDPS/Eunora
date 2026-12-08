@@ -164,6 +164,8 @@ abstract class MessagesInterventionsRepository extends ChangeNotifier {
   Future<EunoraIntervention> loadIntervention(String id) async =>
       (await loadInterventions()).firstWhere((item) => item.id == id);
   Future<List<EunoraIntervention>> loadDeliverableInterventions() async => [];
+  Future<EunoraIntervention?> loadDeliverableIntervention(String id) async =>
+      null;
   Future<void> saveInterventionFeedback(
     String id,
     String rating,

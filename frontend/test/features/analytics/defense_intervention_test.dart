@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:eunora/core/api/api_client.dart';
+import 'package:eunora/core/config/app_config.dart';
 import 'package:eunora/features/intentions/intentions.dart';
 import 'package:eunora/features/onboarding/pages/onboarding_accompaniment_page.dart';
 import 'package:flutter/material.dart';
@@ -17,83 +18,162 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
   for (final hasMetric in [true, false]) {
-    testWidgets(
-      'one request button requests a notice without opening the detail: $hasMetric',
-      (tester) async {
-        tester.view.physicalSize = const Size(412, 915);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.resetPhysicalSize);
-        addTearDown(tester.view.resetDevicePixelRatio);
-        final credentials = MemoryCredentials()
-          ..value = jsonEncode({
-            'token': newSessionToken(),
-            'profile_id': 'owner-a',
-          });
-        final requests = <Json>[];
-        final transport = ApiTransport(
-          baseUrl: 'http://api/api/v1',
-          client: MockClient((request) async {
-            if (request.url.path.endsWith('/sessions/me')) {
-              return http.Response('{"id":"owner-a"}', 200);
-            }
-            expect(request.url.path, endsWith('/interventions/requested'));
-            requests.add(jsonDecode(request.body) as Json);
-            return hasMetric
-                ? http.Response('{"id":"real-intervention"}', 201)
-                : http.Response(
-                    '{"error":{"code":"no_available_usage_metric"}}',
-                    409,
-                  );
-          }),
-        );
-        final api = ApiClient(
-          transport,
-          AnonymousSessions(transport, credentials),
-        );
-        const selected = IntentionSelection(
-          categoryId: 'redes',
-          title: 'Cuidar el tiempo que paso en el teléfono',
-        );
-        final localDemos = <IntentionSelection>[];
-        var noticeRequests = 0;
-        await tester.pumpWidget(
-          MaterialApp(
-            home: EunoraMiIntencionPage(
-              repository: InMemoryIntentionRepository(selected),
-              requestApi: api,
-              onDefenseDemo: (selection) async {
-                localDemos.add(selection);
-              },
-              onRequested: () {
-                noticeRequests++;
-              },
-              syncExistingUsage: () async {
-                fail('The demo must not wait for capture.');
-              },
-            ),
+    testWidgets('real request never falls back to a demo: $hasMetric', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final credentials = MemoryCredentials()
+        ..value = jsonEncode({
+          'token': newSessionToken(),
+          'profile_id': 'owner-a',
+        });
+      final requests = <Json>[];
+      final transport = ApiTransport(
+        baseUrl: 'http://api/api/v1',
+        client: MockClient((request) async {
+          if (request.url.path.endsWith('/sessions/me')) {
+            return http.Response('{"id":"owner-a"}', 200);
+          }
+          expect(request.url.path, endsWith('/interventions/requested'));
+          requests.add(jsonDecode(request.body) as Json);
+          return hasMetric
+              ? http.Response('{"id":"real-intervention"}', 201)
+              : http.Response(
+                  '{"error":{"code":"no_available_usage_metric"}}',
+                  409,
+                );
+        }),
+      );
+      final api = ApiClient(
+        transport,
+        AnonymousSessions(transport, credentials),
+      );
+      const selected = IntentionSelection(
+        categoryId: 'redes',
+        title: 'Cuidar el tiempo que paso en el teléfono',
+      );
+      final localDemos = <IntentionSelection>[];
+      var noticeRequests = 0;
+      var syncAttempts = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EunoraMiIntencionPage(
+            repository: InMemoryIntentionRepository(selected),
+            requestApi: api,
+            onDefenseDemo: (selection) async {
+              localDemos.add(selection);
+            },
+            onRequested: () {
+              noticeRequests++;
+            },
+            syncExistingUsage: () async {
+              syncAttempts++;
+            },
           ),
-        );
-        await tester.pumpAndSettle();
-        final button = find.byKey(const Key('test-intervention-notification'));
-        expect(button, findsOneWidget);
-        expect(find.text('Demostración inmediata'), findsNothing);
-        await tester.ensureVisible(button);
-        await tester.tap(button);
-        await tester.pumpAndSettle();
-        expect(requests, hasLength(1));
-        expect(
-          requests.single['statement_key'],
-          'eunora.social_media.care_for_time.v1',
-        );
-        expect(noticeRequests, hasMetric ? 1 : 0);
-        expect(find.byType(EunoraMiIntencionPage), findsOneWidget);
-        expect(find.text('Sugerencia de Eunora'), findsNothing);
-        expect(localDemos, hasLength(hasMetric ? 0 : 1));
-        if (!hasMetric) expect(localDemos.single.title, selected.title);
+        ),
+      );
+      await tester.pumpAndSettle();
+      final button = find.byKey(const Key('test-intervention-notification'));
+      expect(button, AppConfig.defenseMode ? findsNothing : findsOneWidget);
+      expect(
+        find.byKey(const Key('defense-demo-notification')),
+        AppConfig.defenseMode ? findsOneWidget : findsNothing,
+      );
+      if (AppConfig.defenseMode) {
+        expect(requests, isEmpty);
+        expect(syncAttempts, 0);
+        expect(noticeRequests, 0);
+        expect(localDemos, isEmpty);
         expect(tester.takeException(), isNull);
-      },
-    );
+        return;
+      }
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      final retryExpected = !hasMetric;
+      expect(requests, hasLength(retryExpected ? 2 : 1));
+      expect(syncAttempts, retryExpected ? 1 : 0);
+      expect(
+        requests.map((request) => request['statement_key']),
+        everyElement('eunora.social_media.care_for_time.v1'),
+      );
+      if (retryExpected) {
+        expect(
+          requests.last['client_request_id'],
+          requests.first['client_request_id'],
+        );
+        expect(find.textContaining('Usa alguna aplicación'), findsOneWidget);
+      }
+      expect(noticeRequests, hasMetric ? 1 : 0);
+      expect(find.byType(EunoraMiIntencionPage), findsOneWidget);
+      expect(find.text('Sugerencia de Eunora'), findsNothing);
+      expect(localDemos, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
   }
+  testWidgets('explicit local demo does not request metrics or consent', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final credentials = MemoryCredentials();
+    var networkCalls = 0;
+    final transport = ApiTransport(
+      baseUrl: 'http://api/api/v1',
+      client: MockClient((_) async {
+        networkCalls++;
+        throw StateError('The local demo must not call the API.');
+      }),
+    );
+    final api = ApiClient(transport, AnonymousSessions(transport, credentials));
+    const selected = IntentionSelection(
+      categoryId: 'redes',
+      title: 'Cuidar el tiempo que paso en el teléfono',
+    );
+    final localDemos = <IntentionSelection>[];
+    var syncAttempts = 0;
+    var realNotices = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EunoraMiIntencionPage(
+          repository: InMemoryIntentionRepository(selected),
+          requestApi: api,
+          onDefenseDemo: (selection) async {
+            localDemos.add(selection);
+          },
+          onRequested: () => realNotices++,
+          syncExistingUsage: () async {
+            syncAttempts++;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final demo = find.byKey(const Key('defense-demo-notification'));
+    expect(demo, AppConfig.defenseMode ? findsOneWidget : findsNothing);
+    expect(
+      find.byKey(const Key('test-intervention-notification')),
+      AppConfig.defenseMode ? findsNothing : findsOneWidget,
+    );
+    if (AppConfig.defenseMode) {
+      await tester.ensureVisible(demo);
+      await tester.tap(demo);
+      await tester.pumpAndSettle();
+      expect(localDemos.single.title, selected.title);
+    } else {
+      expect(localDemos, isEmpty);
+    }
+    expect(networkCalls, 0);
+    expect(syncAttempts, 0);
+    expect(realNotices, 0);
+    expect(find.byType(EunoraMiIntencionPage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('onboarding does not offer the request button', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(home: EunoraOnboardingAccompanimentPage()),
@@ -103,7 +183,7 @@ void main() {
       find.byKey(const Key('test-intervention-notification')),
       findsNothing,
     );
-    expect(find.text('Demostración inmediata'), findsNothing);
+    expect(find.byKey(const Key('defense-demo-notification')), findsNothing);
   });
   test(
     'all preset messages and local feedback remain isolated by owner',

@@ -35,11 +35,15 @@ class AnalyticsSummary {
     required this.bestDay,
     this.pausesCompleted,
     this.interventionsResponded,
+    this.requestedInterventionsResponded,
   });
 
   final bool isDemo;
   final int? pausesCompleted;
   final int? interventionsResponded;
+
+  /// Null for older servers that do not distinguish the origin.
+  final int? requestedInterventionsResponded;
   final int? goalsCompleted;
   final int? goalsThisWeek;
   final String? focusTotal;
@@ -56,6 +60,7 @@ class AnalyticsSummary {
   bool get hasData =>
       pausesCompleted != null ||
       interventionsResponded != null ||
+      requestedInterventionsResponded != null ||
       goalsCompleted != null ||
       focusTotal != null ||
       wellbeingStatus != null ||

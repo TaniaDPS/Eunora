@@ -157,10 +157,14 @@ extension _AnalyticsPageWidgets on _EunoraAnalyticsPageState {
         icon: 'assets/icons/features/intervention.png',
         tone: const Color(0xFFEEE8FF),
         value: '${data.interventionsResponded ?? '—'}',
-        label: data.interventionsResponded == 1
+        label: data.requestedInterventionsResponded != null
+            ? 'Automáticas respondidas'
+            : data.interventionsResponded == 1
             ? 'Intervención respondida'
             : 'Intervenciones respondidas',
-        detail: '',
+        detail: data.requestedInterventionsResponded == null
+            ? ''
+            : 'Voluntarias respondidas: ${data.requestedInterventionsResponded}',
         valueFontSize: 24,
       ),
     ];

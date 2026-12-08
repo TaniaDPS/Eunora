@@ -20,6 +20,7 @@ import '../core/api/api_settings.dart';
 import '../core/api/api_interventions.dart';
 import '../core/api/api_client.dart';
 import '../core/api/local_content.dart' show isServerId;
+import '../core/config/app_config.dart';
 import '../core/reminders/android_reminders.dart';
 
 /// Controlador de navegación entre Inicio, Enfoque y Analítica.
@@ -140,6 +141,7 @@ class _EunoraShellState extends State<EunoraShell> with WidgetsBindingObserver {
 
       final kind = result['kind'];
       if (kind == 'defense_demo') {
+        if (!AppConfig.defenseMode) return;
         final id = result['id'];
         if (id is! String || !isServerId(id)) return;
         final repository = DefenseInterventionsRepository(
@@ -401,16 +403,33 @@ class _EunoraShellState extends State<EunoraShell> with WidgetsBindingObserver {
   }
 
   Future<void> _defenseDemo(IntentionSelection selection) async {
+    if (!AppConfig.defenseMode) return;
     final api = widget.dependencies.api;
     final key = intentionPresetKey(selection.categoryId, selection.title);
     if (_creatingDefense || api == null || key == null) return;
     _creatingDefense = true;
     try {
       final profile = await api.sessions.localProfileId();
-      if (profile == null || api.sessions.canStartNew || !mounted) return;
+      if (!mounted) return;
+      if (profile == null || api.sessions.canStartNew) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Abre una sesión de Eunora para usar la demostración.',
+            ),
+          ),
+        );
+        return;
+      }
       final owner = '${api.transport.baseUrl}#$profile';
       final repository = DefenseInterventionsRepository(owner);
       final item = await repository.create(key);
+      if (!mounted ||
+          await api.sessions.localProfileId() != profile ||
+          api.sessions.canStartNew ||
+          !mounted) {
+        return;
+      }
       var posted = false;
       try {
         final result =
@@ -463,7 +482,10 @@ class _EunoraShellState extends State<EunoraShell> with WidgetsBindingObserver {
           repository: widget.dependencies.intentionRepository,
           requestApi: widget.dependencies.api,
           onRequested: widget.dependencies.reminders?.changed,
-          onDefenseDemo: widget.dependencies.api == null ? null : _defenseDemo,
+          onDefenseDemo:
+              AppConfig.defenseMode && widget.dependencies.api != null
+              ? _defenseDemo
+              : null,
           syncExistingUsage:
               widget.dependencies.usageCapture?.uploader?.refresh,
         ),
