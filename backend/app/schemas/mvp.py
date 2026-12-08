@@ -361,9 +361,7 @@ class InterventionRead(ApiSchema):
 
     @model_validator(mode="after")
     def derive_recommended_action(self) -> "InterventionRead":
-        if self.strategy_name == MANUAL_STRATEGY and self.reason_code.startswith(
-            MANUAL_PREFIX
-        ):
+        if self.strategy_name == MANUAL_STRATEGY and self.reason_code.startswith(MANUAL_PREFIX):
             preset = self.reason_code.removeprefix(MANUAL_PREFIX)
             if preset in PRESET_MESSAGES:
                 requested_exercise = recommended_exercise(preset)

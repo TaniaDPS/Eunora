@@ -55,7 +55,8 @@ async def test_request_real_history_delivery_and_feedback(h):
     assert other.status_code == 404
     due = h.clock.now.return_value + timedelta(minutes=10)
     postponed = await h.client.post(
-        f"{detail}/responses", headers=h.owner.headers,
+        f"{detail}/responses",
+        headers=h.owner.headers,
         json={
             "client_response_id": str(uuid4()),
             "action": "postponed",
@@ -67,12 +68,14 @@ async def test_request_real_history_delivery_and_feedback(h):
     h.clock.now.return_value = due
     assert (await h.client.get(detail, headers=h.owner.headers, params=params)).status_code == 200
     accepted = await h.client.post(
-        f"{detail}/responses", headers=h.owner.headers,
+        f"{detail}/responses",
+        headers=h.owner.headers,
         json={"client_response_id": str(uuid4()), "action": "accepted"},
     )
     assert accepted.status_code == 200, accepted.text
     feedback = await h.client.put(
-        f"{detail}/feedback", headers=h.owner.headers,
+        f"{detail}/feedback",
+        headers=h.owner.headers,
         json={"rating": "useful", "false_positive": False},
     )
     assert feedback.status_code == 200, feedback.text
@@ -90,12 +93,16 @@ async def test_request_does_not_enable_notifications_or_invent_presets(h):
     assert result.status_code == 201
     row = result.json()
     assert row["recommended_action"]["exercise_id"] == "breathing"
-    assert (await h.client.get(
-        f"{PATH}/{row['id']}", headers=h.owner.headers,
-        params={"deliverable_only": True, "delivery_channel": "android"},
-    )).status_code == 404
+    assert (
+        await h.client.get(
+            f"{PATH}/{row['id']}",
+            headers=h.owner.headers,
+            params={"deliverable_only": True, "delivery_channel": "android"},
+        )
+    ).status_code == 404
     invalid = await h.client.post(
-        f"{PATH}/requested", headers=h.owner.headers,
+        f"{PATH}/requested",
+        headers=h.owner.headers,
         json={"client_request_id": str(uuid4()), "statement_key": "fake"},
     )
     assert invalid.status_code == 422
