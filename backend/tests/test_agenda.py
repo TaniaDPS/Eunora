@@ -147,7 +147,6 @@ async def test_invalid_patch_does_not_mutate_any_field(h, changes):
 @pytest.mark.parametrize(
     "field",
     [
-        "title",
         "notes",
         "description",
         "location",
@@ -496,10 +495,9 @@ def test_openapi_agenda_contract():
     for name in ("AgendaCreate", "AgendaReplacement", "AgendaPatch", "AgendaRead"):
         component = components[name]
         assert component["additionalProperties"] is False
-        assert (
-            not {"profile_id", "creation_fingerprint", "title", "notes"}
-            & component["properties"].keys()
-        )
+        assert not {"profile_id", "creation_fingerprint", "notes"} & component["properties"].keys()
+        assert ("title" in component["properties"]) == (name != "AgendaReplacement")
+        assert "estimated_duration_minutes" in component["properties"]
     for prop in ("scheduled_date", "time_zone", "position", "is_completed", "label_kind"):
         assert "null" not in json.dumps(components["AgendaPatch"]["properties"][prop])
     for prop in ("start_time", "end_time"):

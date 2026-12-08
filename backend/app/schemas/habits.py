@@ -7,9 +7,10 @@ from pydantic import Field, field_validator, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
 from app.domain.habits import HabitFrequency, HabitLabelKind
+from app.domain.synced_content import ContentCategory
 from app.schemas.local_labels import LabelKey, LocalLabelConfig
 from app.schemas.mvp import ApiSchema
-from app.schemas.synced_titles import SyncedTitle, TitlePatch
+from app.schemas.synced_titles import CategoryBackfill, ContentPatch, SyncedTitle
 
 type IsoWeekday = Annotated[int, Field(strict=True, ge=1, le=7)]
 type WeeklyCount = Annotated[int, Field(strict=True, ge=1, le=7)]
@@ -59,9 +60,11 @@ class HabitConfig(LocalLabelConfig):
 class HabitCreate(HabitConfig):
     client_habit_id: UUID
     title: SyncedTitle | None = None
+    category: ContentCategory | None = None
 
 
-class HabitPatch(TitlePatch):
+class HabitPatch(ContentPatch[CategoryBackfill]):
+    category: ContentCategory | None = None
     goal_id: UUID | None = None
     label_kind: HabitLabelKind | SkipJsonSchema[None] = None
     label_key: LabelKey | None = None
@@ -77,6 +80,10 @@ class HabitRead(HabitConfig):
     id: UUID
     client_habit_id: UUID
     title: SyncedTitle | None = None
+    category: ContentCategory | None = None
+    cleared_content_fields: list[str] = Field(
+        default_factory=list, json_schema_extra={"readOnly": True}
+    )
     archived_at: datetime | None
     created_at: datetime
     updated_at: datetime

@@ -1,5 +1,8 @@
 # BE-5 · Títulos de objetivos y hábitos (DAT01)
 
+[BE-15](be15-synced-content.md) amplía este contrato y conserva las
+operaciones de título descritas aquí. Consulta allí la integración vigente.
+
 Los registros estructurados ya pertenecían al perfil del servidor. Flutter guardaba
 los títulos personalizados en las preferencias del dispositivo, por perfil e ID de
 cliente. El inicio de sesión recuperaba los registros de PostgreSQL y el segundo

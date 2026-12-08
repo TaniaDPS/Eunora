@@ -7,7 +7,7 @@ from uuid import UUID
 from fastapi import Header, Request
 from sqlalchemy import select
 
-from app.api.dependencies import CurrentProfile, DatabaseSession
+from app.api.dependencies import CurrentAnonymousSession, CurrentProfile, DatabaseSession
 from app.core.errors import AppError, ConflictError, NotFoundError
 from app.models import (
     AgendaItem,
@@ -18,6 +18,17 @@ from app.models import (
     PersonalMessage,
 )
 from app.services.ownership import lock_owner
+from app.services.sessions import lock_active_session, require_active_session
+
+
+async def require_active_content_session(
+    request: Request, session: CurrentAnonymousSession, db: DatabaseSession
+) -> None:
+    if request.method == "GET":
+        # Reads hold only the session lock; they never acquire the owner lock afterwards.
+        await require_active_session(db, session.profile_id, session.id, lock=True)
+    else:
+        await lock_active_session(db, session.profile_id, session.id)
 
 
 async def require_unchanged(

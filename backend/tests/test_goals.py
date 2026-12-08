@@ -388,7 +388,7 @@ async def test_habit_relation_ownership_detach_history_and_legacy_fingerprint(h)
 
     canonical = json.dumps(
         HabitCreate.model_validate(body).model_dump(
-            mode="json", exclude={"client_habit_id", "goal_id", "title"}
+            mode="json", exclude={"client_habit_id", "goal_id", "title", "category"}
         ),
         sort_keys=True,
         separators=(",", ":"),
@@ -557,8 +557,9 @@ def test_openapi_goals_tasks_habit_relation_and_private_contracts():
             not {"profile_id", "description", "personal_text", "creation_fingerprint"}
             & component["properties"].keys()
         )
-        assert ("title" in component["properties"]) == name.startswith("Goal")
-        assert ("title_if_missing" in component["properties"]) == (name == "GoalPatch")
+        assert "title" in component["properties"]
+        assert ("title_if_missing" in component["properties"]) == name.endswith("Patch")
+        assert ("content_if_missing" in component["properties"]) == name.endswith("Patch")
     for name in ("GoalRead", "TaskRead"):
         for prop in ("id", "completed_at", "archived_at", "created_at", "updated_at"):
             assert components[name]["properties"][prop]["readOnly"]

@@ -2,11 +2,11 @@ from datetime import UTC, date, datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 
 from app.api.dependencies import CurrentProfile, DatabaseSession
 from app.api.pagination import PAGINATION_RESPONSES, Pagination, paginate_collection
-from app.api.preconditions import require_unchanged
+from app.api.preconditions import require_active_content_session, require_unchanged
 from app.api.rate_limits import profile_limit
 from app.api.responses import error_responses
 from app.models import AgendaItem
@@ -21,8 +21,13 @@ from app.schemas.agenda import (
 )
 from app.services import agenda
 
-router = APIRouter(dependencies=[Depends(require_unchanged)], prefix="/agenda", tags=["agenda"])
+router = APIRouter(
+    dependencies=[Depends(require_active_content_session), Depends(require_unchanged)],
+    prefix="/agenda",
+    tags=["agenda"],
+)
 WRITE_ERRORS = error_responses(401, 404, 409, 422, 429, 503)
+CONTENT_WRITE_ERRORS = {**WRITE_ERRORS, **error_responses(403)}
 
 
 @router.post(
@@ -32,7 +37,7 @@ WRITE_ERRORS = error_responses(401, 404, 409, 422, 429, 503)
     dependencies=[profile_limit("agenda-write", 240)],
     responses={
         200: {"model": AgendaRead, "description": "Identical creation replay"},
-        **WRITE_ERRORS,
+        **CONTENT_WRITE_ERRORS,
     },
 )
 async def create(
@@ -86,12 +91,19 @@ async def detail(agenda_item_id: UUID, profile: CurrentProfile, db: DatabaseSess
     "/items/{agenda_item_id}",
     response_model=AgendaRead,
     dependencies=[profile_limit("agenda-write", 240)],
-    responses=WRITE_ERRORS,
+    responses=CONTENT_WRITE_ERRORS,
 )
 async def patch(
-    agenda_item_id: UUID, payload: AgendaPatch, profile: CurrentProfile, db: DatabaseSession
+    agenda_item_id: UUID,
+    payload: AgendaPatch,
+    profile: CurrentProfile,
+    db: DatabaseSession,
+    request: Request,
 ) -> AgendaRead:
-    return agenda.item_read(await agenda.update_item(db, profile.id, agenda_item_id, payload))
+    item = await agenda.update_item(
+        db, profile.id, agenda_item_id, payload, has_if_match="if-match" in request.headers
+    )
+    return agenda.item_read(item)
 
 
 @router.post(
@@ -101,7 +113,7 @@ async def patch(
     dependencies=[profile_limit("agenda-write", 240)],
     responses={
         200: {"model": AgendaRead, "description": "Identical replacement replay"},
-        **WRITE_ERRORS,
+        **CONTENT_WRITE_ERRORS,
     },
 )
 async def replace(

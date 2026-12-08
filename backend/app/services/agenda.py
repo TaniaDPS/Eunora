@@ -10,6 +10,7 @@ from sqlalchemy.sql.elements import ColumnElement
 from app.api.pagination import PaginationParams
 from app.core.errors import AppError, ConflictError, NotFoundError
 from app.domain.habits import HabitFrequency
+from app.domain.synced_content import CLEARED_CONTENT_BITS
 from app.models import AgendaItem, Goal, GoalTask, Habit, HabitCompletion
 from app.schemas.agenda import (
     AgendaConfig,
@@ -23,8 +24,19 @@ from app.schemas.agenda import (
 )
 from app.schemas.goals import TaskRead
 from app.schemas.habits import DailyHabit, HabitRead
-from app.services.goals import fingerprint, set_completion, validated_patch
+from app.services.goals import available_goal, fingerprint, set_completion, validated_patch
 from app.services.ownership import lock_owner
+from app.services.synced_titles import (
+    CONTENT_PATCH_FIELDS,
+    apply_content_changes,
+    content_changes,
+    present_content,
+    require_content_account,
+)
+
+PERSONAL_CONTENT = frozenset({"title", "category", "goal_id"})
+DURATION_FIELD = "estimated_duration_minutes"
+AGENDA_CONTENT = PERSONAL_CONTENT | {DURATION_FIELD}
 
 
 async def owned_item(
@@ -36,9 +48,10 @@ async def owned_item(
         select(AgendaItem)
         .where(AgendaItem.profile_id == profile_id, AgendaItem.id == item_id)
         .options(joinedload(AgendaItem.task))
+        .execution_options(populate_existing=True)
     )
     if lock:
-        query = query.with_for_update(of=AgendaItem).execution_options(populate_existing=True)
+        query = query.with_for_update(of=AgendaItem)
     item = await db.scalar(query)
     if item is None:
         raise NotFoundError("Agenda item")
@@ -75,8 +88,13 @@ def item_read(item: AgendaItem) -> AgendaRead:
 async def create_item(
     db: AsyncSession, profile_id: UUID, payload: AgendaCreate
 ) -> tuple[AgendaItem, bool]:
-    digest = fingerprint(payload, "client_agenda_item_id")
     await lock_owner(db, profile_id)
+    content = present_content(payload, AGENDA_CONTENT)
+    if content:
+        await require_content_account(db, profile_id)
+    digest = fingerprint(
+        payload, "client_agenda_item_id", extra_exclude=tuple(AGENDA_CONTENT - content.keys())
+    )
     previous = await db.scalar(
         select(AgendaItem)
         .where(
@@ -95,6 +113,8 @@ async def create_item(
         )
     except ValueError as error:
         raise AppError(422, "validation_error", "Choose times outside the clock change") from error
+    if payload.goal_id is not None:
+        await available_goal(db, profile_id, payload.goal_id)
     if payload.goal_task_id is not None:
         await available_task(db, profile_id, payload.goal_task_id)
         active = await db.scalar(
@@ -108,9 +128,10 @@ async def create_item(
             raise ConflictError("The task already has active planning")
     item = AgendaItem(profile_id=profile_id, creation_fingerprint=digest, **payload.model_dump())
     db.add(item)
+    await db.flush()
+    result = await owned_item(db, profile_id, item.id)
     await db.commit()
-    await db.refresh(item)
-    return await owned_item(db, profile_id, item.id), False
+    return result, False
 
 
 async def replace_task_planning(
@@ -118,7 +139,15 @@ async def replace_task_planning(
 ) -> tuple[AgendaItem, bool]:
     """Archive the old planning and create its replacement in one transaction."""
     original = await owned_item(db, profile_id, item_id, lock=True)
-    digest = fingerprint(payload, "client_agenda_item_id", replaces=str(item_id))
+    explicit_estimate = DURATION_FIELD in payload.model_fields_set
+    if explicit_estimate:
+        await require_content_account(db, profile_id)
+    digest = fingerprint(
+        payload,
+        "client_agenda_item_id",
+        extra_exclude=() if explicit_estimate else (DURATION_FIELD,),
+        replaces=str(item_id),
+    )
     previous = await db.scalar(
         select(AgendaItem)
         .where(
@@ -168,14 +197,23 @@ async def replace_task_planning(
         creation_fingerprint=digest,
         **payload.model_dump(exclude={"expected_updated_at"}),
     )
+    if explicit_estimate:
+        apply_content_changes(replacement, {DURATION_FIELD: payload.estimated_duration_minutes})
+    else:
+        replacement.estimated_duration_minutes = original.estimated_duration_minutes
+        estimate_bit = CLEARED_CONTENT_BITS[DURATION_FIELD]
+        replacement.cleared_content_mask = (
+            original.cleared_content_mask or 0
+        ) & estimate_bit or None
     db.add(replacement)
+    await db.flush()
+    result = await owned_item(db, profile_id, replacement.id)
     await db.commit()
-    await db.refresh(replacement)
-    return await owned_item(db, profile_id, replacement.id), False
+    return result, False
 
 
 async def update_item(
-    db: AsyncSession, profile_id: UUID, item_id: UUID, payload: AgendaPatch
+    db: AsyncSession, profile_id: UUID, item_id: UUID, payload: AgendaPatch, *, has_if_match: bool
 ) -> AgendaItem:
     item = await owned_item(db, profile_id, item_id, lock=True)
     if item.archived_at is not None:
@@ -192,7 +230,22 @@ async def update_item(
             **current.model_dump(), is_completed=completed is not None
         ),
         payload,
+        exclude=AGENDA_CONTENT | CONTENT_PATCH_FIELDS,
     )
+    changes = await content_changes(db, item, payload, AGENDA_CONTENT, has_if_match=has_if_match)
+    if task is not None and PERSONAL_CONTENT.intersection(changes):
+        raise AppError(422, "validation_error", "Task content comes from the task and its goal")
+    goal_id = changes.get("goal_id")
+    if isinstance(goal_id, UUID) and goal_id != item.goal_id:
+        await available_goal(db, profile_id, goal_id)
+    if config.start_time is not None and changes.get(DURATION_FIELD) is not None:
+        if payload.content_if_missing is None:
+            raise AppError(
+                422, "validation_error", "An estimate is only accepted without an interval"
+            )
+        # A schedule may have been set since the client read this historical item.
+        changes.pop(DURATION_FIELD)
+    apply_content_changes(item, changes)
     for name, value in config.model_dump(exclude={"is_completed"}).items():
         setattr(item, name, value)
     occurred_at = datetime.now(UTC)
@@ -200,8 +253,10 @@ async def update_item(
         set_completion(db, task, config.is_completed, occurred_at)
     elif config.is_completed != (item.completed_at is not None):
         item.completed_at = occurred_at if config.is_completed else None
+    await db.flush()
+    result = await owned_item(db, profile_id, item_id)
     await db.commit()
-    return await owned_item(db, profile_id, item_id)
+    return result
 
 
 async def archive_item(db: AsyncSession, profile_id: UUID, item_id: UUID) -> None:

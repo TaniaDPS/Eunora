@@ -7,10 +7,12 @@ from pydantic import AfterValidator, AwareDatetime, Field, StrictBool, model_val
 from pydantic.json_schema import SkipJsonSchema
 
 from app.domain.habits import HabitLabelKind
+from app.domain.synced_content import ContentCategory
 from app.schemas.goals import TaskPosition, TaskRead
 from app.schemas.habits import DailyHabit, HabitConfig, IanaZoneString
 from app.schemas.local_labels import LabelKey, LocalLabelConfig
 from app.schemas.mvp import ApiSchema
+from app.schemas.synced_titles import AgendaBackfill, ContentPatch, EstimatedDuration, SyncedTitle
 
 type SourceKind = Literal["personal_activity", "goal_task"]
 type LocalTime = Annotated[
@@ -74,11 +76,34 @@ class AgendaConfig(ApiSchema):
         return self
 
 
-class AgendaCreate(AgendaConfig):
+class AgendaContent(ApiSchema):
+    title: SyncedTitle | None = None
+    category: ContentCategory | None = None
+    goal_id: UUID | None = None
+
+
+class AgendaPlanningWrite(AgendaConfig):
     client_agenda_item_id: UUID
+    estimated_duration_minutes: EstimatedDuration | None = None
+
+    @model_validator(mode="after")
+    def estimate_without_interval(self) -> Self:
+        if self.start_time is not None and self.estimated_duration_minutes is not None:
+            raise ValueError("An estimate is only accepted without a scheduled interval")
+        return self
 
 
-class AgendaReplacement(AgendaCreate):
+class AgendaCreate(AgendaPlanningWrite, AgendaContent):
+    @model_validator(mode="after")
+    def consistent_content(self) -> Self:
+        if self.source_kind == "goal_task" and any(
+            value is not None for value in (self.title, self.category, self.goal_id)
+        ):
+            raise ValueError("Task titles, categories and goals come from the task and its goal")
+        return self
+
+
+class AgendaReplacement(AgendaPlanningWrite):
     expected_updated_at: AwareDatetime
 
 
@@ -91,7 +116,8 @@ class AgendaUpdateConfig(AgendaConfig):
         return self
 
 
-class AgendaPatch(ApiSchema):
+class AgendaPatch(ContentPatch[AgendaBackfill], AgendaContent):
+    estimated_duration_minutes: EstimatedDuration | None = None
     scheduled_date: date | SkipJsonSchema[None] = None
     start_time: LocalTime | None = None
     end_time: LocalTime | None = None
@@ -108,7 +134,8 @@ class AgendaPatch(ApiSchema):
         return self
 
 
-class AgendaRead(AgendaConfig):
+class AgendaRead(AgendaConfig, AgendaContent):
+    estimated_duration_minutes: EstimatedDuration | None = None
     id: UUID = Field(json_schema_extra={"readOnly": True})
     client_agenda_item_id: UUID
     completed_at: datetime | None = Field(json_schema_extra={"readOnly": True})
@@ -116,6 +143,9 @@ class AgendaRead(AgendaConfig):
     created_at: datetime = Field(json_schema_extra={"readOnly": True})
     updated_at: datetime = Field(json_schema_extra={"readOnly": True})
     task: TaskRead | None = Field(json_schema_extra={"readOnly": True})
+    cleared_content_fields: list[str] = Field(
+        default_factory=list, json_schema_extra={"readOnly": True}
+    )
 
 
 class AgendaDay(ApiSchema):

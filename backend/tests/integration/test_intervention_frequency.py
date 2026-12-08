@@ -31,7 +31,7 @@ from tests.integration.test_old_metrics import owned_context as owned_context
 
 pytestmark = pytest.mark.integration
 PATH = "/api/v1/profiles/me/intervention-preferences"
-HEAD = "20261207_0030"
+HEAD = "20261207_0031"
 PREVIOUS = "20261206_0027"
 
 
