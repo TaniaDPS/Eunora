@@ -6,8 +6,6 @@ import '../../../core/theme/eunora_tokens.dart';
 import '../../../core/theme/eunora_typography.dart';
 import '../widgets/pause_recording.dart';
 
-import 'package:flutter/foundation.dart';
-
 class EunoraPauseStretchPage extends StatefulWidget {
   const EunoraPauseStretchPage({super.key});
 
@@ -91,8 +89,8 @@ class _EunoraPauseStretchPageState extends State<EunoraPauseStretchPage> {
     if (!_paused) _runTimer();
   }
 
-  void _debugAdvance() {
-    if (!kDebugMode || !_started) return;
+  void _advanceStep() {
+    if (!_started || _remaining == 0) return;
     _timer?.cancel();
     setState(() => _remaining = 0);
     _continueStep();
@@ -196,7 +194,7 @@ class _EunoraPauseStretchPageState extends State<EunoraPauseStretchPage> {
           ),
         ),
       ),
-      PauseHelpButton(onDebugAdvance: _debugAdvance),
+      PauseHelpButton(onLongPressAdvance: _advanceStep),
     ],
   );
 

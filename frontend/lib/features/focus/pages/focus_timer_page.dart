@@ -163,7 +163,7 @@ class _EunoraFocusTimerPageState extends State<EunoraFocusTimerPage>
     }
   }
 
-  Future<void> _skipFocusForDemo() async {
+  Future<void> _skipFocus() async {
     if (_acting || _breakRequested) return;
     final sessions = widget.sessions;
     if (sessions == null) return;

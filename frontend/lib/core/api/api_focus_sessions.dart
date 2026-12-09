@@ -805,10 +805,12 @@ class ApiFocusSessions extends ChangeNotifier {
     if (blocked || !startConfirmed) {
       throw const ApiException(409, 'Sincroniza antes de continuar.');
     }
-    if (!await _importNative(action) && !ended) {
+    await _importNative(action);
+    if (!ended) {
       await _settleLocalDeadlines();
       if (action == 'skip_work' &&
           !ended &&
+          phase == 'work' &&
           plan.breakMinutes > 0 &&
           !awaitingNextBlockDecision) {
         if (phase == 'paused_work') {

@@ -320,8 +320,7 @@ class FocusOngoingService : Service() {
         val now = System.currentTimeMillis()
         when (action) {
             "skip_work" -> {
-                if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0 ||
-                    phase != "work" || awaitingDecision) return
+                if (phase != "work" || awaitingDecision) return
                 val rest = state.optLong("rest_ms")
                 if (rest <= 0) return
                 if (paused) record("resume", now)

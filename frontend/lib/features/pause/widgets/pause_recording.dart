@@ -37,9 +37,9 @@ class PauseRecording extends InheritedWidget {
 }
 
 class PauseHelpButton extends StatelessWidget {
-  const PauseHelpButton({super.key, this.onDebugAdvance});
+  const PauseHelpButton({super.key, this.onLongPressAdvance});
 
-  final VoidCallback? onDebugAdvance;
+  final VoidCallback? onLongPressAdvance;
 
   @override
   Widget build(BuildContext context) {
@@ -62,8 +62,8 @@ class PauseHelpButton extends StatelessWidget {
 
             if (!recorder._active) return;
 
-            if (onDebugAdvance != null) {
-              onDebugAdvance!();
+            if (onLongPressAdvance != null) {
+              onLongPressAdvance!();
             } else {
               recorder.finish(completed: true);
             }
