@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 
@@ -291,7 +290,7 @@ class _EunoraPauseMeditationPageState extends State<EunoraPauseMeditationPage>
                           child: InkWell(
                             borderRadius: BorderRadius.circular(24),
                             onTap: disabled ? null : _openHelp,
-                            onLongPress: kDebugMode && _started && !disabled
+                            onLongPress: _started && !disabled
                                 ? () => _finish(completed: true)
                                 : null,
                             child: const SizedBox(

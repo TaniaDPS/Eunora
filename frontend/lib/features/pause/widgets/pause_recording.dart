@@ -7,8 +7,6 @@ import 'pause_guidance.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_pause_executions.dart';
 
-import 'package:flutter/foundation.dart';
-
 /// Shares the same recorder across the existing ten activity screens.
 class PauseRecording extends InheritedWidget {
   const PauseRecording({super.key, required this.state, required super.child});
@@ -57,23 +55,19 @@ class PauseHelpButton extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(24),
           onTap: recorder.openHelp,
-          onLongPress: kDebugMode
-              ? () {
-                  if (recorder._busy ||
-                      recorder._rating ||
-                      recorder._error != null) {
-                    return;
-                  }
+          onLongPress: () {
+            if (recorder._busy || recorder._rating || recorder._error != null) {
+              return;
+            }
 
-                  if (!recorder._active) return;
+            if (!recorder._active) return;
 
-                  if (onDebugAdvance != null) {
-                    onDebugAdvance!();
-                  } else {
-                    recorder.finish(completed: true);
-                  }
-                }
-              : null,
+            if (onDebugAdvance != null) {
+              onDebugAdvance!();
+            } else {
+              recorder.finish(completed: true);
+            }
+          },
           child: SizedBox(
             width: 48,
             height: 48,

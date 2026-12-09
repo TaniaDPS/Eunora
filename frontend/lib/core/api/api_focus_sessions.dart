@@ -808,7 +808,6 @@ class ApiFocusSessions extends ChangeNotifier {
     if (!await _importNative(action) && !ended) {
       await _settleLocalDeadlines();
       if (action == 'skip_work' &&
-          kDebugMode &&
           !ended &&
           plan.breakMinutes > 0 &&
           !awaitingNextBlockDecision) {
