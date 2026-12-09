@@ -181,7 +181,7 @@ class UsageAggregationTest {
         a.accept(signal(10_000, SignalKind.RESUME, "com.android.chrome"))
         a.advance(30_000); a.flush()
         assertEquals(10_000L, rows.sumOf { it.excluded })
-        assertEquals(20_000L, duration(rows, "unknown"))
+        assertEquals(20_000L, duration(rows, "other"))
         assertEquals("unknown", UsageCategories.category("org.example.editor"))
         assertPartition(rows)
     }

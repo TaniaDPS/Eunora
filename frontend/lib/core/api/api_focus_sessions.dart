@@ -810,7 +810,7 @@ class ApiFocusSessions extends ChangeNotifier {
       await _settleLocalDeadlines();
       if (action == 'skip_work' &&
           !ended &&
-          phase == 'work' &&
+          (phase == 'work' || phase == 'paused_work') &&
           plan.breakMinutes > 0 &&
           !awaitingNextBlockDecision) {
         if (phase == 'paused_work') {
